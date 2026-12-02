@@ -41,6 +41,24 @@ function Set-Config([string]$file, [string]$key, [string]$value) {
     [System.IO.File]::WriteAllLines($file, [string[]]$result)
 }
 
+function Stop-LegacyWorker([string]$dataDirectory) {
+    $target = [regex]::Escape([IO.Path]::GetFullPath($dataDirectory))
+    $pattern = '(?:^|\s)-m\s+job_hire_ai\.workers\.pipeline_worker\s+--data-dir\s+' +
+        '(?:"' + $target + '"|' + $target + ')\s*$'
+    try {
+        $processes = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'"
+    } catch {
+        Write-Warning "Could not inspect legacy ATS workers. The worker lock still prevents duplicates."
+        return
+    }
+    foreach ($process in $processes) {
+        if ($process.CommandLine -and $process.CommandLine -match $pattern) {
+            Write-Host "Replacing the detached worker for this ATS data directory."
+            Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 try {
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Fail "uv is not installed or not in PATH."
@@ -150,6 +168,11 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Fail "Database migration/connection failed. Existing database was not reset."
     }
+
+    $dataDirectory = $env:ATS_DATA_DIR
+    if (-not $dataDirectory) { $dataDirectory = $config["ATS_DATA_DIR"] }
+    if (-not $dataDirectory) { $dataDirectory = Join-Path $PSScriptRoot "data" }
+    Stop-LegacyWorker $dataDirectory
 
     Write-Host "Starting ATS and the automatic pipeline worker." -ForegroundColor Green
     uv run --no-sync python -m job_hire_ai.launcher
