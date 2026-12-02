@@ -82,12 +82,12 @@ def test_failed_document_does_not_discard_success_and_retries(ats, vacancy):
     analyze = provider.analyze_cv.side_effect
     calls = 0
 
-    def fail_once(segments):
+    def fail_once(segments, *, call_budget=None):
         nonlocal calls
         calls += 1
         if calls == 1:
             raise ProviderError("Synthetic model timeout")
-        return analyze(segments)
+        return analyze(segments, call_budget=call_budget)
 
     provider.analyze_cv.side_effect = fail_once
     ats.cv_analysis.provider = provider
@@ -261,8 +261,8 @@ def test_new_model_digest_invalidates_cache(ats, vacancy, cv):
     )
     original = provider.analyze_cv.side_effect
 
-    def updated(segments):
-        result = original(segments)
+    def updated(segments, *, call_budget=None):
+        result = original(segments, call_budget=call_budget)
         return AnalysisOutput(result.extraction, result.model, "new-digest", 1)
 
     provider.analyze_cv.side_effect = updated

@@ -1,18 +1,28 @@
 """Bounded source splitting; never repair or accept a truncated JSON prefix."""
 
 from dataclasses import dataclass
+from time import perf_counter
+
+from job_hire_ai.ai.provider import ProviderError
 
 
 @dataclass
 class CallBudget:
     remaining: int
+    deadline: float | None = None
 
     def take(self):
         if self.remaining <= 0:
-            from job_hire_ai.ai.provider import ProviderError
-
             raise ProviderError("CV model-call limit reached. No incomplete profile was saved.")
         self.remaining -= 1
+
+    def timeout(self, request_timeout):
+        if self.deadline is None:
+            return request_timeout
+        remaining = self.deadline - perf_counter()
+        if remaining <= 0:
+            raise ProviderError("CV inference time limit reached.")
+        return min(request_timeout, remaining)
 
 
 def split_segments(segments: list[dict]) -> list[list[dict]]:

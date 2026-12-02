@@ -1,13 +1,16 @@
 import importlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from job_hire_ai.ai.provider import ModelStatus
 from job_hire_ai.ai.schemas import CriterionInput
+from job_hire_ai.errors import ATSError
 from job_hire_ai.settings import ROOT
+from job_hire_ai.ui import uploaded_description
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +66,20 @@ def test_create_and_edit_vacancy_ui(ats):
     next(button for button in app.button if button.label == "Reactivate vacancy").click().run()
     assert not app.exception
     assert ats.vacancies.list()[0].status == "Active"
+
+
+def test_jd_file_upload_uses_source_text_and_validates_encoding(ats, pdf, docx):
+    assert uploaded_description(ats, "Manual JD", None) == "Manual JD"
+    for name, data, expected in (
+        ("role.pdf", pdf, "Java and SQL"),
+        ("role.docx", docx, "Synthetic applicant"),
+        ("role.txt", b"\xef\xbb\xbfDocker required", "Docker required"),
+    ):
+        upload = SimpleNamespace(name=name, getvalue=lambda data=data: data)
+        assert expected in uploaded_description(ats, "Other wording", upload)
+    invalid = SimpleNamespace(name="role.txt", getvalue=lambda: b"\xff")
+    with pytest.raises(ATSError, match="UTF-8"):
+        uploaded_description(ats, "", invalid)
 
 
 def test_empty_candidate_page(ats):

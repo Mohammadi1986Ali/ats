@@ -1,8 +1,9 @@
 import time
+from typing import Literal
 
 import httpx
 import ollama
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from job_hire_ai.ai.prompts import messages
 from job_hire_ai.ai.provider import (
@@ -15,6 +16,10 @@ from job_hire_ai.ai.provider import (
 )
 from job_hire_ai.ai.schemas import Extraction
 from job_hire_ai.ai.settings import OllamaSettings
+
+
+class ModelTestResponse(BaseModel):
+    status: Literal["ok"]
 
 
 class OllamaProvider:
@@ -61,14 +66,23 @@ class OllamaProvider:
             )
         return self.generate_structured(messages(description), Extraction)
 
-    def analyze_cv(self, segments):
+    def test_model(self) -> int:
+        started = time.perf_counter()
+        self.generate_structured(
+            [{"role": "user", "content": 'Return exactly {"status":"ok"} as JSON.'}],
+            ModelTestResponse,
+            output_limit=48,
+        )
+        return round((time.perf_counter() - started) * 1000)
+
+    def analyze_cv(self, segments, *, call_budget=None):
         from job_hire_ai.ai.cv_prompts import cv_messages
         from job_hire_ai.ai.cv_recovery import CallBudget, split_segments
         from job_hire_ai.ai.cv_wire import section_schema
         from job_hire_ai.ai.extraction_merger import merge_extractions
 
         metrics = InferenceMetrics()
-        budget = CallBudget(self.settings.cv_max_model_calls)
+        budget = call_budget or CallBudget(self.settings.cv_max_model_calls)
         recoveries = self.settings.cv_truncation_retries
         started = time.perf_counter()
         identity = None
@@ -159,17 +173,21 @@ class OllamaProvider:
             raise
 
     def _generate(self, prompt_messages, response_schema, call_budget, metrics, output_limit):
+        if call_budget is not None:
+            call_budget.timeout(3)
         status = self.check()
         if not status.available:
             raise ProviderError(status.message)
         started = time.perf_counter()
         for attempt in range(self.settings.retries + 1):
+            request_timeout = self.settings.timeout_seconds
             if call_budget is not None:
+                request_timeout = call_budget.timeout(request_timeout)
                 call_budget.take()
             metrics.model_calls += 1
             request_started = time.perf_counter()
             try:
-                response = self._client(self.settings.timeout_seconds).chat(
+                response = self._client(request_timeout).chat(
                     model=self.settings.model,
                     messages=prompt_messages,
                     format=response_schema.model_json_schema(),

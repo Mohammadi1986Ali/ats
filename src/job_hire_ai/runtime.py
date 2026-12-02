@@ -1,6 +1,6 @@
 from job_hire_ai.ai.job_analysis import JobAnalysisService
 from job_hire_ai.ai.ollama_provider import OllamaProvider
-from job_hire_ai.ai.settings import OllamaSettings
+from job_hire_ai.ai.settings import OllamaSettings, selected_model_profile
 from job_hire_ai.database.session import Database
 from job_hire_ai.services.application_service import ApplicationService
 from job_hire_ai.services.candidate_profile_service import CandidateProfileService
@@ -10,10 +10,10 @@ from job_hire_ai.services.criteria_service import CriteriaService
 from job_hire_ai.services.cv_analysis_service import CVAnalysisService
 from job_hire_ai.services.dashboard_service import DashboardService
 from job_hire_ai.services.document_service import DocumentService
+from job_hire_ai.services.embedding_service import LocalEmbedder
 from job_hire_ai.services.evidence_review_service import EvidenceReviewService
 from job_hire_ai.services.hr_score_service import HRScoreService
 from job_hire_ai.services.jd_review_service import JDReviewService
-from job_hire_ai.services.embedding_service import LocalEmbedder
 from job_hire_ai.services.job_matching_service import JobMatchingService
 from job_hire_ai.services.llama_scoring_service import LlamaScoringService, scoring_model_settings
 from job_hire_ai.services.pipeline_service import PipelineService
@@ -49,7 +49,8 @@ class Runtime:
         self.candidate_scoring = CandidateScoringService(self.db)
         self.dashboard = DashboardService(self.db)
         self.criteria = CriteriaService(self.db)
-        self.ollama_settings = OllamaSettings()
+        profile = selected_model_profile(settings.directory)
+        self.ollama_settings = OllamaSettings.for_profile(profile)
         self.provider = OllamaProvider(self.ollama_settings)
         self.llama_scoring = LlamaScoringService(
             self.db, OllamaProvider(scoring_model_settings(settings.llama_scoring_model))

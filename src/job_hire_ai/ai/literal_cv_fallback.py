@@ -46,12 +46,12 @@ FALLBACK_WARNING = (
 SECTION_PATTERN = re.compile(
     r"^(PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EMPLOYMENT HISTORY|EXPERIENCE|EMPLOYMENT|"
     r"EDUCATION|ACADEMIC BACKGROUND|QUALIFICATIONS|TECHNICAL SKILLS|SKILLS|"
-    r"LANGUAGES|CERTIFICATIONS|PROJECTS|SUMMARY)\b",
+    r"LANGUAGE SKILLS|LANGUAGES|CERTIFICATIONS|PROJECTS|SUMMARY)\b",
     re.IGNORECASE,
 )
 DATE_RANGE = re.compile(
     r"^(?P<start>(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2})\s*"
-    r"[-–—]\s*"
+    r"(?:[-–—]|\bto\b)\s*"
     r"(?P<end>(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|Present|Current|Now)"
     r"(?:\s*\((?P<type>[^)]{1,60})\))?$",
     re.IGNORECASE,
@@ -66,9 +66,22 @@ DEGREE = re.compile(
 ROLE = re.compile(
     r"\b(engineer|developer|architect|analyst|manager|consultant|"
     r"designer|scientist|administrator|specialist|director|lead|intern|"
-    r"researcher|officer|technician)\b",
+    r"researcher|officer|technician|programmer)\b",
     re.IGNORECASE,
 )
+WORK_DETAIL = re.compile(
+    r"^(?:[-*•]\s+|(?:built|developed|implemented|designed|led|maintained|managed|supported|"
+    r"created|delivered|used|improved|deployed)\b)", re.I,
+)
+HUMAN_LANGUAGE = re.compile(
+    r"^(English|Dutch|German|French|Spanish|Italian|Portuguese|Arabic|Persian|Farsi|"
+    r"Hindi|Mandarin|Chinese|Japanese|Korean|Russian|Polish|Turkish|Ukrainian)"
+    r"(?:\s*[:–-]\s*(.{1,120}))?$", re.I,
+)
+
+
+def _evidence(lines):
+    return [{"source_excerpt": text, "source_reference": ref} for text, ref in lines]
 
 
 def _source_lines(segments: list[dict]) -> list[tuple[str, str]]:
@@ -101,19 +114,19 @@ def _employment_entry(lines: list[tuple[str, str]], offset: int):
             and len(employer[0]) <= 100 and len(role[0]) <= 120
             and not employer[0].startswith(("•", "-", "*"))
         ):
-            return employer, role, date, dates
+            return employer, role, date, dates, 3
     # Many CVs format a row as "Senior Engineer | Company | Jan 2020 - Present".
     if not near:
         return None
     line, ref = near[0]
-    parts = [part.strip() for part in re.split(r"\s+[|•]\s+|\s+@\s+", line)]
+    parts = [part.strip() for part in re.split(r"\s+[|•@–—-]\s+", line, maxsplit=2)]
     if len(parts) == 3:
         for role_idx, employer_idx in ((0, 1), (1, 0)):
             dates = DATE_RANGE.fullmatch(parts[2])
             if dates and ROLE.search(parts[role_idx]) and not ROLE.search(parts[employer_idx]):
                 return (
                     (parts[employer_idx], ref), (parts[role_idx], ref),
-                    (parts[2], ref), dates,
+                    (parts[2], ref), dates, 1,
                 )
     return None
 
@@ -126,16 +139,32 @@ def _extract_clear_records(segments: list[dict], values: dict) -> None:
     def finish_section():
         if section == "experience":
             seen = set()
-            for i in range(len(section_lines)):
-                item = _employment_entry(section_lines, i)
-                if item is None:
-                    continue
-                employer, role, date, dates = item
+            entries = []
+            next_header = 0
+            for index in range(len(section_lines)):
+                if index >= next_header and (entry := _employment_entry(section_lines, index)):
+                    entries.append((index, entry))
+                    next_header = index + entry[-1]
+            for position, (start, item) in enumerate(entries):
+                employer, role, date, dates, header_lines = item
                 key = (employer[0].casefold(), role[0].casefold(), date[0])
                 if key in seen:
                     continue
                 seen.add(key)
                 end = dates.group("end")
+                next_start = (
+                    entries[position + 1][0] if position + 1 < len(entries) else len(section_lines)
+                )
+                details = [
+                    row for row in section_lines[start + header_lines:next_start]
+                    if len(row[0]) <= 1000 and WORK_DETAIL.match(row[0])
+                ][:30]
+                technologies = []
+                for term in KNOWN_TERMS:
+                    phrase = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.I)
+                    matches = [hit.group() for line, _ in details if (hit := phrase.search(line))]
+                    if matches:
+                        technologies.append(matches[0])
                 values["employment_history"].append({
                     "employer": employer[0],
                     "job_title": role[0],
@@ -143,12 +172,9 @@ def _extract_clear_records(segments: list[dict], values: dict) -> None:
                     "end_date": end,
                     "currently_employed": end.casefold() in {"present", "current", "now"},
                     "employment_type": dates.group("type"),
-                    "responsibilities": [],
-                    "technologies": [],
-                    "evidence": [
-                        {"source_excerpt": text, "source_reference": source}
-                        for text, source in (employer, role, date)
-                    ],
+                    "responsibilities": [line for line, _ in details],
+                    "technologies": technologies[:40],
+                    "evidence": _evidence([employer, role, date, *details]),
                     "claim_status": "UNCERTAIN",
                     "uncertainty": "Literal job entry; duties and duration need human review.",
                 })
@@ -186,6 +212,34 @@ def _extract_clear_records(segments: list[dict], values: dict) -> None:
                 })
                 if len(values["education"]) >= 50:
                     break
+        elif section == "languages":
+            for line, ref in section_lines:
+                match = HUMAN_LANGUAGE.fullmatch(line)
+                if match is None or len(values["language_skills"]) >= 50:
+                    continue
+                values["language_skills"].append({
+                    "language": match[1], "proficiency": match[2],
+                    "evidence": _evidence([(line, ref)]), "claim_status": "UNCERTAIN",
+                    "uncertainty": "Literal language entry. Verify the stated proficiency.",
+                })
+        elif section in {"certifications", "projects"}:
+            for line, ref in section_lines:
+                label, separator, details = line.partition(":")
+                if section == "projects" and not separator:
+                    continue
+                if not 1 <= len(label) <= 140 or len(line) > 1000 or len(values[section]) >= 100:
+                    continue
+                fields = (
+                    {"name": label, "issuer": None, "date": None}
+                    if section == "certifications" else {
+                        "project_name": label, "description": details.strip() or None,
+                        "technologies": [], "responsibilities": [], "outcomes": [],
+                    }
+                )
+                values[section].append({
+                    **fields, "evidence": _evidence([(line, ref)]), "claim_status": "UNCERTAIN",
+                    "uncertainty": "Source section entry. Verify the name and details.",
+                })
 
     for line, ref in lines + [("SUMMARY", "")]:
         match = SECTION_PATTERN.match(line)
@@ -205,6 +259,8 @@ def _extract_clear_records(segments: list[dict], values: dict) -> None:
                 else "education" if value in {
                     "EDUCATION", "ACADEMIC BACKGROUND", "QUALIFICATIONS",
                 }
+                else "languages" if value in {"LANGUAGES", "LANGUAGE SKILLS"}
+                else value.lower() if value in {"CERTIFICATIONS", "PROJECTS"}
                 else None
             )
         elif section is not None:

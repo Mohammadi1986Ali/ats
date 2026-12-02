@@ -1,12 +1,11 @@
 # Job Hire AI
 
-An AI-Assisted Applicant Tracking System, a Master's Personal Project
+Job Hire AI is a local applicant tracking system and a Master's Personal Project
 for the Master Data Driven Business programme at The Hague University of Applied Sciences.
-Step 1 provides the basic ATS. Step 2 adds local Llama job-description analysis and
-HR-configurable, versioned criteria. Step 3 adds source-aware CV extraction, persistent
-sequential analysis batches, versioned candidate profiles and auditable HR corrections.
-There is no candidate matching, candidate scoring, ranking, automated rejection or OCR.
-Existing vacancy, application, CV and job-criteria workflows are preserved.
+It stores job descriptions, criteria versions, original CVs and their derived results.
+An automatic worker verifies CV source passages and calculates weighted coverage
+against the current job's requirements. HR can review those passages and save a
+separate, auditable score. The application measures documented evidence coverage.
 
 ## One-click Windows launch (PostgreSQL + local embeddings)
 
@@ -14,15 +13,15 @@ After updating `feature/ats-pipeline`, start Docker Desktop and Ollama, then
 **double-click `Start ATS.cmd`**. On the first run only, enter the password
 you already chose when creating the local PostgreSQL container. The launcher
 saves configuration in the local Git-ignored `.env` file, starts the database,
-installs the optional database driver if needed, runs additive Alembic
-migrations and launches Streamlit. On later runs, double-click the same file.
-No PowerShell environment variables or manual worker command are required.
+installs the database driver if needed, applies Alembic migrations and starts
+the worker before Streamlit receives its first browser session. On later runs,
+double-click the same file. Startup uses the current checkout and works offline
+when the dependencies, PostgreSQL image and Ollama models are installed.
 
-The launcher never deletes SQLite or PostgreSQL data. If PostgreSQL fails to
-connect, it stops with an error instead of silently falling back to SQLite.
-If Docker Desktop or Ollama isn't running, start the respective local service.
-Do not commit or share `.env`. The initial launch has not been verified on
-every Windows configuration; report any error displayed in the launcher window.
+The launcher requires a working PostgreSQL connection. An
+`ATS_DATABASE_URL_OVERRIDE` set in the process environment can select a separate
+PostgreSQL instance. The worker writes failures to `data/pipeline-worker.log`,
+and the Pipeline Monitor reads stage status from the database. Keep `.env` private.
 
 ## Windows installation
 
@@ -54,6 +53,7 @@ Install [Ollama for Windows](https://docs.ollama.com/windows), then in PowerShel
 
 ```powershell
 ollama pull llama3.2:1b
+ollama pull nomic-embed-text
 ollama list
 # Only if the background Ollama app is not already serving:
 ollama serve
@@ -61,11 +61,13 @@ ollama serve
 
 In another terminal, run `uv sync`, `uv run alembic upgrade head` and
 `uv run streamlit run app.py`. Existing Step 1 tables and uploads remain intact.
-The app never downloads a model automatically. Default inference uses the local
-`llama3.2:1b` model, temperature 0, 8192 context, 4096 output tokens, 8 CPU threads,
-and `num_gpu=0`. `.env.example` lists all adjustable `OLLAMA_` settings. Restart
-Streamlit after changing settings. Only loopback HTTP endpoints and local model tags
-are accepted; proxies and redirects are disabled for inference requests.
+Install `llama3.2:3b` with Ollama for the optional Evaluation profile. Select
+**Local model** in the sidebar to switch between Development (`llama3.2:1b`)
+and Evaluation (`llama3.2:3b`). **Test Model** checks availability and validates
+a small structured response while measuring latency. Development uses a lightweight,
+explicitly partial CV parser in automatic processing. Evaluation uses local model
+inference with a shared per-CV call and time limit. `.env.example` lists the
+CPU and inference options. Ollama requests use a local loopback endpoint.
 
 In **Job Management**, select a vacancy and scroll to **AI Job Requirements**:
 
@@ -102,11 +104,11 @@ page supports selected/all-pending CVs, progress, retry/resume, evidence, profil
 See [Step 3 file changes](docs/step3_changes.md), [profile schema](docs/candidate_profile_schema.md)
 and [verification results](docs/verification.md) for implementation and test details.
 
-1. In **Job Management**, expand **Create vacancy**. Enter `Senior Java Developer`
-   and a job description; department is optional. Click **Create vacancy**.
-2. In **Candidate Management**, select this vacancy. Choose up to 100 PDF/DOCX files.
-   Review the validation table and click **Upload batch**. Each file is independent:
-   valid files persist even if others fail. Results include counts and rejection reasons.
+1. In **Job Management**, expand **Create vacancy**. Enter a title and paste the
+   job description or upload a PDF, DOCX or UTF-8 text file. Choose default or manual weights.
+2. In **Candidate Management**, select the vacancy and submit up to 250 PDF/DOCX
+   files. Each file is validated independently. Accepted uploads enter the queue
+   immediately, and the result table lists any rejected files and their reasons.
 3. By default, each accepted CV creates an anonymous candidate reference and application.
    Name and email stay null. To associate CVs with a known existing applicant, explicitly
    choose their candidate reference before uploading. Their current application to that
@@ -497,15 +499,11 @@ reviewable fallback profile is saved. Inspect the profile's warnings; this is
 **not** evidence that a full AI extraction was successful. A stronger locally
 installed model is still recommended for full employment/education extraction.
 
-## One-click recovery and updates for Windows (no terminal required)
+## Automatic recovery on Windows
 
-After the upgraded `Start ATS.cmd` has been obtained locally once, opening it
-will safely check for fast-forward changes on `feature/ats-pipeline`, start
-PostgreSQL, run additive migrations, restart the ATS worker, and launch
-Streamlit. Git is never allowed to overwrite uncommitted local work; if a
-fast-forward is impossible, the launcher stops with a clear message.
-Local `.env`, CV uploads, PostgreSQL volumes and previous profile versions are
-preserved.
+`Start ATS.cmd` starts PostgreSQL, applies migrations and starts a supervised
+pipeline worker. The worker requeues interrupted stages with attempts remaining.
+After three interruptions the stage records a failure for inspection.
 
 On the first start of the upgraded worker, existing CV profile stages that
 failed specifically because of invalid/truncated model JSON are automatically
@@ -516,12 +514,6 @@ repeated restarts from triggering another expensive run. A later failure
 remains visible and is not automatically retried forever. Disconnected models,
 removed applications, missing embeddings and unrelated failures are not
 requeued.
-
-The existing `Start ATS.cmd` on a machine does not gain auto-update support
-until its newer GitHub version has been fetched **once** (e.g. with GitHub
-Desktop's Pull Origin button). After that, routine startup needs only a
-double-click; no PowerShell, retry commands, uploads or DB resets.
-
 
 ## Automatic JD/CV semantic matching from stored vectors
 
@@ -603,7 +595,7 @@ No migration or data reset is required. Targeted regression checks:
 On the **HR Candidate Review** screen, complete one or more source-evidence reviews,
 then use **Recalculate using HR evidence reviews**. The calculation reads the latest
 Approve/Reject/Correct event per verified CV evidence source and the completed
-current Llama criteria assessment. It saves an append-only score snapshot in
+current JD evidence assessment. It saves an append-only score snapshot in
 `profile_review_events` under `__hr_score__.<configuration_id>`, including
 source review event IDs, original AI score, the new score, per-criterion rationale,
 reviewer and note. Neither the original AI score nor CV or embedding records change.
@@ -616,10 +608,9 @@ or corrected a verified CV excerpt that directly states the named technology.
 Complex experience requirements are never inferred from a bare technology token.
 This is *documented JD evidence coverage*, not a candidate ranking or hiring decision.
 
-Each recalculation is idempotent while evidence reviews and the model score are
-unchanged. Subsequent evidence edits or model rescoring mark previous results
-stale and permit a new auditable calculation. Historical snapshots remain
-available. No schema migration or data reset is required.
+Each recalculation is idempotent for a given evidence score and set of review
+events. New reviews or a new score version mark previous results stale.
+Historical snapshots remain available.
 
 Targeted tests (not yet verified in the current remote session):
 `uv run pytest -q tests/test_hr_score_service.py tests/test_evidence_review_service.py`.

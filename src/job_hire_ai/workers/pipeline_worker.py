@@ -2,11 +2,13 @@
 
 import argparse
 import logging
+import sys
+import threading
 import time
 from pathlib import Path
 
 from job_hire_ai.ai.ollama_provider import OllamaProvider
-from job_hire_ai.ai.settings import OllamaSettings
+from job_hire_ai.ai.settings import OllamaSettings, selected_model_profile
 from job_hire_ai.database.session import Database
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.cv_analysis_service import CVAnalysisService
@@ -20,13 +22,36 @@ from job_hire_ai.workers.automatic_profile_recovery import (
     recover_legacy_profiles_once,
     upgrade_old_fast_profiles_once,
 )
-from job_hire_ai.workers.local_lock import worker_lock
+from job_hire_ai.workers.local_lock import WorkerBusyError, worker_lock
+
+
+def profile_analyzer(db, documents, settings, profile):
+    model_settings = OllamaSettings.for_profile(profile)
+    if (
+        model_settings.model in {"llama3.2:1b", "qwen2.5:0.5b"}
+        and settings.automatic_profile_fast_mode
+    ):
+        model_settings = model_settings.model_copy(update={"cv_fast_mode_1b": True})
+    return CVAnalysisService(
+        db, documents, OllamaProvider(model_settings), model_settings,
+        settings.directory / "cv-worker.lock",
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--stop-on-stdin-close", action="store_true")
     args = parser.parse_args()
+    stop = threading.Event()
+    if args.stop_on_stdin_close:
+        def watch_parent():
+            try:
+                sys.stdin.buffer.read(1)
+            finally:
+                stop.set()
+
+        threading.Thread(target=watch_parent, daemon=True).start()
     logging.basicConfig(level=logging.INFO)
     settings = Settings(data_dir=args.data_dir)
     db = Database(settings.database_url)
@@ -43,19 +68,11 @@ def main() -> None:
     if settings.scoring_enabled and not settings.matching_enabled:
         raise ATSError("Automatic scoring requires ATS_MATCHING_ENABLED=true.")
     analyzer = None
+    active_profile = selected_model_profile(settings.directory)
     if settings.profile_extraction_enabled:
         if not settings.embeddings_enabled:
             raise ATSError("Automatic profile extraction requires ATS_EMBEDDINGS_ENABLED=true.")
-        model_settings = OllamaSettings()
-        if (
-            model_settings.model in {"llama3.2:1b", "qwen2.5:0.5b"}
-            and settings.automatic_profile_fast_mode
-        ):
-            model_settings = model_settings.model_copy(update={"cv_fast_mode_1b": True})
-        analyzer = CVAnalysisService(
-            db, documents, OllamaProvider(model_settings), model_settings,
-            settings.directory / "cv-worker.lock",
-        )
+        analyzer = profile_analyzer(db, documents, settings, active_profile)
     llama = (
         LlamaScoringService(
             db, OllamaProvider(scoring_model_settings(settings.llama_scoring_model))
@@ -100,7 +117,7 @@ def main() -> None:
             logging.info("Automatic ATS worker started; Llama enabled=%s", llama is not None)
             last_jd_check = time.monotonic()
             steps_since_llama_check = 0
-            while True:
+            while not stop.is_set():
                 # An incomplete/blocked earlier stage must never prevent completed
                 # CVs from receiving their model-based evidence score.
                 # Check for Llama work at least once every five pipeline operations.
@@ -122,9 +139,17 @@ def main() -> None:
 
                 processed = False
                 try:
+                    if analyzer is not None:
+                        current_profile = selected_model_profile(settings.directory)
+                        if current_profile != active_profile:
+                            service.profile_analyzer = profile_analyzer(
+                                db, documents, settings, current_profile,
+                            )
+                            active_profile = current_profile
                     processed = service.process_next()
                 except Exception:
-                    logging.exception("Unexpected pipeline error; worker remains active")
+                    logging.exception("Unexpected pipeline error; recovering claimed stages")
+                    service.recover_interrupted()
                 if not processed:
                     # Existing completed CVs also get picked up after application
                     # restart even if no pipeline stage is pending.
@@ -154,8 +179,8 @@ def main() -> None:
                         except Exception:
                             logging.exception("JD criteria recovery failed; worker continues")
                 if not processed:
-                    time.sleep(2)
-    except ATSError as exc:
+                    stop.wait(2)
+    except WorkerBusyError as exc:
         # Another healthy worker owns the lock; extra startup instances simply exit.
         logging.info("CV text worker not started: %s", exc)
     finally:

@@ -57,7 +57,7 @@ def mock_provider():
         True, True, "llama3.2:1b", "Test model", "cv-test-digest"
     )
 
-    def analyze(segments):
+    def analyze(segments, *, call_budget=None):
         payload = empty_profile()
         for segment in segments:
             if "Java" in segment["text"]:

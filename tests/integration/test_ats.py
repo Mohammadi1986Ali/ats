@@ -76,12 +76,14 @@ def test_explicit_candidate_multiple_documents(ats, vacancy, pdf, docx):
 
 
 def test_batch_limits(ats, vacancy, pdf):
+    from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
+
     with pytest.raises(ATSError):
         ats.documents.upload_batch(vacancy.id, [])
     with pytest.raises(ATSError):
-        ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)] * 101)
-    results = ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)] * 100)
-    assert len(results) == 100
+        ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)] * (MAX_UPLOAD_BATCH + 1))
+    results = ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)] * 101)
+    assert len(results) == 101
     assert sum(r.success for r in results) == 1
 
 

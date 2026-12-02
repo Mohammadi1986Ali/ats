@@ -32,6 +32,7 @@ from job_hire_ai.services.evidence_validation_service import EvidenceValidationS
 from job_hire_ai.services.job_matching_service import JobMatchingService
 from job_hire_ai.services.semantic_matching_service import SemanticMatchingService
 from job_hire_ai.text_extraction import EXTRACTOR_VERSION, ExtractedText, TextExtractor
+from job_hire_ai.workers.local_lock import WorkerBusyError
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ class PipelineService:
         self.scorer = scorer or CandidateScoringService(db)
         self._jd_failed_hashes = set()
 
-    def ensure_worker(self) -> None:
+    def ensure_worker(self, *, supervised=False) -> subprocess.Popen:
         """Start a detached local worker; an OS lock allows only one active worker.
 
         Invoked *after* Alembic migration validation. The worker keeps running
@@ -101,15 +102,16 @@ class PipelineService:
             else:
                 options["start_new_session"] = True
             try:
-                subprocess.Popen(  # noqa: S603 - fixed module and interpreter; no shell
+                return subprocess.Popen(  # noqa: S603 - fixed interpreter; no shell
                     [
                         sys.executable,
                         "-m",
                         "job_hire_ai.workers.pipeline_worker",
                         "--data-dir",
                         str(self.data_dir),
+                        *(["--stop-on-stdin-close"] if supervised else []),
                     ],
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE if supervised else subprocess.DEVNULL,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     close_fds=True,
@@ -162,9 +164,9 @@ class PipelineService:
                 return True
             if self.evidence_validation_enabled and self.process_evidence_next():
                 return True
-            if self.matching_enabled and self.process_matching_next():
+            if self.scoring_enabled and self.process_scoring_next():
                 return True
-            return self.process_scoring_next() if self.scoring_enabled else False
+            return self.process_matching_next() if self.matching_enabled else False
 
         started = time.perf_counter()
         error = None
@@ -357,9 +359,7 @@ class PipelineService:
         try:
             # CVAnalysisService already enforces strict schemas, real evidence
             # references, bounded Ollama retries, and transactional profile saving.
-            batch_id = self.profile_analyzer.create_batch(vacancy_id, [document_id])
-            self.profile_analyzer.process_batch(batch_id)
-            job = self.profile_analyzer.jobs(batch_id)[0]
+            job = self.profile_analyzer.process_automatic(vacancy_id, document_id)
             if job.status not in {"COMPLETED", "NEEDS_REVIEW"}:
                 raise ATSError(
                     job.error_summary or "CV profile extraction failed; inspect the analysis run."
@@ -369,6 +369,14 @@ class PipelineService:
                     "A partial or uncertain CV profile was saved. "
                     "Inspect original source evidence; human review required."
                 )
+        except WorkerBusyError:
+            with self.db.transaction() as session:
+                stage = session.get(DocumentPipelineStage, stage_id)
+                if stage is not None:
+                    stage.status = "PENDING"
+                    stage.attempts -= 1
+                    stage.started_at = None
+            return False
         except ATSError as exc:
             error = str(exc)[:500]
         except Exception:
@@ -705,6 +713,7 @@ class PipelineService:
 
     def recover_interrupted(self, max_attempts: int = 3) -> None:
         """Called after obtaining the exclusive worker lock, including after a crash."""
+        interrupted_profiles = []
         with self.db.transaction() as session:
             for stage in session.scalars(
                 select(DocumentPipelineStage).where(
@@ -719,6 +728,8 @@ class PipelineService:
                     DocumentPipelineStage.status == "RUNNING",
                 )
             ):
+                if stage.stage == "PROFILE_EXTRACTION":
+                    interrupted_profiles.append(stage.document_id)
                 if stage.attempts >= max_attempts:
                     stage.status = "FAILED"
                     stage.error_summary = "Interrupted repeatedly; manual review required."
@@ -726,6 +737,11 @@ class PipelineService:
                 else:
                     stage.status = "PENDING"
                     stage.error_summary = "Interrupted worker; automatically queued for recovery."
+        if interrupted_profiles and self.profile_analyzer is not None:
+            try:
+                self.profile_analyzer.close_interrupted(interrupted_profiles)
+            except WorkerBusyError:
+                logger.info("A running CV analysis still holds the inference lock.")
 
     def overview(self, vacancy_id: int | None = None) -> tuple[list[dict], list[dict]]:
         """Read-only live summary and per-document status for the dashboard."""
@@ -779,9 +795,10 @@ class PipelineService:
                         for label in PIPELINE_STAGES
                         if row.get(label) in {"PENDING", "RUNNING", "FAILED"}
                     ),
-                    "Awaiting future pipeline stages"
-                    if row.get("TEXT_EXTRACTION") == "COMPLETED"
-                    else "Unknown",
+                    "Ready for HR review" if row.get("SCORING") == "COMPLETED" else next(
+                        (label for label in PIPELINE_STAGES[:-1] if row.get(label) == "WAITING"),
+                        "Unknown",
+                    ),
                 )
                 result.append(row)
             return list(summary.values()), result

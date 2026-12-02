@@ -19,7 +19,8 @@ def job(employer, title, *, start=None, end=None, tasks=None, evidence=None):
         "employment_type": None,
         "responsibilities": tasks or [],
         "technologies": [], "evidence": evidence or [{
-            "source_excerpt": title, "source_reference": "pdf:p1:block1",
+            "source_excerpt": title or employer or "Work history",
+            "source_reference": "pdf:p1:block1",
         }],
         "claim_status": "SUPPORTED", "uncertainty": "",
     }
@@ -103,3 +104,15 @@ def test_partial_job_rows_do_not_hallucinate_employer_or_dates():
     )
     assert fixed.employment_history == []
     assert "original CV" in fixed.extraction_warnings[0]
+
+
+def test_invented_date_ranges_cannot_split_a_real_role():
+    original = source("North Lab\nPlatform Engineer\n2023 to 2024")
+    fixed = normalize_employment(profile([
+        job("North Lab", "Platform Engineer", start="2023", end="2024"),
+        job("North Lab", "Platform Engineer", start="1994", end="1995"),
+    ]), original)
+    assert len(fixed.employment_history) == 1
+    assert fixed.employment_history[0].start_date == "2023"
+    assert fixed.employment_history[0].end_date == "2024"
+    assert fixed.employment_history[0].claim_status == "UNCERTAIN"

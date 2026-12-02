@@ -11,7 +11,7 @@ from job_hire_ai.ai.ollama_provider import OllamaProvider
 from job_hire_ai.ai.prompts import PROMPT_VERSION, messages
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai.schemas import Extraction, verify_evidence
-from job_hire_ai.ai.settings import OllamaSettings
+from job_hire_ai.ai.settings import OllamaSettings, save_model_profile, selected_model_profile
 from job_hire_ai.settings import ROOT
 
 EXAMPLES = json.loads((ROOT / "tests/fixtures/job_descriptions.json").read_text())
@@ -167,10 +167,28 @@ def test_timeout_aliases_and_constructor(monkeypatch):
 
 def test_requested_small_model_defaults():
     settings = OllamaSettings(_env_file=None)
-    assert settings.model == "qwen2.5:0.5b"
+    assert settings.model == "llama3.2:1b"
     assert settings.num_ctx == 8192 and settings.num_predict == 4096
     assert settings.temperature == 0 and settings.timeout_seconds == 120
     assert settings.num_thread == 2 and settings.retries == 0
+
+
+def test_model_validates_output_and_reports_latency(client):
+    llm = provider(client)
+    client.chat.return_value.message.content = '{"status":"ok"}'
+    assert llm.test_model() >= 0
+    assert client.chat.call_args.kwargs["options"]["num_predict"] == 48
+    client.chat.return_value.message.content = '{"status":"unexpected"}'
+    with pytest.raises(ProviderError):
+        llm.test_model()
+
+
+def test_model_profile_selection_persists(tmp_path):
+    assert selected_model_profile(tmp_path) is None
+    save_model_profile(tmp_path, "Evaluation")
+    assert OllamaSettings.for_profile(selected_model_profile(tmp_path)).model == "llama3.2:3b"
+    save_model_profile(tmp_path, "Development")
+    assert OllamaSettings.for_profile(selected_model_profile(tmp_path)).model == "llama3.2:1b"
 
 
 def test_prompt_separates_untrusted_input():

@@ -48,6 +48,27 @@ def test_no_fabricated_employer_from_prose():
         {"reference": "pdf:p2:block1", "text": "EDUCATION\nInterested in cloud engineering."},
     ])
     assert not result.employment_history
+
+
+def test_source_sections_keep_work_details_and_languages_in_their_records():
+    result = extract_literal_skills([{
+        "reference": "pdf:p1:block1",
+        "text": (
+            "EXPERIENCE\nPlatform Engineer\nNorth Lab\n2020 to 2022\n"
+            "Built Docker services.\nData Analyst\nEast Lab\n2022 to 2024\n"
+            "Developed SQL reports.\nLANGUAGES\nDutch: Professional\n"
+            "Cloud: Docker, Azure\nPROJECTS\nPayments API: documentation and service\n"
+            "CERTIFICATIONS\nCloud Practitioner"
+        ),
+    }])
+    assert len(result.employment_history) == 2
+    assert result.employment_history[0].responsibilities == ["Built Docker services."]
+    assert result.employment_history[0].technologies == ["Docker"]
+    assert result.employment_history[1].responsibilities == ["Developed SQL reports."]
+    assert result.employment_history[1].technologies == ["SQL"]
+    assert [row.language for row in result.language_skills] == ["Dutch"]
+    assert result.certifications[0].name == "Cloud Practitioner"
+    assert result.projects[0].project_name == "Payments API"
     assert not result.education
 
 

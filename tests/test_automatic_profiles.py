@@ -4,8 +4,14 @@ from dataclasses import dataclass
 
 from sqlalchemy import select
 
-from job_hire_ai.database.models import CandidateDocument, DocumentPipelineStage, JobApplication
+from job_hire_ai.database.models import (
+    CandidateDocument,
+    CVAnalysisJob,
+    DocumentPipelineStage,
+    JobApplication,
+)
 from job_hire_ai.services.pipeline_service import PipelineService
+from job_hire_ai.workers.local_lock import worker_lock
 
 
 @dataclass
@@ -32,6 +38,14 @@ class FakeAnalyzer:
     def jobs(self, batch_id):
         assert batch_id == self.batch_id
         return [FinishedJob(self.status, self.error)]
+
+    def process_automatic(self, vacancy_id, document_id):
+        batch_id = self.create_batch(vacancy_id, [document_id])
+        self.process_batch(batch_id)
+        return self.jobs(batch_id)[0]
+
+    def close_interrupted(self, document_ids):
+        pass
 
 
 def prepared_document(ats, vacancy, pdf):
@@ -137,3 +151,39 @@ def test_profile_waits_for_embedding_and_respects_removed_applications(ats, vaca
             stage.status = "COMPLETED"
     assert not pipeline.process_profile_next()
     assert analyzer.calls == []
+
+
+def test_profile_restart_closes_interrupted_attempt_without_creating_a_duplicate(ats, vacancy, pdf):
+    document_id = prepared_document(ats, vacancy, pdf)
+    batch = ats.cv_analysis.create_batch(vacancy.id, [document_id])
+    with ats.db.transaction() as session:
+        session.scalar(select(CVAnalysisJob).where(CVAnalysisJob.batch_id == batch)).status = (
+            "ANALYZING"
+        )
+        stage = session.scalar(select(DocumentPipelineStage).where(
+            DocumentPipelineStage.document_id == document_id,
+            DocumentPipelineStage.stage == "PROFILE_EXTRACTION",
+        ))
+        stage.status, stage.attempts = "RUNNING", 3
+    pipeline = PipelineService(
+        ats.db, ats.documents, ats.pipeline.data_dir,
+        profile_extraction_enabled=True, profile_analyzer=ats.cv_analysis,
+    )
+    pipeline.recover_interrupted()
+    assert ats.cv_analysis.jobs(batch)[0].status == "FAILED"
+    assert get_stage(ats, document_id, "PROFILE_EXTRACTION").status == "FAILED"
+    assert not pipeline.process_profile_next()
+    assert len(ats.cv_analysis.batches(vacancy.id)) == 1
+
+
+def test_busy_inference_lock_does_not_consume_attempt_or_create_batch(ats, vacancy, pdf):
+    document_id = prepared_document(ats, vacancy, pdf)
+    pipeline = PipelineService(
+        ats.db, ats.documents, ats.pipeline.data_dir,
+        profile_extraction_enabled=True, profile_analyzer=ats.cv_analysis,
+    )
+    with worker_lock(ats.cv_analysis.lock_path):
+        assert not pipeline.process_profile_next()
+    stage = get_stage(ats, document_id, "PROFILE_EXTRACTION")
+    assert stage.status == "PENDING" and stage.attempts == 0
+    assert not ats.cv_analysis.batches(vacancy.id)

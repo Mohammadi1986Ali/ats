@@ -3,6 +3,7 @@
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
@@ -57,8 +58,9 @@ def test_sqlite_alembic_head_is_non_destructive(tmp_path):
         with db.engine.connect() as conn:
             assert inspect(conn).has_table("document_pipeline_stages")
             assert inspect(conn).has_table("semantic_match_results")
+            assert inspect(conn).has_table("vacancy_deletion_authorizations")
             assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == (
-                "a9017c40b215"
+                ScriptDirectory.from_config(config).get_current_head()
             )
     finally:
         db.engine.dispose()

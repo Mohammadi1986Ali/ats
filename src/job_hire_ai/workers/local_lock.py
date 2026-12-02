@@ -4,6 +4,10 @@ from pathlib import Path
 from job_hire_ai.errors import ATSError
 
 
+class WorkerBusyError(ATSError):
+    """The process holding this lock is still active."""
+
+
 @contextmanager
 def worker_lock(path: Path):
     """One local CPU worker across Streamlit sessions/processes; OS releases on exit."""
@@ -24,7 +28,7 @@ def worker_lock(path: Path):
 
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise ATSError(
+            raise WorkerBusyError(
                 "CV analysis is already processing on this workstation. Wait and refresh."
             ) from None
         try:

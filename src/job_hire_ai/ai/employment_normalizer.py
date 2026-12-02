@@ -7,7 +7,7 @@ output of a small local model.
 import copy
 import re
 
-from job_hire_ai.ai.cv_schemas import CVExtraction
+from job_hire_ai.ai.cv_schemas import ClaimStatus, CVExtraction
 from job_hire_ai.text_extraction import normalize_text
 
 NORMALIZATION_VERSION = "employment-records-v3"
@@ -64,6 +64,7 @@ def normalize_employment(extraction: CVExtraction, source):
     by_identity = {}
     dropped = 0
     merged = 0
+    unsupported_dates = 0
     for row in original:
         employer = row.get("employer")
         title = row.get("job_title")
@@ -76,6 +77,13 @@ def normalize_employment(extraction: CVExtraction, source):
             dropped += 1
             continue
         key = (_normalized(employer), _normalized(title))
+        for field in ("start_date", "end_date"):
+            if row.get(field) and not _mentioned_in_source(row[field], source.segments):
+                row[field] = None
+                if field == "end_date":
+                    row["currently_employed"] = None
+                row["claim_status"] = ClaimStatus.UNCERTAIN
+                unsupported_dates += 1
         old_index = next(
             (index for index in by_identity.get(key, []) if all(
                 not (kept[index].get(field) and row.get(field)
@@ -96,16 +104,17 @@ def normalize_employment(extraction: CVExtraction, source):
             for value in row.get(field) or []:
                 if value not in saved[field]:
                     saved[field].append(value)
-        if row.get("claim_status") == "UNCERTAIN":
-            saved["claim_status"] = "UNCERTAIN"
+        if row.get("claim_status") == ClaimStatus.UNCERTAIN:
+            saved["claim_status"] = ClaimStatus.UNCERTAIN
         saved["uncertainty"] = "; ".join(dict.fromkeys(
             text for text in (saved.get("uncertainty"), row.get("uncertainty")) if text
         ))[:2000]
     payload["employment_history"] = kept
-    if dropped or merged:
+    if dropped or merged or unsupported_dates:
         payload["extraction_warnings"] = payload["extraction_warnings"][:99] + [
             f"Employment record normalization: combined {merged} duplicate "
             f"role entries and excluded {dropped} incomplete/unsupported records. "
+            f"Removed {unsupported_dates} dates absent from the source. "
             "Inspect the original CV for missing or ambiguous work history."
         ]
     return CVExtraction.model_validate(payload)

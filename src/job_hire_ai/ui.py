@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.errors import ATSError
 from job_hire_ai.schemas import VacancyInput
+from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
 
 
 def vacancy_label(v):
@@ -105,13 +106,21 @@ def validated_vacancy(title, department, description, default_weights=True, rule
         ) from None
 
 
-def _configure_jd_weighting(ats, vacancy_id):
+def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
     """Analyze the saved JD and apply the weighting choice made on the JD form."""
     vacancy = next(v for v in ats.vacancies.list() if v.id == vacancy_id)
     history = ats.criteria.history(vacancy_id)
     existing = next((c for c in history if c.status == "DRAFT"), None)
-    with st.spinner("Extracting JD requirements and applying selected weights…"):
-        draft_id = ats.job_analysis.analyze(vacancy_id, replace_draft=bool(existing))
+    with st.spinner("Preparing JD requirements and applying weights…"):
+        if not reextract and existing and existing.job_description_snapshot == vacancy.description:
+            draft_id = existing.id
+        elif not reextract and any(
+            c.status == "APPROVED" and c.job_description_snapshot == vacancy.description
+            for c in history
+        ) and existing is None:
+            draft_id = ats.criteria.create_draft(vacancy_id)
+        else:
+            draft_id = ats.job_analysis.analyze(vacancy_id, replace_draft=bool(existing))
         ats.criteria.activate_entered_weights(
             draft_id, mode=vacancy.weighting_mode, rules=vacancy.weighting_rules,
         )
@@ -215,7 +224,9 @@ def jobs(ats):
             ats.vacancies.edit(vacancy.id, values)
             if changed:
                 try:
-                    _configure_jd_weighting(ats, vacancy.id)
+                    _configure_jd_weighting(
+                        ats, vacancy.id, reextract=values.description != vacancy.description,
+                    )
                 except ATSError as exc:
                     st.warning(f"Job saved; JD criteria activation needs attention: {exc}")
                 else:
@@ -265,8 +276,8 @@ def candidates(ats):
 def _upload(ats, vacancy):
     st.subheader("Upload CVs")
     st.caption(
-        f"PDF or DOCX · up to 100 files · {ats.storage.max_bytes // 1024**2} MB per file. "
-        "Personal details are left unknown; no AI or OCR runs."
+        f"PDF or DOCX · up to {MAX_UPLOAD_BATCH} files · "
+        f"{ats.storage.max_bytes // 1024**2} MB per file. The worker processes uploaded CVs."
     )
     existing = ats.candidates.list()
     chosen = st.selectbox(
@@ -284,29 +295,19 @@ def _upload(ats, vacancy):
         accept_multiple_files=True,
         key=f"files_{vacancy.id}_{generation}",
     )
-    prepared, preview = [], []
-    for file in files:
-        data = file.getvalue()
-        prepared.append((file.name, data))
-        try:
-            _, text_status = ats.documents.validator.validate(file.name, data)
-            verdict = f"Valid · text {text_status.lower()}"
-        except ATSError as exc:
-            verdict = str(exc)
-        preview.append({"Filename": file.name, "Bytes": len(data), "Validation": verdict})
-    if preview:
-        st.dataframe(pd.DataFrame(preview), hide_index=True, width="stretch")
-    if len(files) > 100:
-        st.error("Select at most 100 files per batch.")
-    if st.button("Upload batch", type="primary", disabled=not files or len(files) > 100):
+    too_many = len(files) > MAX_UPLOAD_BATCH
+    if too_many:
+        st.error(f"Select at most {MAX_UPLOAD_BATCH} files per batch.")
+    if st.button("Upload batch", type="primary", disabled=not files or too_many):
         with st.spinner("Validating and storing CVs…"):
+            prepared = [(file.name, file.getvalue()) for file in files]
             results = ats.documents.upload_batch(
                 vacancy.id, prepared, chosen.id if chosen else None
             )
-        st.session_state.upload_results = [r.model_dump() for r in results]
+        st.session_state[f"upload_results_{vacancy.id}"] = [r.model_dump() for r in results]
         st.session_state.upload_generation = generation + 1
         st.rerun()
-    if results := st.session_state.get("upload_results"):
+    if results := st.session_state.get(f"upload_results_{vacancy.id}"):
         success = sum(r["success"] for r in results)
         st.info(
             f"Submitted: {len(results)} · Uploaded: {success} · Rejected: {len(results) - success}"

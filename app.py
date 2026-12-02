@@ -1,4 +1,5 @@
 import logging
+import os
 import subprocess
 from importlib.metadata import version
 
@@ -8,6 +9,8 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy.exc import SQLAlchemyError
 
+from job_hire_ai.ai.provider import ProviderError
+from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected_model_profile
 from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_ui import pipeline_monitor
 from job_hire_ai.errors import ATSError
@@ -38,12 +41,14 @@ def active_code_revision():
 
 
 @st.cache_resource
-def runtime(app_version):
+def runtime(app_version, model_profile):
     return Runtime(Settings())
 
 
 app_revision = active_code_revision()
-ats = runtime((version("job-hire-ai"), app_revision))
+settings = Settings()
+model_profile = selected_model_profile(settings.directory)
+ats = runtime((version("job-hire-ai"), app_revision), model_profile)
 try:
     with ats.db.engine.connect() as connection:
         revision = MigrationContext.configure(connection).get_current_revision()
@@ -63,7 +68,8 @@ def start_pipeline_worker(app_version):
 
 
 try:
-    start_pipeline_worker((version("job-hire-ai"), app_revision))
+    if os.getenv("ATS_WORKER_STARTED") != "1":
+        start_pipeline_worker((version("job-hire-ai"), app_revision))
 except ATSError as exc:
     st.warning(str(exc))
 
@@ -74,10 +80,37 @@ st.sidebar.caption(f"Running local code: {app_revision}")
 st.sidebar.caption("Applicant tracking · Job and CV analysis")
 page = st.sidebar.radio(
     "Navigation",
-    ["Dashboard", "Pipeline Monitor", "HR Candidate Review", "Job Management", "Candidate Management", "CV Analysis"],
+    [
+        "Dashboard", "Pipeline Monitor", "HR Candidate Review", "Job Management",
+        "Candidate Management", "CV Analysis",
+    ],
     key="navigation",
 )
 st.sidebar.caption("Local prototype · no authentication. Use on a trusted computer.")
+with st.sidebar.expander("Local model"):
+    profiles = list(MODEL_PROFILES)
+    default = next(
+        (name for name, tag in MODEL_PROFILES.items() if tag == ats.ollama_settings.model), None
+    )
+    choice = st.selectbox(
+        "Model profile", profiles, index=profiles.index(default) if default else None,
+        format_func=lambda name: f"{name} · {MODEL_PROFILES[name]}",
+    )
+    st.caption(f"Active model: {ats.ollama_settings.model}")
+    if st.button("Apply model profile", disabled=choice is None or choice == default):
+        try:
+            save_model_profile(settings.directory, choice)
+        except OSError:
+            st.error("Could not save the model profile. Check data directory permissions.")
+        else:
+            st.rerun()
+    if st.button("Test Model"):
+        try:
+            latency = ats.provider.test_model()
+        except ProviderError as exc:
+            st.error(str(exc))
+        else:
+            st.success(f"Ollama returned valid structured output in {latency:,} ms.")
 if message := st.session_state.pop("notice", None):
     st.success(message)
 try:

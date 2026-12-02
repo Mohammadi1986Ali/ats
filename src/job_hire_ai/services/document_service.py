@@ -11,6 +11,7 @@ from job_hire_ai.schemas import UploadResult
 from job_hire_ai.services.pipeline_service import enqueue_document
 
 logger = logging.getLogger(__name__)
+MAX_UPLOAD_BATCH = 250
 
 
 class DocumentService:
@@ -19,8 +20,8 @@ class DocumentService:
         self.validator = FileValidator(storage)
 
     def upload_batch(self, vacancy_id, files, candidate_id=None):
-        if not 1 <= len(files) <= 100:
-            raise ATSError("Select between 1 and 100 CVs per batch.")
+        if not 1 <= len(files) <= MAX_UPLOAD_BATCH:
+            raise ATSError(f"Select between 1 and {MAX_UPLOAD_BATCH} CVs per batch.")
         results = []
         for filename, data in files:
             try:

@@ -1,0 +1,149 @@
+"""Exercise the normal automatic queue with real documents and deterministic inference."""
+
+from unittest.mock import Mock
+
+import pytest
+from sqlalchemy import func, select
+from streamlit.testing.v1 import AppTest
+
+from job_hire_ai.ai.cv_schemas import ClaimStatus, EvidenceQuote, LanguageRecord
+from job_hire_ai.ai.literal_cv_fallback import extract_literal_skills
+from job_hire_ai.ai.provider import AnalysisOutput, ModelStatus
+from job_hire_ai.ai.schemas import Category, ExtractedCriterion, Extraction, RequirementType
+from job_hire_ai.database.models import CandidateScoreSnapshot, EmbeddingChunk, ProfileReviewEvent
+from job_hire_ai.schemas import VacancyInput
+from job_hire_ai.services.legacy_jd_activation import recover_legacy_jd_weights
+from job_hire_ai.services.pipeline_service import PipelineService
+from tests.cv_fixtures import pdf_bytes
+from tests.integration.test_phase32_embeddings import FakeEmbedder
+
+
+@pytest.mark.parametrize("count", [3, 101])
+def test_upload_runs_through_jd_evidence_scoring(ats, count):
+    job = ats.vacancies.create(VacancyInput(
+        title="Platform engineer", description="Docker required. SQL preferred.",
+    ))
+    cases = (
+        ("North Labs", "Platform Engineer", "Cloud: Docker, Azure", 75),
+        ("South Labs", "Data Analyst", "SQL", 25),
+        ("West Labs", "Programmer", "Java", 0),
+    )
+    docs = []
+    for i in range(count):
+        employer, title, stack, _ = cases[i % len(cases)]
+        docs.append((f"candidate-{i}.pdf", pdf_bytes(
+            f"EXPERIENCE\n{employer} - {title} - 2020 to 2023\nSKILLS\n{stack}\nCV {i}"
+        )))
+    assert all(result.success for result in ats.documents.upload_batch(job.id, docs))
+    assert not ats.documents.upload_batch(job.id, [("duplicate.pdf", docs[0][1])])[0].success
+    if count == 3:
+        jd = Extraction(criteria=[
+            ExtractedCriterion(
+                name=name, category=Category.TECHNICAL_SKILLS,
+                description=f"Experience with {name}", requirement_type=kind,
+                source_excerpt=source, extraction_notes="", uncertainty="",
+            )
+            for name, kind, source in (
+                ("Docker", RequirementType.REQUIRED, "Docker required."),
+                ("SQL", RequirementType.PREFERRED, "SQL preferred."),
+            )
+        ])
+        ats.job_analysis.provider = Mock()
+        ats.job_analysis.provider.analyze.return_value = AnalysisOutput(
+            jd, ats.ollama_settings.model, "fixture-digest", 1,
+        )
+        draft = ats.job_analysis.analyze(job.id)
+        ats.criteria.activate_entered_weights(draft, mode="DEFAULT")
+    else:
+        assert job.id in recover_legacy_jd_weights(ats.db)
+
+    def mocked_inference(segments, *, call_budget=None):
+        extraction = extract_literal_skills(segments)
+        # A small model can associate a verified Docker quote with a language.
+        for segment in segments:
+            if "Cloud: Docker, Azure" in segment["text"]:
+                extraction.language_skills.append(LanguageRecord(
+                    language="en", proficiency=None, claim_status=ClaimStatus.SUPPORTED,
+                    uncertainty="", evidence=[EvidenceQuote(
+                        source_excerpt="Cloud: Docker, Azure",
+                        source_reference=segment["reference"],
+                    )],
+                ))
+        return AnalysisOutput(extraction, model, "fixture-digest", 1)
+
+    model = ats.ollama_settings.model
+    provider = Mock()
+    provider.check.return_value = ModelStatus(True, True, model, "Fixture", "fixture-digest")
+    provider.analyze_cv.side_effect = mocked_inference
+    ats.cv_analysis.provider = provider
+    pipeline = PipelineService(
+        ats.db, ats.documents, ats.pipeline.data_dir, embeddings_enabled=True,
+        embedder=FakeEmbedder(), profile_extraction_enabled=True,
+        profile_analyzer=ats.cv_analysis, evidence_validation_enabled=True,
+        matching_enabled=True, scoring_enabled=True,
+    )
+    # Bound the drain so a stuck stage fails the test instead of hanging it.
+    for _ in range(count * 7 + 10):
+        if not pipeline.process_next():
+            break
+    else:
+        pytest.fail("Automatic CV pipeline did not drain")
+    assert provider.analyze_cv.call_count >= count
+    _, rows = pipeline.overview(job.id)
+    assert len(rows) == count
+    assert all(row["SCORING"] == "COMPLETED" for row in rows), rows
+    profiles = {profile.document_id: profile for profile in ats.profiles.list()}
+    scores = {score.document_id: score for score in ats.candidate_scoring.list_for_vacancy(job.id)}
+    assert len(profiles) == len(scores) == count
+    with ats.db.transaction() as session:
+        assert session.scalar(select(func.count(CandidateScoreSnapshot.id))) == count
+        assert session.scalar(select(func.count(EmbeddingChunk.id))) >= count + 1
+
+    for row in rows:
+        number = int(row["Filename"].removeprefix("candidate-").removesuffix(".pdf"))
+        employer, title, stack, points = cases[number % len(cases)]
+        profile = profiles[row["CV"]].original_extraction
+        employment = [
+            (item["employer"], item["job_title"]) for item in profile["employment_history"]
+        ]
+        assert employment == [(employer, title)]
+        assert not profile["language_skills"]
+        score = scores[row["CV"]]
+        assert score.documented_weight == points
+        by_name = {criterion["name"]: criterion for criterion in score.criterion_breakdown}
+        assert set(by_name) == {"Docker", "SQL"}
+        assert sum(criterion["weight"] for criterion in by_name.values()) == 100
+        for name, criterion in by_name.items():
+            quotes = criterion["evidence"]
+            if name in stack:
+                assert len(quotes) == 1 and quotes[0]["page_number"] == 1
+                assert quotes[0]["source_excerpt"] == stack
+            else:
+                assert quotes == []
+
+    pipeline.recover_interrupted()
+    assert not pipeline.process_next()
+    if count == 3:
+        docker_score = next(score for score in scores.values() if score.documented_weight == 75)
+        finding = next(row for row in docker_score.criterion_breakdown if row["name"] == "Docker")
+        document_id = docker_score.document_id
+        ats.jd_reviews.record(
+            document_id, finding["criterion_id"], finding["evidence"][0],
+            "REJECT", "Fixture reviewer", "Verify independent review scoring.",
+        )
+        event_id = ats.hr_scores.calculate(document_id, "Fixture reviewer", "Review Docker quote.")
+        with ats.db.transaction() as session:
+            assert session.get(ProfileReviewEvent, event_id).corrected_value["score"] == 0
+            assert session.get(CandidateScoreSnapshot, docker_score.id).documented_weight == 75
+        data_dir = str(ats.pipeline.data_dir)
+        for module, view in [("dashboard_ui", "dashboard"), ("hr_review_ui", "candidate_review")]:
+            ui = AppTest.from_string(f"""
+from pathlib import Path
+from job_hire_ai.runtime import Runtime
+from job_hire_ai.settings import Settings
+from job_hire_ai.{module} import {view}
+{view}(Runtime(Settings(data_dir=Path({data_dir!r}))))
+""", default_timeout=30).run()
+            assert not ui.exception
+            if view == "candidate_review":
+                assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

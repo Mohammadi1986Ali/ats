@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import re
 import time
 import traceback
 from collections import Counter
@@ -11,11 +12,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from job_hire_ai.ai.cv_prompts import CV_PROMPT_TOKEN_RESERVE, CV_PROMPT_VERSION
-from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, SCHEMA_VERSION
+from job_hire_ai.ai.cv_recovery import CallBudget
+from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, SCHEMA_VERSION, ClaimStatus
 from job_hire_ai.ai.cv_wire import WIRE_VERSION
-from job_hire_ai.ai.extraction_merger import merge_extractions
 from job_hire_ai.ai.employment_normalizer import NORMALIZATION_VERSION, normalize_employment
-from job_hire_ai.ai.literal_cv_fallback import FAST_MODE_WARNING, extract_literal_skills
+from job_hire_ai.ai.extraction_merger import merge_extractions
+from job_hire_ai.ai.literal_cv_fallback import (
+    FAST_MODE_WARNING,
+    KNOWN_TERMS,
+    extract_literal_skills,
+)
 from job_hire_ai.ai.provider import InferenceMetrics
 from job_hire_ai.database.models import (
     CandidateDocument,
@@ -104,12 +110,18 @@ class CVAnalysisService:
         document_ids = list(dict.fromkeys(document_ids))
         if not 1 <= len(document_ids) <= 100:
             raise ATSError("Select between 1 and 100 CVs for analysis.")
-        available = {row["Document"] for row in self.list_documents(vacancy_id)}
-        if not set(document_ids) <= available:
-            raise ATSError("Select existing CVs belonging to this vacancy's current applications.")
         with self.db.transaction() as session:
             if session.get(Vacancy, vacancy_id) is None:
                 raise ATSError("Vacancy no longer exists.")
+            available = set(session.scalars(
+                select(CandidateDocument.id).join(JobApplication).where(
+                    CandidateDocument.id.in_(document_ids),
+                    CandidateDocument.vacancy_id == vacancy_id,
+                    JobApplication.status == "Uploaded",
+                )
+            ))
+            if not set(document_ids) <= available:
+                raise ATSError("Select existing CVs in this vacancy's current applications.")
             batch = CVAnalysisBatch(vacancy_id=vacancy_id)
             session.add(batch)
             session.flush()
@@ -178,6 +190,28 @@ class CVAnalysisService:
                     progress(self.summary(batch_id), None, None)
         return self.summary(batch_id)
 
+    def process_automatic(self, vacancy_id, document_id):
+        # Acquire the shared inference lock before writing a batch. A busy manual
+        # analysis should leave the automatic stage queued without duplicate batches.
+        with worker_lock(self.lock_path):
+            batch_id = self.create_batch(vacancy_id, [document_id])
+            self._process_next(batch_id, progress=None)
+            return self.jobs(batch_id)[0]
+
+    def close_interrupted(self, document_ids):
+        with worker_lock(self.lock_path), self.db.transaction() as session:
+            jobs = session.scalars(select(CVAnalysisJob).where(
+                CVAnalysisJob.document_id.in_(document_ids),
+                CVAnalysisJob.status.in_(ACTIVE_STATUSES),
+            ))
+            for job in jobs:
+                error = "Worker stopped during CV analysis. The pipeline will recover this stage."
+                job.status, job.error_summary, job.completed_at = "FAILED", error, now()
+                job.worker_token, job.lease_until = None, None
+                for run in job.runs:
+                    if run.status in ACTIVE_STATUSES:
+                        run.status, run.error_summary, run.completed_at = "FAILED", error, now()
+
     def _recover(self, batch_id):
         # The OS lock proves no other local worker is still executing this analysis.
         with self.db.transaction() as session:
@@ -212,6 +246,7 @@ class CVAnalysisService:
                     "cv_chunk_chars": self.settings.cv_chunk_chars,
                     "cv_truncation_retries": self.settings.cv_truncation_retries,
                     "cv_max_model_calls": self.settings.cv_max_model_calls,
+                    "cv_total_timeout_seconds": self.settings.cv_total_timeout_seconds,
                     "cv_max_output_tokens": self.settings.cv_max_output_tokens,
                     "chunker": "structure-v1",
                 },
@@ -367,6 +402,10 @@ class CVAnalysisService:
             )
             chunks = chunk_document(source, budget)
             outputs = []
+            call_budget = CallBudget(
+                self.settings.cv_max_model_calls,
+                time.perf_counter() + self.settings.cv_total_timeout_seconds,
+            )
             for index, chunk in enumerate(chunks, 1):
                 if progress:
                     progress(
@@ -376,7 +415,7 @@ class CVAnalysisService:
                     )
                 self._stage(job_id, token, "ANALYZING", run_id, chunk_count=len(chunks))
                 try:
-                    output = self.provider.analyze_cv(chunk)
+                    output = self.provider.analyze_cv(chunk, call_budget=call_budget)
                 except ATSError as exc:
                     # Never treat an unavailable model/timeout as successful
                     # inference. Only schema/truncation failures qualify for
@@ -386,6 +425,8 @@ class CVAnalysisService:
                         "valid structured output" in message
                         or "invalid structured output" in message
                         or "truncated" in message
+                        or "cv model-call limit reached" in message
+                        or "cv inference time limit reached" in message
                     )
                     if not self.settings.cv_literal_fallback_enabled or not recoverable:
                         raise
@@ -494,14 +535,37 @@ class CVAnalysisService:
         # new extraction. Never alter older profile versions or their HR audits.
         extraction = normalize_employment(extraction, source)
         warnings = list(source.warnings) + list(extraction.extraction_warnings)
+        # If the literal language name does not appear in a verified quote,
+        # a model label such as "en" cannot make a Docker block a language claim.
+        languages = []
+        technology_names = {term.casefold() for term in KNOWN_TERMS}
+        for claim in extraction.language_skills:
+            literal_name = re.compile(r"(?<!\w)" + re.escape(claim.language) + r"(?!\w)", re.I)
+            human_name = (
+                len(claim.language) > 2 and claim.language.casefold() not in technology_names
+            )
+            if human_name and any(
+                literal_name.search(quote.source_excerpt)
+                and verify_quote(quote, source, document_id).verification_status == "VERIFIED"
+                for quote in claim.evidence
+            ):
+                languages.append(claim)
+        if len(languages) != len(extraction.language_skills):
+            warnings.append("Excluded language labels without a verified literal language name.")
+            extraction = extraction.model_copy(update={"language_skills": languages})
         evidence = []
         for section in PROFILE_SECTIONS:
             for index, claim in enumerate(getattr(extraction, section)):
-                warnings.extend(f"{section}.{index}: {issue}" for issue in claim_issues(claim))
+                issues = claim_issues(claim)
+                warnings.extend(f"{section}.{index}: {issue}" for issue in issues)
+                verified_quotes = [
+                    verify_quote(quote, source, document_id) for quote in claim.evidence
+                ]
+                if issues or not any(q.verification_status == "VERIFIED" for q in verified_quotes):
+                    claim.claim_status = ClaimStatus.UNCERTAIN
                 if claim.claim_status == "UNCERTAIN":
                     warnings.append(f"{section}.{index}: uncertain source information.")
-                for quote in claim.evidence:
-                    verified = verify_quote(quote, source, document_id)
+                for verified in verified_quotes:
                     evidence.append((f"{section}.{index}", verified))
                     if verified.verification_status != "VERIFIED":
                         warnings.append(

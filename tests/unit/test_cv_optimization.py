@@ -6,6 +6,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from job_hire_ai.ai.cv_recovery import CallBudget
 from job_hire_ai.ai.cv_wire import CompactCV, section_schema
 from job_hire_ai.ai.ollama_provider import OllamaProvider
 from job_hire_ai.ai.provider import ProviderError
@@ -45,6 +46,23 @@ def provider(responses, **options):
 
 def source(text="Java", ref="pdf:p1:block1", kind="paragraph"):
     return {"reference": ref, "text": text, "kind": kind}
+
+
+def test_model_call_limit_is_shared_across_chunks():
+    llm, client = provider([response()])
+    budget = CallBudget(1)
+    llm.analyze_cv([source()], call_budget=budget)
+    with pytest.raises(ProviderError, match="model-call limit"):
+        llm.analyze_cv([source()], call_budget=budget)
+    assert client.chat.call_count == 1
+
+
+def test_document_deadline_prevents_another_model_request():
+    llm, client = provider([])
+    budget = CallBudget(10, deadline=0)
+    with pytest.raises(ProviderError, match="inference time limit"):
+        llm.analyze_cv([source()], call_budget=budget)
+    client.chat.assert_not_called()
 
 
 def test_compact_success_uses_schema_and_preserves_original_reference():

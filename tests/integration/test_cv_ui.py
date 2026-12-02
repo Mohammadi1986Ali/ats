@@ -17,7 +17,7 @@ def preload_and_mock(monkeypatch):
     )
     monkeypatch.setattr(
         "job_hire_ai.ai.ollama_provider.OllamaProvider.analyze_cv",
-        lambda self, segments: fake.analyze_cv(segments),
+        lambda self, segments, **kwargs: fake.analyze_cv(segments, **kwargs),
     )
 
 
