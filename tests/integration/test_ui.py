@@ -43,9 +43,9 @@ ats = Runtime(Settings(data_dir=Path({str(ats.storage.directory.parent)!r})))
 def test_empty_dashboard_ui(ats):
     app = page(ats, "dashboard")
     assert not app.exception
-    assert len(app.metric) == 9
-    assert all(metric.value == "0" for metric in app.metric)
-    assert any("No jobs yet" in info.value for info in app.info)
+    assert not app.metric
+    assert any("Create a job" in info.value for info in app.info)
+    assert app.button[0].label == "Create a job"
 
 
 def test_create_and_edit_vacancy_ui(ats):

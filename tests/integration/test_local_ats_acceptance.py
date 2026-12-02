@@ -145,5 +145,17 @@ from job_hire_ai.{module} import {view}
 {view}(Runtime(Settings(data_dir=Path({data_dir!r}))))
 """, default_timeout=30).run()
             assert not ui.exception
-            if view == "candidate_review":
+            if view == "dashboard":
+                assert {m.label: m.value for m in ui.metric} == {
+                    "CVs uploaded": "3", "Scored": "3", "In pipeline": "0", "Failed": "0",
+                    "Evidence score": "75/100",
+                }
+                assert any("Why this score" in element.value for element in ui.markdown)
+                assert any("Docker · 75/75 pts" in expander.label for expander in ui.expander)
+                assert any("CV page 1" in caption.value for caption in ui.caption)
+                ui.text_input(key=f"result_query_{job.id}").input("candidate-1").run()
+                assert not ui.exception
+                assert any(m.value == "25/100" for m in ui.metric)
+                assert any("SQL · 25/25 pts" in expander.label for expander in ui.expander)
+            else:
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

@@ -340,6 +340,8 @@ def test_review_weight_is_not_classified_as_weak():
     assert evidence_classification(0, 0, 75, 45) == "Weak"
     assert evidence_classification(None, 100, 75, 45) == "Not scored"
     assert evidence_classification(33, 10, 75, 45) == "Weak"
+    assert evidence_classification(58, 10, 75, 45) == "Medium"
+    assert evidence_classification(58, 17, 75, 45) == "Needs review"
 
 
 

@@ -1,86 +1,53 @@
-"""Phase 2 dashboard projections must be deterministic and job-isolated."""
+"""Dashboard state and score projections use only persisted results for the selected job."""
+
 from types import SimpleNamespace
 
 from job_hire_ai.dashboard_view import (
-    aggregate,
-    current_stage,
-    document_rows,
-    failure_rows,
-    job_pulses,
-    stage_breakdown,
+    candidate_results,
+    filter_results,
+    processing_state,
+    result_counts,
+    stage_details,
 )
 
 
-def _job(id, title, status="Active"):
-    return SimpleNamespace(id=id, title=title, status=status)
-
-
-def _cv(job, n, status="PENDING", error=None):
+def item(job_id, document_id, **stages):
     return {
-        "Job ID": job,
-        "Job": "Java" if job == 1 else "Data",
-        "Application": n + 100,
-        "CV": n,
-        "Filename": f"candidate_{n}.pdf",
-        "TEXT_EXTRACTION": status,
-        "TEXT_EXTRACTION_duration_ms": 1200 if status == "COMPLETED" else None,
-        "TEXT_EXTRACTION_attempts": 1 if status != "PENDING" else 0,
-        "TEXT_EXTRACTION_error": error,
-        "EMBEDDING": "WAITING",
-        "PROFILE_EXTRACTION": "WAITING",
-        "EVIDENCE_VALIDATION": "WAITING",
-        "MATCHING": "WAITING",
-        "SCORING": "WAITING",
-        "HR_REVIEW": "WAITING",
+        "Job ID": job_id, "CV": document_id, "Application": document_id + 100,
+        "Filename": f"candidate_{document_id}.pdf", **stages,
     }
 
 
-def test_job_first_counts_include_zero_upload_and_archived_jobs():
-    jobs = [_job(1, "Java"), _job(2, "Data"), _job(3, "Old", "Archived")]
-    cvs = [_cv(1, 1, "COMPLETED"), _cv(1, 2, "RUNNING"),
-           _cv(1, 3, "FAILED", "Unreadable"), _cv(2, 4)]
-    pulses = job_pulses(jobs, cvs)
-    assert [(p.job, p.uploaded, p.progress) for p in pulses] == [
-        ("Java", 3, 33), ("Data", 1, 0), ("Old", 0, 0)
+def test_job_results_use_latest_matching_scope_and_keep_zero_scores():
+    job = SimpleNamespace(id=1, good_threshold=75, medium_threshold=45)
+    uploaded = [item(1, 1, SCORING="COMPLETED", HR_REVIEW="WAITING"),
+                item(1, 2, TEXT_EXTRACTION="PENDING"), item(2, 3, SCORING="COMPLETED")]
+    scores = [SimpleNamespace(document_id=1, vacancy_id=1, documented_weight=0, review_weight=0),
+              SimpleNamespace(document_id=1, vacancy_id=1, documented_weight=100, review_weight=0),
+              SimpleNamespace(document_id=3, vacancy_id=2, documented_weight=100, review_weight=0)]
+    results, snapshots = candidate_results(job, uploaded, scores, criteria_ready=True)
+    assert list(snapshots) == [1]
+    assert [(row["CV ID"], row["Score"], row["Classification"]) for row in results] == [
+        (1, 0, "Weak"), (2, None, None),
     ]
-    assert aggregate(pulses) == {
-        "Jobs": 3, "Uploaded CVs": 4, "Queued / Running": 2,
-        "Text complete": 1, "Failed": 1
+    assert result_counts(results) == {"CVs uploaded": 2, "Scored": 1, "In pipeline": 1, "Failed": 0}
+    assert filter_results(results, " candidate_1 ", "Weak") == results[:1]
+    assert filter_results(results, "101", "Scored") == results[:1]
+    assert filter_results(results, "candidate_1", "Queued") == []
+
+
+def test_dashboard_explains_waits_and_failures_without_counting_hr_review():
+    pending = item(1, 1, TEXT_EXTRACTION="COMPLETED", MATCHING="WAITING", SCORING="WAITING")
+    assert processing_state(pending, False, False) == ("Waiting", "JD requirements need approval")
+    failed = item(
+        1, 2, EMBEDDING="FAILED", EMBEDDING_error="Ollama unavailable", EMBEDDING_attempts=3,
+    )
+    assert processing_state(failed, False, True) == ("Failed", "Indexing CV")
+    details = stage_details(failed)
+    assert details[1] == {
+        "Stage": "Indexing CV", "Status": "Failed", "Attempts": 3, "Details": "Ollama unavailable",
     }
-    assert pulses[2].state == "No CVs"
-
-
-def test_stage_breakdown_marks_future_stages_inactive():
-    cvs = [_cv(1, 1, "COMPLETED"), _cv(1, 2, "FAILED", "Missing file")]
-    stages = stage_breakdown(cvs)
-    assert stages[0]["Completed"] == 1
-    assert stages[0]["Failed"] == 1
-    assert stages[0]["Availability"] == "Active"
-    assert stages[1]["Waiting"] == 2
-    assert stages[1]["Availability"] == "Not enabled"
-    assert all(
-        row["Waiting"] == 2 and row["Availability"] == "Waiting for prior stage"
-        for row in stages[2:6]
-    )
-    assert all(
-        row["Waiting"] == 2 and row["Availability"] == "Not implemented"
-        for row in stages[6:]
-    )
-
-
-def test_document_filter_and_failure_log_show_real_stage():
-    cvs = [_cv(1, 1, "COMPLETED"), _cv(1, 2, "FAILED", "Corrupt PDF")]
-    assert current_stage(cvs[0]) == ("Text embedding", "Not active yet")
-    rows = document_rows(cvs, "candidate_2", "Failed")
-    assert len(rows) == 1 and rows[0]["CV ID"] == 2
-    assert document_rows(cvs, "candidate_1", "Failed") == []
-    assert document_rows(cvs, "candidate_1", "All")[0]["Text duration (s)"] == 1.2
-    assert failure_rows(cvs)[0]["Error"] == "Corrupt PDF"
-
-
-def test_job_scoped_data_never_mix():
-    cvs = [_cv(1, 1), _cv(2, 2, "COMPLETED")]
-    first = [r for r in cvs if r["Job ID"] == 1]
-    second = [r for r in cvs if r["Job ID"] == 2]
-    assert job_pulses([_job(1, "Java")], first)[0].uploaded == 1
-    assert job_pulses([_job(2, "Data")], second)[0].completed == 1
+    assert len(details) == 6
+    stale = item(1, 3, SCORING="COMPLETED", HR_REVIEW="WAITING")
+    assert processing_state(stale, False, True) == ("Waiting", "Current score pending")
+    assert processing_state(stale, True, True) == ("Scored", "Score ready")

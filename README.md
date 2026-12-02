@@ -21,7 +21,7 @@ when the dependencies, PostgreSQL image and Ollama models are installed.
 The launcher requires a working PostgreSQL connection. An
 `ATS_DATABASE_URL_OVERRIDE` set in the process environment can select a separate
 PostgreSQL instance. The worker writes failures to `data/pipeline-worker.log`,
-and the Pipeline Monitor reads stage status from the database. Keep `.env` private.
+and the Dashboard reads each CV's processing status from the database. Keep `.env` private.
 
 ## Windows installation
 
@@ -261,21 +261,18 @@ and successful extraction results survive worker failure. The database remains
 SQLite in this phase; migration does not reset existing records.
 
 
-## Job-first Dashboard and Pipeline Monitor (Phase 2)
+## Dashboard and score explanations
 
-Open **Dashboard** for an overview of every job (including archived or empty jobs),
-with real CV counts, queued/running/failed text extractions and completion progress.
-Select a job and choose **Open this Job's CV pipeline**, or navigate directly to
-**Pipeline Monitor** from the sidebar. The monitor contains six stage counts, a
-filterable/searchable CV table and per-CV stage details (duration, attempts, error).
-The dashboard and monitor refresh every four seconds without manually refreshing
-the browser. Job-specific data is read from the existing persisted pipeline tables.
+Select a position on **Dashboard**. **Manage job** opens its JD, weights and score
+bands. **Upload CVs** opens Candidate Management for the same position. The
+dashboard refreshes processing progress and saved scores every four seconds.
+Search by filename or ID, or filter by processing status or classification.
 
-**Important:** Only text extraction runs automatically in Phase 2. The remaining
-stages are displayed as *Not implemented / Not active yet*, not falsely counted as
-completed. A completed text extraction does not imply completed candidate analysis
-or hiring assessment. No new migration or model is required for this UI phase; the
-Phase 1 migration must already be applied.
+Under **Inspect a CV**, **Why this score** shows how many points each requirement
+contributed and the source passages that support those points. **Processing details**
+shows the saved stage, attempts and errors. If an analysis failed because an
+original CV was missing, the worker requeues it on startup when the original is
+back in place and verifies its checksum before using it.
 
 ## Phase 3.3: source-grounded semantic retrieval
 
@@ -444,7 +441,7 @@ Run offline tests with `uv run --no-sync pytest tests/test_job_matching.py`.
 
 ## Recovery for failed local CV profile extraction
 
-If the Pipeline Monitor shows `PROFILE_EXTRACTION FAILED` with "output
+If the Dashboard's **Processing details** shows a profile extraction failure with "output
 truncated" or "invalid structured output" while local Ollama responds with
 HTTP 200, the CV's source text and embeddings do **not** need to be reuploaded.
 The extractor now reserves the entire configured JSON output budget, uses
@@ -494,7 +491,7 @@ or re-run completed text/embedding stages:
 uv run --no-sync python -m job_hire_ai.retry_profiles --document-ids 1 2 3 --allow-exhausted
 ```
 
-Expect `PROFILE_EXTRACTION COMPLETED` in Pipeline Monitor when an incomplete
+Expect **Extracting profile · Complete** in the Dashboard's processing details when an incomplete
 reviewable fallback profile is saved. Inspect the profile's warnings; this is
 **not** evidence that a full AI extraction was successful. A stronger locally
 installed model is still recommended for full employment/education extraction.
@@ -528,9 +525,8 @@ snapshot **without requiring manual Job Criteria approval**.
   closest CV passages and raw cosine similarity.
 - The pipeline **reuses existing vectors**; it does not call generative Ollama,
   download additional LLMs, or re-embed during a comparison.
-- The per-CV matching passages appear in **Pipeline Monitor**. They are
-  relevance hints for a human, **not** qualification proof, a hiring suitability
-  probability, automated applicant ranking, or a pass/fail decision.
+- Semantic passages remain stored for diagnostics. They describe text relevance.
+  The dashboard score uses verified JD evidence.
 - Changing the JD invalidates the previous semantic snapshot; the worker
   first refreshes the JD embedding and then recomputes the comparison.
 - Existing HR-approved criterion matching remains available; its evidence

@@ -12,12 +12,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected_model_profile
 from job_hire_ai.cv_ui import cv_analysis_page
-from job_hire_ai.dashboard_ui import pipeline_monitor
+from job_hire_ai.dashboard_ui import dashboard
 from job_hire_ai.errors import ATSError
 from job_hire_ai.hr_review_ui import candidate_review
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import ROOT, Settings
-from job_hire_ai.ui import candidates, dashboard, jobs
+from job_hire_ai.ui import candidates, jobs
 
 st.set_page_config(page_title="Job Hire AI", page_icon="📁", layout="wide")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
@@ -77,12 +77,11 @@ except ATSError as exc:
 
 st.sidebar.title("Job Hire AI")
 st.sidebar.caption(f"Running local code: {app_revision}")
-st.sidebar.caption("Applicant tracking · Job and CV analysis")
 page = st.sidebar.radio(
     "Navigation",
     [
-        "Dashboard", "Pipeline Monitor", "HR Candidate Review", "Job Management",
-        "Candidate Management", "CV Analysis",
+        "Dashboard", "Job Management", "Candidate Management", "HR Candidate Review",
+        "CV Analysis",
     ],
     key="navigation",
 )
@@ -116,7 +115,6 @@ if message := st.session_state.pop("notice", None):
 try:
     {
         "Dashboard": dashboard,
-        "Pipeline Monitor": pipeline_monitor,
         "HR Candidate Review": candidate_review,
         "Job Management": jobs,
         "Candidate Management": candidates,

@@ -7,6 +7,8 @@ from docx import Document
 from pydantic import ValidationError
 
 from job_hire_ai.ai_ui import render_ai_requirements
+from job_hire_ai.dashboard_ui import dashboard as dashboard
+from job_hire_ai.dashboard_ui import open_job_page
 from job_hire_ai.errors import ATSError
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
@@ -19,35 +21,6 @@ def vacancy_label(v):
 def notify(message):
     st.session_state.notice = message
     st.rerun()
-
-
-def dashboard(ats):
-    """Compatibility entry point for the redesigned dashboard."""
-    from job_hire_ai.dashboard_ui import dashboard as render_dashboard
-
-    render_dashboard(ats)
-
-
-@st.fragment(run_every="4s")
-def _pipeline_live(ats, vacancy_id=None):
-    summary, items = ats.pipeline.overview(vacancy_id)
-    st.subheader("Automatic CV pipeline — live")
-    st.caption(
-        "Upload starts text extraction automatically. Embeddings, profile extraction, "
-        "evidence validation, matching and scoring run when enabled and ready. "
-        "HR review remains a separate manual stage. Open Pipeline Monitor for "
-        "current stage results, failures and score evidence."
-    )
-    if summary:
-        st.dataframe(pd.DataFrame(summary), hide_index=True, width="stretch")
-        if items:
-            cols = [
-                "Job", "Application", "CV", "Filename",
-                "TEXT_EXTRACTION", "Current stage", "TEXT_EXTRACTION_error",
-            ]
-            st.dataframe(pd.DataFrame(items)[cols], hide_index=True, width="stretch")
-    else:
-        st.info("No CV pipeline jobs for this selection yet.")
 
 
 def vacancy_fields(prefix, vacancy=None):
@@ -83,12 +56,6 @@ def uploaded_description(ats, description, upload):
             raise ATSError("Save the job description as UTF-8 text.") from exc
     source = ats.pipeline.extractor.extract(upload.name, data)
     return "\n".join(segment.text for segment in source.segments)
-
-
-def _open_job(vacancy_id):
-    st.session_state.navigation = "Job Management"
-    st.session_state.open_vacancy_id = vacancy_id
-    st.session_state.job_status_filter = "All"
 
 
 def validated_vacancy(title, department, description, default_weights=True, rules=""):
@@ -159,6 +126,7 @@ def jobs(ats):
                 vacancy = ats.vacancies.create(
                     validated_vacancy(title, department, description, default, rules)
                 )
+                st.session_state.workspace_job_id = vacancy.id
                 try:
                     _configure_jd_weighting(ats, vacancy.id)
                 except ATSError as exc:
@@ -192,7 +160,7 @@ def jobs(ats):
         hide_index=True,
         width="stretch",
     )
-    requested = st.session_state.get("open_vacancy_id")
+    requested = st.session_state.get("workspace_job_id")
     initial = next((index for index, v in enumerate(vacancies) if v.id == requested), 0)
     vacancy = st.selectbox(
         "View / edit vacancy",
@@ -201,6 +169,7 @@ def jobs(ats):
         index=initial,
         key=f"selected_job_{status}_{requested}",
     )
+    st.session_state.workspace_job_id = vacancy.id
     st.subheader(vacancy.title)
     st.text(vacancy.description)
     st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
@@ -254,6 +223,33 @@ def jobs(ats):
         except ATSError as exc:
             st.error(str(exc))
     render_ai_requirements(ats, vacancy)
+    _job_settings(ats, vacancy)
+
+
+def _job_settings(ats, vacancy):
+    with st.expander("Score bands"):
+        with st.form(f"score_bands_{vacancy.id}"):
+            medium = st.number_input("Medium starts at", 1, 99, vacancy.medium_threshold)
+            good = st.number_input("Good starts at", 2, 100, vacancy.good_threshold)
+            save = st.form_submit_button("Save score bands")
+        if save:
+            try:
+                ats.vacancies.set_score_bands(vacancy.id, good, medium)
+                notify("Score bands updated.")
+            except ATSError as exc:
+                st.error(str(exc))
+    with st.expander("Delete this job"):
+        confirm = st.checkbox(
+            "Permanently delete this job, its CVs, and its analysis records",
+            key=f"confirm_job_delete_{vacancy.id}",
+        )
+        if st.button("Delete job", disabled=not confirm, key=f"delete_job_{vacancy.id}"):
+            try:
+                ats.deletion.delete_vacancies([vacancy.id])
+                st.session_state.pop("workspace_job_id", None)
+                notify("Job deleted.")
+            except ATSError as exc:
+                st.error(str(exc))
 
 
 def candidates(ats):
@@ -262,14 +258,16 @@ def candidates(ats):
     if not vacancies:
         st.info("Create a vacancy in Job Management before uploading CVs.")
         return
-    vacancy = st.selectbox("Select vacancy", vacancies, format_func=vacancy_label)
+    requested = st.session_state.get("workspace_job_id")
+    index = next((i for i, job in enumerate(vacancies) if job.id == requested), 0)
+    vacancy = st.selectbox("Job position", vacancies, index=index, format_func=vacancy_label)
+    st.session_state.workspace_job_id = vacancy.id
     if vacancy.status == "Active":
         _upload(ats, vacancy)
     else:
         st.info(
             "Archived vacancy: historical applications are available below. Reactivate to upload."
         )
-    _pipeline_live(ats, vacancy.id)
     _applications(ats, vacancy)
 
 
@@ -313,6 +311,8 @@ def _upload(ats, vacancy):
             f"Submitted: {len(results)} · Uploaded: {success} · Rejected: {len(results) - success}"
         )
         st.dataframe(pd.DataFrame(results), hide_index=True, width="stretch")
+        if success:
+            st.button("View results", on_click=open_job_page, args=("Dashboard", vacancy.id))
 
 
 def _applications(ats, vacancy):
@@ -357,17 +357,8 @@ def _applications(ats, vacancy):
         format_func=lambda a: f"Application {a.id} · {a.candidate.reference}",
     )
     for document in application.documents:
-        with st.expander(document.original_filename, expanded=True):
-            st.write(
-                {
-                    "Document ID": document.id,
-                    "Type": document.file_type.upper(),
-                    "Bytes": document.file_size,
-                    "SHA-256": document.checksum,
-                    "Uploaded": str(document.upload_timestamp),
-                    "Text extraction": document.text_extraction_status,
-                }
-            )
+        with st.expander(document.original_filename, expanded=len(application.documents) == 1):
+            st.caption(f"CV {document.id} · {document.file_type.upper()}")
             if document.text_extraction_status == "Unavailable":
                 st.warning("No extractable text. This document may be scanned; OCR is unavailable.")
             if application.status == "Uploaded":
@@ -392,6 +383,18 @@ def _applications(ats, vacancy):
                         _preview(data, kind, document.id)
                 except ATSError as exc:
                     st.error(str(exc))
+                if len(application.documents) > 1:
+                    confirmed = st.checkbox(
+                        "Confirm removal of this CV", key=f"confirm_{document.id}_cv",
+                    )
+                    if st.button(
+                        "Remove this CV", key=f"remove_cv_{document.id}", disabled=not confirmed,
+                    ):
+                        try:
+                            ats.deletion.delete_documents([document.id], vacancy.id)
+                            notify("CV removed.")
+                        except ATSError as exc:
+                            st.error(str(exc))
     if application.status == "Removed" and not application.documents:
         st.caption("Application removed. Its files and document metadata have been deleted.")
         return

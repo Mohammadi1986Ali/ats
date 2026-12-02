@@ -1,447 +1,199 @@
-"""Job-first dashboard and live pipeline monitor backed only by persisted ATS records."""
+"""Job dashboard with live progress and an evidence breakdown for each CV."""
+
+from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from job_hire_ai.dashboard_view import (
-    LABELS,
-    STAGES,
-    aggregate,
-    current_stage,
-    document_rows,
-    failure_rows,
-    job_pulses,
-    stage_breakdown,
+    EVIDENCE_LABELS,
+    candidate_results,
+    filter_results,
+    result_counts,
+    stage_details,
 )
-from job_hire_ai.errors import ATSError
-from job_hire_ai.services.llama_scoring_service import evidence_classification
+
+CLASSIFICATION_COLORS = {
+    "Good": "green", "Medium": "blue", "Weak": "orange", "Needs review": "violet",
+}
+RESULT_FILTERS = (
+    "All CVs", "Scored", "Good", "Medium", "Weak", "Needs review",
+    "Queued", "Running", "Waiting", "Failed",
+)
+WORKSPACE_STYLE = """
+<style>
+.st-key-ats_toolbar, .st-key-ats_result_detail {
+    background: color-mix(in srgb, #197b72 6%, var(--background-color, white));
+}
+.st-key-ats_toolbar button[data-testid="stBaseButton-primary"] {
+    background: #136d64;
+    border-color: #136d64;
+    color: white;
+}
+.st-key-ats_toolbar button[data-testid="stBaseButton-primary"]:hover {
+    background: #0e554e;
+    border-color: #0e554e;
+}
+.ats-evidence-quote {
+    border-inline-start: 3px solid #197b72;
+    padding: .3rem .8rem;
+    margin: .5rem 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+</style>
+"""
 
 
-def _open_job(vacancy_id: int) -> None:
-    st.session_state.navigation = "Job Management"
-    st.session_state.open_vacancy_id = vacancy_id
-    st.session_state.job_status_filter = "All"
-
-
-def _open_monitor(vacancy_id: int) -> None:
-    st.session_state.monitor_job = vacancy_id
-    st.session_state.navigation = "Pipeline Monitor"
-
-
-def _format_job(job) -> str:
-    return f"{job.id} · {job.title} ({job.status})"
-
-
-def _job_table(pulses):
-    return pd.DataFrame(
-        [
-            {
-                "Job ID": p.vacancy_id,
-                "Position": p.job,
-                "Job status": p.job_status,
-                "CVs": p.uploaded,
-                "Queued": p.queued,
-                "Running": p.running,
-                "Text extracted": p.completed,
-                "Failed": p.failed,
-                "Text progress": f"{p.progress}%",
-                "Pipeline": p.state,
-            }
-            for p in pulses
-        ]
-    )
-
-
-def _kpis(pulses):
-    data = aggregate(pulses)
-    for column, (label, value) in zip(st.columns(5), data.items(), strict=True):
-        column.metric(label, value)
-    st.caption(
-        "Text complete counts only text extraction. JD/CV vector comparison "
-        "runs automatically when source embeddings are ready; HR review is separate."
-    )
-
-
-@st.fragment(run_every="4s")
-def dashboard_live(ats):
-    vacancies = ats.vacancies.list()
-    _, items = ats.pipeline.overview()
-    pulses = job_pulses(vacancies, items)
-    _kpis(pulses)
-    st.subheader("Jobs and their CV pipelines")
-    if not vacancies:
-        st.info("No jobs yet. Create a vacancy in Job Management to begin.")
-        return
-    st.dataframe(_job_table(pulses), hide_index=True, width="stretch")
-    with st.expander("Delete selected Jobs and JDs", expanded=False):
-        options = {job.id: job.title for job in vacancies}
-        chosen_jobs = st.multiselect(
-            "Select Jobs to permanently delete (including their CVs)",
-            list(options), format_func=lambda job_id: f"Job {job_id} · {options[job_id]}",
-            key="dashboard_delete_jobs",
-        )
-        confirm_jobs = st.checkbox(
-            f"I confirm permanent deletion of {len(chosen_jobs)} selected Job(s), "
-            "their JD, CVs, and analysis records.",
-            key="dashboard_delete_jobs_confirm",
-        )
-        if st.button(
-            "Delete selected Jobs", type="primary",
-            disabled=not chosen_jobs or not confirm_jobs,
-            key="dashboard_delete_jobs_action",
-        ):
-            try:
-                deleted = ats.deletion.delete_vacancies(chosen_jobs)
-                st.session_state.pop("dashboard_delete_jobs", None)
-                st.session_state.pop("dashboard_delete_jobs_confirm", None)
-                st.success(f"Deleted {deleted} selected Jobs and their associated data.")
-                st.rerun()
-            except ATSError as exc:
-                st.error(str(exc))
-    st.caption(
-        "Every row is a Job. CV totals are scoped to that Job; "
-        "archived jobs remain visible."
-    )
-    choice = st.selectbox(
-        "Inspect a Job", vacancies, format_func=_format_job, key="dashboard_job_select"
-    )
-    selected = next(p for p in pulses if p.vacancy_id == choice.id)
-    with st.container(border=True):
-        st.markdown(f"**{choice.title}** · {selected.uploaded} CVs · {selected.state}")
-        st.progress(selected.completed / selected.uploaded if selected.uploaded else 0,
-                    text=f"{selected.completed} / {selected.uploaded} text extractions completed")
-        columns = st.columns(4)
-        for col, (name, n) in zip(columns, [("Queued", selected.queued),
-                                             ("Running", selected.running),
-                                             ("Complete", selected.completed),
-                                             ("Failed", selected.failed)], strict=True):
-            col.metric(name, n)
-        st.button("Open this Job's CV pipeline", key=f"open_pipeline_{choice.id}",
-                  type="primary", on_click=_open_monitor, args=(choice.id,))
-    st.subheader("CV scores & classifications")
-    score_rows = coverage_rows(ats, choice, items)
-    if score_rows:
-        st.dataframe(pd.DataFrame(score_rows), hide_index=True, width="stretch")
-        st.caption(
-            "Score 0 means zero JD weight has confirmed supporting evidence; it does "
-            "not mean the candidate has zero qualifications. Needs review means "
-            "unresolved JD evidence could change the classification. "
-            "Scores measure documented JD evidence, not hiring suitability. "
-            "Open Pipeline Monitor for source references and threshold configuration."
-        )
-    else:
-        st.caption("No CVs uploaded for this Job.")
-
-    failures = failure_rows(items)
-    if failures:
-        st.subheader(f"Needs attention · {len(failures)} failed stages")
-        st.dataframe(pd.DataFrame(failures[:20]), hide_index=True, width="stretch")
-        st.caption("Showing up to 20 failures; open Pipeline Monitor for Job-specific details.")
-
-
-def coverage_rows(ats, job, items):
-    snapshots = {}
-    for saved in ats.candidate_scoring.list_for_vacancy(job.id):
-        snapshots.setdefault(saved.document_id, saved)
-    rows = []
-    for item in items:
-        if item["Job ID"] != job.id:
-            continue
-        score = snapshots.get(item["CV"])
-        points = score.documented_weight if score is not None else None
-        review = score.review_weight if score is not None else None
-        rows.append({
-            "Filename": item["Filename"],
-            "Score / 100": points,
-            "Classification": evidence_classification(
-                points, review, job.good_threshold, job.medium_threshold
-            ),
-            "Review required (%)": review,
-            "Scoring status": item["SCORING"],
-        })
-    return rows
+def open_job_page(page, job_id=None):
+    st.session_state.navigation = page
+    if job_id is not None:
+        st.session_state.workspace_job_id = job_id
+        if page == "Job Management":
+            st.session_state.job_status_filter = "All"
 
 
 def dashboard(ats):
+    st.html(WORKSPACE_STYLE)
     st.title("Dashboard")
-    st.caption("Job-based recruitment overview · live data from the local ATS database")
-    dashboard_live(ats)
-    with st.expander("Job description readiness and configuration"):
-        info = ats.dashboard.snapshot()
-        columns = st.columns(4)
-        for col, (label, value) in zip(columns, info["criteria_metrics"].items(), strict=True):
-            col.metric(label, value)
-        if info["unfinished_configurations"]:
-            st.dataframe(pd.DataFrame(info["unfinished_configurations"]),
-                         hide_index=True, width="stretch")
-            for row in info["unfinished_configurations"]:
-                st.button(f"Configure {row['ID']} · {row['Vacancy']}",
-                          key=f"configure_{row['ID']}", on_click=_open_job,
-                          args=(row["ID"],))
-        else:
-            st.caption("No unfinished job configurations.")
+    st.caption("Application progress and verified evidence for each job.")
+    vacancies = {job.id: job for job in ats.vacancies.list()}
+    if not vacancies:
+        st.info("Create a job and add its description to start reviewing CVs.")
+        st.button("Create a job", type="primary", on_click=open_job_page, args=("Job Management",))
+        return
+
+    job_ids = list(vacancies)
+    previous = st.session_state.get("workspace_job_id")
+    with st.container(border=True, key="ats_toolbar"):
+        job_column, actions = st.columns([3, 2], vertical_alignment="bottom")
+        job_id = job_column.selectbox(
+            "Job position", job_ids, index=job_ids.index(previous) if previous in vacancies else 0,
+            format_func=lambda key: (
+                f"{vacancies[key].title} · {vacancies[key].department or f'Job {key}'}"
+                + (" · Archived" if vacancies[key].status == "Archived" else "")
+            ),
+            key="dashboard_job_selector",
+        )
+        job = vacancies[job_id]
+        st.session_state.workspace_job_id = job_id
+        manage, upload = actions.columns(2)
+        manage.button(
+            "Manage job", key=f"configure_{job_id}", width="stretch",
+            on_click=open_job_page, args=("Job Management", job_id),
+        )
+        upload.button(
+            "Upload CVs" if job.status == "Active" else "View CVs", type="primary",
+            key=f"upload_{job_id}", width="stretch",
+            on_click=open_job_page, args=("Candidate Management", job_id),
+        )
+    _live_results(ats, job)
 
 
 @st.fragment(run_every="4s")
-def monitor_live(ats):
-    vacancies = ats.vacancies.list()
-    if not vacancies:
-        st.info("No jobs available. Create a vacancy first.")
-        return
-    current = st.session_state.get("monitor_job")
-    index = next((i for i, job in enumerate(vacancies) if job.id == current), 0)
-    selected = st.selectbox("Job position", vacancies, index=index, format_func=_format_job,
-                            key="monitor_job_choice")
-    st.session_state.monitor_job = selected.id
-    _, all_items = ats.pipeline.overview(selected.id)
-    pulse = job_pulses([selected], all_items)[0]
-    st.markdown(f"### {selected.title}")
-    st.caption(f"Job ID {selected.id} · {selected.status} · {pulse.uploaded} uploaded CVs")
-    st.progress(pulse.completed / pulse.uploaded if pulse.uploaded else 0,
-                text=f"Text extraction: {pulse.progress}% ({pulse.completed}/{pulse.uploaded})")
-    for col, (label, number) in zip(st.columns(4),
-                                   [("Queued", pulse.queued), ("Running", pulse.running),
-                                    ("Text complete", pulse.completed), ("Failed", pulse.failed)],
-                                   strict=True):
-        col.metric(label, number)
-    st.subheader("Pipeline stages")
-    st.dataframe(pd.DataFrame(stage_breakdown(all_items)), hide_index=True,
-                 width="stretch")
-    st.caption(
-        "Embedding, profile extraction, evidence checks, matching and evidence-coverage "
-        "scoring run when enabled."
-    )
-    st.subheader("JD evidence coverage")
-    st.caption(
-        "A 0–100 weighted JD evidence score, not an automated hiring decision. "
-        "Good / Medium / Weak labels are configurable evidence-coverage bands. "
-        "Human review is required, especially for partial CV profiles."
-    )
-    with st.expander("Configure score bands", expanded=False):
-        with st.form(f"score_bands_{selected.id}"):
-            medium = st.number_input(
-                "Medium starts at (%)", min_value=1, max_value=99,
-                value=selected.medium_threshold, step=1,
+def _live_results(ats, job):
+    _, items = ats.pipeline.overview(job.id)
+    scores = ats.candidate_scoring.list_for_vacancy(job.id)
+    criteria_ready = ats.job_matching.ready(job.id)
+    results, score_by_document = candidate_results(job, items, scores, criteria_ready)
+    counts = result_counts(results)
+    with st.container(border=True):
+        for column, (label, count) in zip(st.columns(4), counts.items(), strict=True):
+            column.metric(label, count)
+        if counts["CVs uploaded"]:
+            st.progress(
+                counts["Scored"] / counts["CVs uploaded"],
+                text=f'{counts["Scored"]} of {counts["CVs uploaded"]} CVs scored',
             )
-            good = st.number_input(
-                "Good starts at (%)", min_value=2, max_value=100,
-                value=selected.good_threshold, step=1,
-            )
-            apply_bands = st.form_submit_button("Save thresholds")
-        if apply_bands:
-            try:
-                ats.vacancies.set_score_bands(selected.id, int(good), int(medium))
-                st.success("Score thresholds saved for this Job.")
-                st.rerun()
-            except ATSError as exc:
-                st.error(str(exc))
-    score_rows = coverage_rows(ats, selected, all_items)
-    if score_rows:
-        st.dataframe(pd.DataFrame(score_rows), hide_index=True, width="stretch")
-        st.caption(
-            "A zero documented score with 100% review required is not a Weak CV. "
-            "It means none of the job criteria have confirmed evidence yet. "
-            "Open the CV details to inspect the JD findings and source quotes."
+    if not criteria_ready:
+        st.warning(
+            "Approve the current JD requirements and weights in Manage job to enable scoring."
         )
-    else:
-        st.info("No CVs uploaded. Upload CVs to start automatic scoring.")
-    st.subheader("CV monitor")
-    filter_col, search_col = st.columns([1, 2])
-    with filter_col:
-        state = st.selectbox("Filter by status", ["All", "Queued", "Running", "Completed",
-                                                   "Failed", "Not active yet"], key="monitor_state")
-    with search_col:
-        query = st.text_input("Search by CV ID, application ID or filename", key="monitor_query")
-    rows = document_rows(all_items, query, state)
-    st.caption(f"Showing {len(rows)} of {len(all_items)} CVs for this Job")
-    if rows:
-        with st.expander("Delete selected CVs", expanded=False):
-            options = {row["CV ID"]: row["Filename"] for row in rows}
-            chosen = st.multiselect(
-                "Select CV records to delete",
-                list(options),
-                format_func=lambda doc_id: f"CV {doc_id} · {options[doc_id]}",
-                key=f"delete_cv_ids_{selected.id}",
+    if not results:
+        st.info("Uploaded CVs will appear here as soon as they enter the queue.")
+        return
+
+    st.subheader("Candidate results")
+    search, filter_column = st.columns([2, 1])
+    query = search.text_input(
+        "Search CVs", placeholder="Filename, CV ID or application ID", key=f"result_query_{job.id}",
+    )
+    selection = filter_column.selectbox("Show", RESULT_FILTERS, key=f"result_filter_{job.id}")
+    filtered = filter_results(results, query, selection)
+    if not filtered:
+        st.info("No CVs match these filters.")
+        return
+
+    table, detail = st.columns([6, 5], gap="large")
+    with table:
+        st.dataframe(
+            pd.DataFrame(filtered), hide_index=True, width="stretch", height=370,
+            column_order=["Filename", "Status", "Score", "Classification"],
+            column_config={
+                "Filename": st.column_config.TextColumn("CV", width="medium"),
+                "Score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100),
+            },
+        )
+        if len(filtered) != len(results):
+            st.caption(f"Showing {len(filtered)} of {len(results)} CVs")
+    with detail, st.container(border=True, key="ats_result_detail"):
+        options = {row["CV ID"]: row for row in filtered}
+        default = next((i for i, row in enumerate(filtered) if row["Score"] is not None), 0)
+        document_id = st.selectbox(
+            "Inspect a CV", list(options), index=default,
+            format_func=lambda key: f'{options[key]["Filename"]} · CV {key}',
+            key=f"result_cv_{job.id}",
+        )
+        item = next(row for row in items if row["CV"] == document_id)
+        _result_detail(ats, job, options[document_id], item, score_by_document.get(document_id))
+
+
+def _result_detail(ats, job, row, item, score):
+    stages = stage_details(item)
+    if row["Status"] in {"Failed", "Waiting", "Running", "Queued"}:
+        st.caption(f'{row["Status"]} · {row["Stage"]}')
+        for stage in stages:
+            if stage["Details"] and stage["Status"] in {"Failed", "Queued", "Waiting"}:
+                if stage["Status"] == "Failed":
+                    st.error(stage["Details"])
+                else:
+                    st.info(stage["Details"])
+    if score is not None:
+        score_column, label_column = st.columns(2, vertical_alignment="center")
+        score_column.metric("Evidence score", f"{score.documented_weight}/100")
+        classification = row["Classification"]
+        label_column.markdown(f":{CLASSIFICATION_COLORS[classification]}[**{classification}**]")
+        if classification == "Needs review":
+            st.caption(f"{score.review_weight} unresolved points could change the classification.")
+        st.caption(
+            f"Good {job.good_threshold}–100 · Medium {job.medium_threshold}–"
+            f"{job.good_threshold - 1} · Weak 0–{job.medium_threshold - 1}"
+        )
+        config = ats.criteria.get(score.configuration_id)
+        names = {criterion.id: criterion.description for criterion in config.criteria}
+        st.markdown("**Why this score**")
+        st.caption(f"JD version {config.version} · Each verified requirement earns its weight.")
+        for finding in score.criterion_breakdown:
+            _requirement(finding, names.get(finding["criterion_id"]))
+    with st.expander("Processing details"):
+        st.dataframe(pd.DataFrame(stages), hide_index=True, width="stretch")
+
+
+def _requirement(finding, description):
+    points = finding["documented_points"]
+    weight = finding["weight"]
+    status = EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved")
+    with st.expander(f'{finding["name"]} · {points}/{weight} pts · {status}'):
+        if description:
+            st.write(description)
+        for quote in finding["evidence"]:
+            st.html(
+                '<blockquote class="ats-evidence-quote">'
+                f'{escape(quote["source_excerpt"])}</blockquote>'
             )
-            confirm = st.checkbox(
-                f"I confirm permanent deletion of {len(chosen)} selected CV(s) "
-                "and their extracted results.",
-                key=f"confirm_cv_delete_{selected.id}",
-            )
-            if st.button(
-                "Delete selected CVs", type="primary",
-                disabled=not chosen or not confirm,
-                key=f"delete_cv_action_{selected.id}",
-            ):
-                try:
-                    count = ats.deletion.delete_documents(chosen, selected.id)
-                    st.session_state.pop(f"delete_cv_ids_{selected.id}", None)
-                    st.session_state.pop(f"confirm_cv_delete_{selected.id}", None)
-                    st.success(f"Deleted {count} selected CV(s).")
-                    st.rerun()
-                except ATSError as exc:
-                    st.error(str(exc))
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
-                     height=min(640, max(210, 36 * (len(rows) + 1))))
-        selected_id = st.selectbox("Inspect an individual CV", [r["CV ID"] for r in rows],
-                                   format_func=lambda n: next(
-                                       f"CV {n} · {r['Filename']}" for r in rows if r["CV ID"] == n
-                                   ), key="monitor_cv")
-        detail = next(r for r in all_items if r["CV"] == selected_id)
-        # Show persisted results for this CV; never infer success from stage flags alone.
-        with st.expander("Stored CV profile", expanded=True):
-            profiles = ats.profiles.list(document_id=selected_id)
-            if profiles:
-                profile = profiles[0]
-                st.caption(
-                    f"Profile ID {profile.id} · Review status: "
-                    f"{ats.profiles.status(profile)} · Read from the database"
-                )
-                st.json(ats.profiles.effective(profile))
-            else:
-                st.warning("No stored candidate profile found for this CV.")
-
-        with st.expander("Verified criteria matching", expanded=True):
-            matches = [
-                match for match in ats.job_matching.list_for_vacancy(selected.id)
-                if match.document_id == selected_id
-            ]
-            if matches:
-                match = matches[0]
-                st.caption(
-                    f"Match ID {match.id} · Matches are evidence checks, "
-                    "not hiring suitability scores."
-                )
-                st.dataframe(
-                    pd.DataFrame([
-                        {
-                            "Criterion": item.get("name"),
-                            "Evidence status": item.get("status"),
-                            "Evidence references": len(item.get("evidence") or []),
-                        }
-                        for item in match.criteria_results
-                    ]),
-                    hide_index=True, width="stretch",
-                )
-                with st.expander("Full stored matching evidence"):
-                    st.json(match.criteria_results)
-            else:
-                st.info(
-                    "No approved-criteria match is stored for this CV. "
-                    "A completed Matching stage may represent semantic similarity only."
-                )
-
-        with st.expander("Stored evidence-coverage scoring", expanded=True):
-            scores = [
-                score for score in ats.candidate_scoring.list_for_vacancy(selected.id)
-                if score.document_id == selected_id
-            ]
-            if scores:
-                score = scores[0]
-                st.caption(
-                    f"Score snapshot {score.id} · This measures documented evidence "
-                    "coverage, not candidate suitability."
-                )
-                st.write({
-                    "Documented weight": score.documented_weight,
-                    "Not evidenced weight": score.unverified_weight,
-                    "Review required weight": score.review_weight,
-                })
-                st.dataframe(pd.DataFrame(score.criterion_breakdown),
-                             hide_index=True, width="stretch")
-            elif not ats.job_matching.ready(selected.id):
-                st.info(
-                    "Scoring is waiting for activated JD criteria for the current "
-                    "job description. Choose default or manual weights in Job Management."
-                )
-            else:
-                st.info(
-                    "No scoring result is stored for this CV yet. "
-                    "Inspect the Scoring stage below for status and errors."
-                )
-
-        with st.expander("Local Llama scoring diagnostics"):
-            outcome = ats.llama_scoring.current(selected_id)
-            if outcome is None:
-                st.info("No saved Llama assessment for this CV and JD version.")
-            elif outcome.status == "FAILED":
-                st.error(outcome.error_summary or "Local Llama evaluation failed.")
-            elif outcome.status == "RUNNING":
-                st.info("Local Llama evaluation is running.")
-            else:
-                st.metric("JD evidence score", f"{outcome.score}/100")
-                st.write(
-                    "Classification:",
-                    evidence_classification(
-                        outcome.score, outcome.review_weight,
-                        selected.good_threshold, selected.medium_threshold
-                    ),
-                )
-                st.caption(
-                    f"Model: {outcome.model_name} · "
-                    f"Needs review: {outcome.review_weight}% of JD criteria weight. "
-                    "Results are evidence matches for human review, not hiring verdicts."
-                )
-                st.dataframe(
-                    pd.DataFrame(outcome.breakdown), hide_index=True, width="stretch"
-                )
-                with st.expander("Source-backed Llama reasoning"):
-                    st.json(outcome.breakdown)
-
-        # Similarity is JD-to-CV text retrieval, not evidence of a qualification
-        # or an automated hiring/ranking score. No LLM calls in this view.
-        semantic = ats.semantic_matching.current_result(selected_id)
-        if semantic is not None:
-            with st.expander("JD ↔ CV semantic passages (review only)", expanded=True):
-                st.caption(
-                    "Stored embeddings only. Cosine similarity measures text relevance, "
-                    "NOT candidate suitability, qualification proof or a hiring score."
-                )
-                passages = []
-                for item in semantic.comparisons:
-                    for hit in item["cv_passages"]:
-                        passages.append({
-                            "JD passage": item["jd_excerpt"][:250],
-                            "JD source": item["jd_reference"],
-                            "CV passage": hit["source_excerpt"][:350],
-                            "CV source": hit["source_reference"],
-                            "Cosine similarity": hit["cosine_similarity"],
-                        })
-                if passages:
-                    st.dataframe(pd.DataFrame(passages), hide_index=True, width="stretch")
-                st.caption(
-                    "Every CV passage remains unverified as a qualification; "
-                    "consult the original PDF and HR-reviewed criteria."
-                )
-        with st.container(border=True):
-            stage_name, stage_status = current_stage(detail)
-            st.markdown(f"**CV {selected_id} · {detail['Filename']}**")
-            st.caption(f"Application {detail['Application']} · {stage_name}: {stage_status}")
-            for stage in STAGES:
-                status = detail.get(stage, "WAITING")
-                title = f"{LABELS[stage]} · {status.replace('_', ' ').title()}"
-                with st.expander(title, expanded=status in ("RUNNING", "FAILED")):
-                    duration = detail.get(f"{stage}_duration_ms")
-                    st.write(f"Attempts: {detail.get(f'{stage}_attempts', 0)}")
-                    st.write(f"Duration: {round(duration / 1000, 2)} s" if duration is not None
-                             else "Duration: not available")
-                    if message := detail.get(f"{stage}_error"):
-                        if status == "FAILED":
-                            st.error(message)
-                        else:
-                            st.warning(message)
-                    elif status == "WAITING":
-                        st.caption("Not running in the current application phase.")
-    else:
-        st.info("No CVs match these filters." if all_items else
-                "No CVs uploaded for this Job yet. Upload CVs in Candidate Management.")
-    failures = failure_rows(all_items)
-    if failures:
-        with st.expander(f"Failure log · {len(failures)}", expanded=False):
-            st.dataframe(pd.DataFrame(failures), hide_index=True, width="stretch")
-
-
-def pipeline_monitor(ats):
-    st.title("Pipeline Monitor")
-    st.caption("Per-Job, per-CV live stage tracking · automatically refreshed every four seconds")
-    monitor_live(ats)
+            if quote.get("page_number"):
+                st.caption(f'CV page {quote["page_number"]}')
+            elif quote.get("source_reference"):
+                st.caption(quote["source_reference"])
+        if not finding["evidence"]:
+            st.caption("No verified source passage contributed points.")

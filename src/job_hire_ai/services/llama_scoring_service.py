@@ -68,12 +68,9 @@ def evidence_classification(
     """Classify only when unresolved evidence cannot change the score band."""
     if score is None:
         return "Not scored"
-    if not 1 <= medium < good <= 100:
-        raise ATSError("Score thresholds must satisfy 1 <= Medium < Good <= 100.")
-    uncertain = max(0, review or 0)
-    if uncertain and score < good and score + uncertain >= medium:
-        return "Needs review"
-    return score_band(score, good, medium)
+    minimum_band = score_band(score, good, medium)
+    maximum_band = score_band(score + max(0, review or 0), good, medium)
+    return minimum_band if minimum_band == maximum_band else "Needs review"
 
 
 

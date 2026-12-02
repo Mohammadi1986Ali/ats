@@ -9,7 +9,6 @@ from collections import Counter
 from docx import Document
 from sqlalchemy import func, select
 
-from job_hire_ai.dashboard_view import aggregate, job_pulses, stage_breakdown
 from job_hire_ai.database.models import (
     CandidateDocument,
     DocumentPipelineStage,
@@ -65,11 +64,9 @@ def test_100_plus_35_cvs_process_without_manual_analysis(ats, vacancy):
     }
     assert all(x["TEXT_EXTRACTION"] == "COMPLETED" for x in rows)
 
-    pulses = job_pulses(ats.vacancies.list(), rows)
-    assert aggregate(pulses)["Uploaded CVs"] == 135
-    assert aggregate(pulses)["Text complete"] == 135
-    assert aggregate(pulses)["Failed"] == 0
-    assert all(x["Waiting"] == 135 for x in stage_breakdown(rows)[1:])
+    assert sum(job["Uploaded"] for job in summaries) == 135
+    assert sum(job["Failed"] for job in summaries) == 0
+    assert all(row[stage] == "WAITING" for row in rows for stage in PIPELINE_STAGES[1:])
 
     # Simulate Streamlit/worker restart using a fresh connection to the same DB.
     reopened_db = Database(ats.db.engine.url.render_as_string())
