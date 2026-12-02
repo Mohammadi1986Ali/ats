@@ -26,11 +26,12 @@ from job_hire_ai.services.candidate_scoring_service import CandidateScoringServi
 from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.services.evidence_service import verify_quote
 from job_hire_ai.services.job_matching_service import JobMatchingService
+from job_hire_ai.services.legacy_jd_activation import recover_legacy_jd_weights
 from job_hire_ai.services.pipeline_service import PipelineService
 from job_hire_ai.text_extraction import ExtractedText
 
 
-def make_data(ats, vacancy, pdf, *, supported=True):
+def make_data(ats, vacancy, pdf, *, supported=True, evidence_overrides=None):
     assert ats.documents.upload_batch(vacancy.id, [("matching.pdf", pdf)])[0].success
     assert ats.pipeline.process_next()
     with ats.db.transaction() as session:
@@ -82,6 +83,7 @@ def make_data(ats, vacancy, pdf, *, supported=True):
         session.add(profile)
         session.flush()
         evidence = verify_quote(quote, source, document.id).serialize()
+        evidence.update(evidence_overrides or {})
         evidence["id"] = evidence.pop("evidence_id")
         session.add(EvidenceReference(
             profile_id=profile.id, field_path="technical_skills.0", **evidence
@@ -142,6 +144,46 @@ def test_uncertain_claim_requires_review_not_negative_evidence(ats, vacancy, pdf
     approve_criteria(ats, vacancy, names=("Java",))
     result = JobMatchingService(ats.db).match_document(document_id)
     assert result.criteria_results[0]["status"] == "REVIEW_REQUIRED"
+
+
+@pytest.mark.parametrize("overrides", [
+    {"source_reference": "pdf:p1:missing"}, {"page_number": 2},
+    {"source_excerpt": "I invented a Java quote"},
+])
+def test_matching_rechecks_even_rows_previously_marked_verified(ats, vacancy, pdf, overrides):
+    doc_id, _ = make_data(ats, vacancy, pdf, evidence_overrides=overrides)
+    approve_criteria(ats, vacancy, names=("Java",))
+    match = ats.job_matching.match_document(doc_id)
+    assert match.criteria_results[0]["status"] == "REVIEW_REQUIRED"
+    assert match.criteria_results[0]["evidence"] == []
+
+
+def test_matching_deduplicates_same_source_passage(ats, vacancy, pdf):
+    from uuid import uuid4
+
+    doc_id, profile_id = make_data(ats, vacancy, pdf)
+    approve_criteria(ats, vacancy, names=("Java",))
+    with ats.db.transaction() as session:
+        row = session.scalar(select(EvidenceReference).where(
+            EvidenceReference.profile_id == profile_id,
+        ))
+        values = {col.name: getattr(row, col.name) for col in EvidenceReference.__table__.c}
+        session.add(EvidenceReference(**{**values, "id": uuid4().hex}))
+    match = ats.job_matching.match_document(doc_id)
+    assert len(match.criteria_results[0]["evidence"]) == 1
+
+
+def test_legacy_jd_duration_does_not_award_points_for_technology_mention(ats, pdf):
+    from job_hire_ai.schemas import VacancyInput
+
+    job = ats.vacancies.create(VacancyInput(
+        title="Java engineer", description="At least 5 years of Java experience required.",
+    ))
+    doc_id, _ = make_data(ats, job, pdf)
+    recover_legacy_jd_weights(ats.db)
+    result = ats.job_matching.match_document(doc_id)
+    assert result.criteria_results[0]["status"] == "REVIEW_REQUIRED"
+    assert ats.candidate_scoring.score_document(doc_id).documented_weight == 0
 
 
 def test_unapproved_job_is_not_matched(ats, vacancy, pdf):
@@ -214,6 +256,27 @@ def test_scoring_is_weighted_evidence_coverage_not_suitability(ats, vacancy, pdf
     assert python["evidence_status"] == "NOT_EVIDENCED"
     assert CandidateScoringService(ats.db).score_document(document_id).id == score.id
     assert len(CandidateScoringService(ats.db).list_for_vacancy(vacancy.id)) == 1
+
+
+def test_new_profile_keeps_prior_score_as_history(ats, vacancy, pdf):
+    from tests.cv_fixtures import mock_provider
+
+    document_id, _ = make_data(ats, vacancy, pdf)
+    approve_criteria(ats, vacancy, names=("Java",))
+    ats.job_matching.match_document(document_id)
+    original = ats.candidate_scoring.score_document(document_id)
+    ats.cv_analysis.provider = mock_provider()
+    batch = ats.cv_analysis.create_batch(vacancy.id, [document_id], force=True)
+    ats.cv_analysis.process_batch(batch)
+    assert len(ats.profiles.list(document_id=document_id)) == 2
+    assert ats.candidate_scoring.list_for_vacancy(vacancy.id) == []
+    ats.job_matching.match_document(document_id)
+    new = ats.candidate_scoring.score_document(document_id)
+    assert new.id != original.id and new.profile_id != original.profile_id
+    with ats.db.transaction() as session:
+        historic = session.get(CandidateScoreSnapshot, original.id)
+        assert historic.documented_weight == 100
+        assert historic.criterion_breakdown == original.criterion_breakdown
 
 
 def test_scoring_refuses_missing_or_corrupt_matching_snapshot(ats, vacancy, pdf):

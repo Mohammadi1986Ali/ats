@@ -48,7 +48,7 @@ def verify_quote(quote: EvidenceQuote, source: ExtractedText, document_id: int) 
     return VerifiedEvidence(
         uuid4().hex,
         document_id,
-        quote.source_excerpt,
+        segment.text[start:end] if segment else quote.source_excerpt,
         segment.reference if segment else quote.source_reference,
         segment.page_number if segment else None,
         segment.character_start + start if segment else None,

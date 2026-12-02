@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from job_hire_ai.errors import ATSError
+from job_hire_ai.services.candidate_scoring_service import as_assessment
 from job_hire_ai.services.llama_scoring_service import evidence_classification
 
 
@@ -17,11 +18,11 @@ def review_summary(rows, outcomes, snapshots, good, medium):
         outcome = outcomes.get(doc_id)
         score = snapshots.get(doc_id)
         completed = outcome is not None and outcome.status == "COMPLETED"
-        points = outcome.score if completed else (
-            score.documented_weight if score is not None else None
+        points = score.documented_weight if score is not None else (
+            outcome.score if completed else None
         )
-        review = outcome.review_weight if completed else (
-            score.review_weight if score is not None else None
+        review = score.review_weight if score is not None else (
+            outcome.review_weight if completed else None
         )
         result.append({
             "CV ID": doc_id,
@@ -197,7 +198,10 @@ def candidate_review(ats):
     for snapshot in ats.candidate_scoring.list_for_vacancy(job.id):
         snapshots.setdefault(snapshot.document_id, snapshot)
     outcomes = {
-        item["CV"]: ats.llama_scoring.current(item["CV"]) for item in all_items
+        item["CV"]: (
+            as_assessment(snapshots[item["CV"]]) if item["CV"] in snapshots
+            else ats.llama_scoring.current(item["CV"])
+        ) for item in all_items
     }
     summary = review_summary(
         all_items, outcomes, snapshots, job.good_threshold, job.medium_threshold
@@ -227,7 +231,6 @@ def candidate_review(ats):
             if row["Review needed (%)"] is not None else "Unknown"
         ),
         "Classification": row["Classification"],
-        "Llama": row["Llama status"],
     } for row in filtered])
     st.dataframe(
         overview, hide_index=True, width="stretch",
@@ -237,7 +240,6 @@ def candidate_review(ats):
             "JD coverage": st.column_config.TextColumn(width="small"),
             "Review needed": st.column_config.TextColumn(width="small"),
             "Classification": st.column_config.TextColumn(width="medium"),
-            "Llama": st.column_config.TextColumn(width="small"),
         },
     )
     options = {row["CV ID"]: row for row in filtered}
@@ -259,16 +261,7 @@ def candidate_review(ats):
         if item["Review needed (%)"] is not None else "Unknown"
     ))
     c3.metric("Classification", item["Classification"])
-    st.caption(
-        f'Application {item["Application"]} · {item["Scoring source"]} · '
-        f'Local Llama: {item["Llama status"]}. '
-        "Scores are documented JD evidence coverage, not hiring suitability."
-    )
-    if item["Llama status"] == "FAILED":
-        st.warning(
-            "Llama scoring failed. The displayed score may be an older rule-based "
-            "snapshot. Inspect the Pipeline Monitor for the error and retry."
-        )
+    st.caption(f'Application {item["Application"]} · {item["Scoring source"]}')
     try:
         filename, data, kind = ats.documents.download(selected)
         mime = (
@@ -316,7 +309,7 @@ def candidate_review(ats):
             ("education", "Education"),
             ("projects", "Projects"),
             ("certifications", "Certifications"),
-            ("languages", "Languages"),
+            ("language_skills", "Languages"),
         )
         for field, label in sections:
             entries = payload.get(field) or []
@@ -333,7 +326,7 @@ def candidate_review(ats):
                     title = next((
                         str(entry[key]) for key in (
                             "name", "job_title", "degree", "project_name",
-                            "institution", "original_wording",
+                            "institution", "original_wording", "language",
                         ) if entry.get(key)
                     ), f"{label} {index}")
                     st.markdown(f"**{index}. {title}**")
@@ -341,7 +334,7 @@ def candidate_review(ats):
                         if key in {
                             "evidence", "claim_status", "uncertainty",
                             "name", "job_title", "degree", "project_name",
-                            "institution", "original_wording",
+                            "institution", "original_wording", "language",
                         } or value in (None, "", [], {}):
                             continue
                         friendly = key.replace("_", " ").capitalize()
@@ -386,9 +379,7 @@ def candidate_review(ats):
                 st.divider()
         st.subheader("HR evidence review — by JD requirement")
         st.caption(
-            "Select a job requirement first. Source quotations below are linked "
-            "directly by the saved Llama assessment and verified against the "
-            "original CV. Extracted profile categories are not used as evidence labels."
+            "Review verified passages from the original CV for each requirement."
         )
         current_assessment = outcomes[selected]
         if (
@@ -402,182 +393,113 @@ def candidate_review(ats):
             )
         else:
             findings = current_assessment.breakdown
-            index = st.selectbox(
-                "JD requirement",
-                range(len(findings)),
-                format_func=lambda i: (
-                    f"{findings[i].get('criterion', 'Requirement')} · "
-                    f"{findings[i].get('weight', '?')}% · "
-                    f"{findings[i].get('status', 'UNKNOWN')}"
-                ),
-                key=f"jd_quote_requirement_{selected}_{profile.id}",
-            )
-            finding = findings[index]
-            citations = list(dict.fromkeys(
-                (
-                    quote.get("source_reference"),
-                    quote.get("page_number"),
-                    quote.get("source_excerpt"),
-                ) for quote in finding.get("evidence") or []
-            ))
-            st.caption(
-                f"Requirement: {finding.get('criterion')} · "
-                f"{finding.get('weight', '?')}% of JD evidence coverage · "
-                f"{len(citations)} cited CV passage(s)"
-            )
-            if not citations:
-                st.info(
-                    "No source quotation was cited for this JD requirement. "
-                    "This is not evidence that the candidate lacks the skill."
-                )
-            else:
-                quote_table = st.dataframe(
-                    pd.DataFrame([
-                        {
-                            "CV source quotation": excerpt,
-                            "Page": page,
-                        }
-                        for reference, page, excerpt in citations
-                    ]),
-                    hide_index=True, width="stretch",
-                    height=min(300, 38 * (len(citations) + 1) + 6),
-                    selection_mode="single-row", on_select="rerun",
-                    key=f"jd_quote_table_{selected}_{profile.id}_{finding['criterion_id']}",
-                    column_config={
-                        "CV source quotation": st.column_config.TextColumn(width="large"),
-                        "Page": st.column_config.NumberColumn(width="small"),
-                    },
-                )
-                chosen_rows = quote_table.selection.rows
-                if not chosen_rows:
-                    st.info("Click a quotation in the table to review it.")
-                else:
-                    reference, page, excerpt = citations[chosen_rows[0]]
-                    quote = {
-                        "source_reference": reference,
-                        "page_number": page,
-                        "source_excerpt": excerpt,
-                    }
-                    st.markdown("**Original CV quotation**")
-                    st.write(excerpt)
-                    st.caption(
-                        f"JD requirement: {finding.get('criterion')} · "
-                        f"Page: {page or 'unknown'} · Source: {reference or 'unknown'}"
-                    )
-                    try:
-                        events = ats.jd_reviews.history(
-                            selected, finding["criterion_id"], quote
+            for finding in findings:
+                status = str(finding["status"]).replace("_", " ").title()
+                label = f"{finding['criterion']} · {finding['weight']}% · {status}"
+                with st.expander(label):
+                    citations = list(dict.fromkeys(
+                        (
+                            quote.get("source_reference"),
+                            quote.get("page_number"),
+                            quote.get("source_excerpt"),
+                        ) for quote in finding.get("evidence") or []
+                    ))
+                    if not citations:
+                        st.info(
+                            "No source quotation was cited for this JD requirement. "
+                            "This is not evidence that the candidate lacks the skill."
                         )
-                    except ATSError as exc:
-                        st.error(str(exc))
                     else:
-                        if events:
-                            latest = events[-1]
-                            st.info(
-                                f"Latest HR assessment: "
-                                f"{(latest.corrected_value or {}).get('decision')} · "
-                                f"{latest.reviewer} · {latest.note}"
+                        quote_table = st.dataframe(
+                            pd.DataFrame([
+                                {
+                                    "CV source quotation": excerpt,
+                                    "Page": page,
+                                }
+                                for reference, page, excerpt in citations
+                            ]),
+                            hide_index=True, width="stretch",
+                            height=min(300, 38 * (len(citations) + 1) + 6),
+                            selection_mode="single-row", on_select="rerun",
+                            key=f"jd_quote_table_{selected}_{profile.id}_{finding['criterion_id']}",
+                            column_config={
+                                "CV source quotation": st.column_config.TextColumn(width="large"),
+                                "Page": st.column_config.NumberColumn(width="small"),
+                            },
+                        )
+                        chosen_rows = quote_table.selection.rows
+                        if not chosen_rows:
+                            st.info("Click a quotation in the table to review it.")
+                        else:
+                            reference, page, excerpt = citations[chosen_rows[0]]
+                            quote = {
+                                "source_reference": reference,
+                                "page_number": page,
+                                "source_excerpt": excerpt,
+                            }
+                            st.markdown("**Original CV quotation**")
+                            st.write(excerpt)
+                            st.caption(
+                                f"JD requirement: {finding.get('criterion')} · "
+                                f"Page: {page or 'unknown'} · Source: {reference or 'unknown'}"
                             )
-                        with st.form(
-                            f"jd_review_{selected}_{finding['criterion_id']}_{chosen_rows[0]}"
-                        ):
-                            decision = st.radio(
-                                "HR assessment", ["APPROVE", "REJECT", "CORRECT"],
-                                format_func=str.title, horizontal=True,
-                            )
-                            corrected = st.text_area(
-                                "Corrected quotation (only for Correct)",
-                                help="The corrected text must occur in the same CV block.",
-                            )
-                            reviewer = st.text_input("Reviewer *")
-                            reason = st.text_area("Reason *")
-                            saved = st.form_submit_button(
-                                "Save JD evidence review", type="primary"
-                            )
-                        if saved:
                             try:
-                                ats.jd_reviews.record(
-                                    selected, finding["criterion_id"], quote,
-                                    decision, reviewer, reason,
-                                    corrected_excerpt=corrected,
-                                    expected_last_event_id=(
-                                        events[-1].id if events else None
-                                    ),
+                                events = ats.jd_reviews.history(
+                                    selected, finding["criterion_id"], quote
                                 )
-                                st.success("JD-specific evidence review saved.")
-                                st.rerun()
                             except ATSError as exc:
                                 st.error(str(exc))
-                        with st.expander(f"JD evidence review history ({len(events)})"):
-                            for event in reversed(events):
-                                st.write(
-                                    f"{event.created_at} · {event.reviewer} · "
-                                    f"{(event.corrected_value or {}).get('decision')}"
-                                )
-                                st.caption(event.note)
+                            else:
+                                if events:
+                                    latest = events[-1]
+                                    st.info(
+                                        f"Latest HR assessment: "
+                                        f"{(latest.corrected_value or {}).get('decision')} · "
+                                        f"{latest.reviewer} · {latest.note}"
+                                    )
+                                with st.form(
+                                    f"jd_review_{selected}_{finding['criterion_id']}_{chosen_rows[0]}"
+                                ):
+                                    decision = st.radio(
+                                        "HR assessment", ["APPROVE", "REJECT", "CORRECT"],
+                                        format_func=str.title, horizontal=True,
+                                    )
+                                    corrected = st.text_area(
+                                        "Corrected quotation (only for Correct)",
+                                        help="The corrected text must occur in the same CV block.",
+                                    )
+                                    reviewer = st.text_input("Reviewer *")
+                                    reason = st.text_area("Reason *")
+                                    saved = st.form_submit_button(
+                                        "Save JD evidence review", type="primary"
+                                    )
+                                if saved:
+                                    try:
+                                        ats.jd_reviews.record(
+                                            selected, finding["criterion_id"], quote,
+                                            decision, reviewer, reason,
+                                            corrected_excerpt=corrected,
+                                            expected_last_event_id=(
+                                                events[-1].id if events else None
+                                            ),
+                                        )
+                                        st.success("JD-specific evidence review saved.")
+                                        st.rerun()
+                                    except ATSError as exc:
+                                        st.error(str(exc))
+                                with st.expander(f"JD evidence review history ({len(events)})"):
+                                    for event in reversed(events):
+                                        st.write(
+                                            f"{event.created_at} · {event.reviewer} · "
+                                            f"{(event.corrected_value or {}).get('decision')}"
+                                        )
+                                        st.caption(event.note)
         with st.expander("Advanced: original structured profile (JSON)"):
             st.json(payload)
     else:
         st.info("Candidate profile is not available yet.")
 
-    st.subheader("Job requirements and CV evidence")
     outcome = outcomes[selected]
-    if outcome is not None and outcome.status == "COMPLETED" and outcome.breakdown:
-        findings = outcome.breakdown
-        st.caption("AI-assisted findings from saved CV evidence; not an employment decision.")
-    else:
-        matches = [
-            row for row in ats.job_matching.list_for_vacancy(job.id)
-            if row.document_id == selected
-        ]
-        findings = matches[0].criteria_results if matches else []
-        if findings:
-            st.caption("Rule-based evidence findings; local Llama score is unavailable.")
-    if findings:
-        # One criterion per row, not a repeated table row for every excerpt.
-        summary_rows = [{
-            "Requirement": row.get("criterion") or row.get("name") or "Unnamed",
-            "Weight (%)": row.get("weight"),
-            "Evidence status": str(row.get("status", "UNKNOWN")).replace("_", " ").title(),
-            "Source excerpts": len(row.get("evidence") or []),
-        } for row in findings]
-        st.dataframe(
-            pd.DataFrame(summary_rows), hide_index=True, width="stretch",
-            column_config={
-                "Requirement": st.column_config.TextColumn(width="medium"),
-                "Weight (%)": st.column_config.NumberColumn(width="small"),
-                "Evidence status": st.column_config.TextColumn(width="medium"),
-                "Source excerpts": st.column_config.NumberColumn(width="small"),
-            },
-        )
-        st.caption(
-            "Select a requirement below to read its actual CV quotations. "
-            "An isolated skill name does not prove years of experience or proficiency."
-        )
-        for index, finding in enumerate(findings):
-            name = finding.get("criterion") or finding.get("name") or "Unnamed requirement"
-            status = str(finding.get("status", "UNKNOWN")).replace("_", " ").title()
-            evidence = finding.get("evidence") or []
-            with st.expander(
-                f"{name} · {status} · {len(evidence)} source excerpt(s)"
-            ):
-                st.write(f"**JD weight:** {finding.get('weight', 'Not specified')}%")
-                reason = (finding.get("reason") or "").strip()
-                if reason:
-                    st.caption(f"Model explanation: {reason}")
-                if not evidence:
-                    st.warning("No supporting source excerpt available for this requirement.")
-                for n, quote in enumerate(evidence, 1):
-                    st.markdown(f"**CV excerpt {n}**")
-                    st.write(quote.get("source_excerpt") or "No excerpt text")
-                    st.caption(
-                        f"Page {quote.get('page_number') or 'unknown'} · "
-                        f"{quote.get('source_reference') or 'Unspecified source'}"
-                    )
-        with st.expander("Advanced: full matching details"):
-            st.json(findings)
-    else:
-        st.info("No current JD evidence matching is stored for this CV.")
     st.subheader("HR-reviewed evidence score")
     st.caption(
         "Recalculate JD evidence coverage using saved HR source reviews. "
@@ -595,7 +517,7 @@ def candidate_review(ats):
             result = most_recent.corrected_value or {}
             before = most_recent.original_value or {}
             left, right, pending = st.columns(3)
-            left.metric("Original AI score", f"{before.get('score', 0)}/100")
+            left.metric("Original evidence score", f"{before.get('score', 0)}/100")
             right.metric("HR-reviewed score", f"{result.get('score', 0)}/100")
             pending.metric("Still needs review", f"{result.get('review_weight', 0)}%")
             st.caption(
@@ -648,7 +570,7 @@ def candidate_review(ats):
                 st.error(str(exc))
     else:
         st.info(
-            "A completed current Llama evidence assessment is required "
+            "A completed current JD evidence assessment is required "
             "before HR score recalculation."
         )
     st.caption(

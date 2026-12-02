@@ -397,7 +397,9 @@ class LlamaScoringService:
                         if any(ref not in permitted_single for ref in single.evidence_ids):
                             raise ATSError("Llama invented an individual evidence ID.") from exc
                         if single.status == "EVIDENCED" and not single.evidence_ids:
-                            raise ATSError("Llama claimed evidence without any verified source.") from exc
+                            raise ATSError(
+                                "Llama claimed evidence without any verified source."
+                            ) from exc
                         if single.criterion_id != criterion.id:
                             # Only one criterion was sent to this model call.
                             # Its generated numeric ID is untrusted formatting,
@@ -465,7 +467,9 @@ class LlamaScoringService:
                                     and item.reason.strip().upper() == "EVIDENCED"
                                 ):
                                     item = item.model_copy(update={
-                                        "reason": "Conflicting model finding; human review required.",
+                                        "reason": (
+                                            "Conflicting model finding; human review required."
+                                        ),
                                     })
                             else:
                                 item = item.model_copy(update={

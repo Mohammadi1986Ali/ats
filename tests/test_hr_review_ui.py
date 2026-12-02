@@ -2,8 +2,13 @@
 from types import SimpleNamespace
 
 from job_hire_ai.hr_review_ui import (
-    criterion_details, evidence_choice_label, evidence_groups,
-    evidence_record_label, grouped_evidence_label, requirement_evidence, review_summary,
+    criterion_details,
+    evidence_choice_label,
+    evidence_groups,
+    evidence_record_label,
+    grouped_evidence_label,
+    requirement_evidence,
+    review_summary,
 )
 from tests.test_job_matching import approve_criteria, make_data
 
@@ -232,5 +237,5 @@ def test_jd_requirement_selection_precedes_source_quotation_table():
 
     body = getsource(candidate_review)
     review = body.split('st.subheader("HR evidence review — by JD requirement")', 1)[1]
-    assert review.index('"JD requirement"') < review.index('quote_table = st.dataframe(')
+    assert review.index('with st.expander(label)') < review.index('quote_table = st.dataframe(')
     assert 'ats.jd_reviews.record(' in review

@@ -119,39 +119,7 @@ def dashboard_live(ats):
         st.button("Open this Job's CV pipeline", key=f"open_pipeline_{choice.id}",
                   type="primary", on_click=_open_monitor, args=(choice.id,))
     st.subheader("CV scores & classifications")
-    # The pre-existing evidence-coverage score is a real stored result even when
-    # local Llama has not completed. Never label that score as Llama output.
-    baseline = {}
-    for saved in ats.candidate_scoring.list_for_vacancy(choice.id):
-        baseline.setdefault(saved.document_id, saved)
-    score_rows = []
-    for item in items:
-        if item["Job ID"] != choice.id:
-            continue
-        outcome = ats.llama_scoring.current(item["CV"])
-        llama_done = outcome is not None and outcome.status == "COMPLETED"
-        previous = baseline.get(item["CV"])
-        points = outcome.score if llama_done else (
-            previous.documented_weight if previous is not None else None
-        )
-        review = outcome.review_weight if llama_done else (
-            previous.review_weight if previous is not None else None
-        )
-        score_rows.append({
-            "CV ID": item["CV"],
-            "Filename": item["Filename"],
-            "Score / 100": points,
-            "Classification": evidence_classification(
-                points, review, choice.good_threshold, choice.medium_threshold
-            ),
-            "Method": (
-                "Llama + verified evidence" if llama_done
-                else "Rule-based evidence" if previous is not None else "Not scored"
-            ),
-            "Llama status": outcome.status if outcome else "QUEUED",
-            "Review required (%)": review,
-            "Error": outcome.error_summary if outcome else None,
-        })
+    score_rows = coverage_rows(ats, choice, items)
     if score_rows:
         st.dataframe(pd.DataFrame(score_rows), hide_index=True, width="stretch")
         st.caption(
@@ -159,7 +127,6 @@ def dashboard_live(ats):
             "not mean the candidate has zero qualifications. Needs review means "
             "unresolved JD evidence could change the classification. "
             "Scores measure documented JD evidence, not hiring suitability. "
-            "The Method column distinguishes rule-based scores from completed Llama scores. "
             "Open Pipeline Monitor for source references and threshold configuration."
         )
     else:
@@ -170,6 +137,29 @@ def dashboard_live(ats):
         st.subheader(f"Needs attention · {len(failures)} failed stages")
         st.dataframe(pd.DataFrame(failures[:20]), hide_index=True, width="stretch")
         st.caption("Showing up to 20 failures; open Pipeline Monitor for Job-specific details.")
+
+
+def coverage_rows(ats, job, items):
+    snapshots = {}
+    for saved in ats.candidate_scoring.list_for_vacancy(job.id):
+        snapshots.setdefault(saved.document_id, saved)
+    rows = []
+    for item in items:
+        if item["Job ID"] != job.id:
+            continue
+        score = snapshots.get(item["CV"])
+        points = score.documented_weight if score is not None else None
+        review = score.review_weight if score is not None else None
+        rows.append({
+            "Filename": item["Filename"],
+            "Score / 100": points,
+            "Classification": evidence_classification(
+                points, review, job.good_threshold, job.medium_threshold
+            ),
+            "Review required (%)": review,
+            "Scoring status": item["SCORING"],
+        })
+    return rows
 
 
 def dashboard(ats):
@@ -219,9 +209,9 @@ def monitor_live(ats):
                  width="stretch")
     st.caption(
         "Embedding, profile extraction, evidence checks, matching and evidence-coverage "
-        "scoring run when enabled. HR review remains a separate future phase."
+        "scoring run when enabled."
     )
-    st.subheader("Llama evidence scoring")
+    st.subheader("JD evidence coverage")
     st.caption(
         "A 0–100 weighted JD evidence score, not an automated hiring decision. "
         "Good / Medium / Weak labels are configurable evidence-coverage bands. "
@@ -245,37 +235,7 @@ def monitor_live(ats):
                 st.rerun()
             except ATSError as exc:
                 st.error(str(exc))
-    baseline = {}
-    for saved in ats.candidate_scoring.list_for_vacancy(selected.id):
-        baseline.setdefault(saved.document_id, saved)
-    score_rows = []
-    for cv in all_items:
-        outcome = ats.llama_scoring.current(cv["CV"])
-        llama_done = outcome is not None and outcome.status == "COMPLETED"
-        previous = baseline.get(cv["CV"])
-        points = outcome.score if llama_done else (
-            previous.documented_weight if previous is not None else None
-        )
-        review = outcome.review_weight if llama_done else (
-            previous.review_weight if previous is not None else None
-        )
-        score_rows.append({
-            "CV ID": cv["CV"],
-            "Filename": cv["Filename"],
-            "Score / 100": points,
-            "Classification": evidence_classification(
-                points, review, selected.good_threshold, selected.medium_threshold
-            ),
-            "Method": (
-                "Llama + verified evidence" if llama_done
-                else "Rule-based evidence" if previous is not None else "Not scored"
-            ),
-            "Review required (%)": review,
-            "Llama status": outcome.status if outcome else "QUEUED",
-            "Model": outcome.model_name if outcome else
-            ats.llama_scoring.provider.settings.model,
-            "Error": outcome.error_summary if outcome else None,
-        })
+    score_rows = coverage_rows(ats, selected, all_items)
     if score_rows:
         st.dataframe(pd.DataFrame(score_rows), hide_index=True, width="stretch")
         st.caption(
@@ -400,21 +360,12 @@ def monitor_live(ats):
                     "Inspect the Scoring stage below for status and errors."
                 )
 
-        with st.expander("Llama matching & evidence score", expanded=True):
+        with st.expander("Local Llama scoring diagnostics"):
             outcome = ats.llama_scoring.current(selected_id)
             if outcome is None:
-                st.info(
-                    "Local Llama has not scored this CV yet. Check the matching/scoring "
-                    "stages and ensure the configured Ollama scoring model is installed."
-                )
+                st.info("No saved Llama assessment for this CV and JD version.")
             elif outcome.status == "FAILED":
                 st.error(outcome.error_summary or "Local Llama evaluation failed.")
-                if st.button("Retry Llama evaluation", key=f"retry_llama_{selected_id}"):
-                    try:
-                        ats.llama_scoring.retry(selected_id)
-                        st.rerun()
-                    except ATSError as exc:
-                        st.error(str(exc))
             elif outcome.status == "RUNNING":
                 st.info("Local Llama evaluation is running.")
             else:
@@ -436,18 +387,6 @@ def monitor_live(ats):
                 )
                 with st.expander("Source-backed Llama reasoning"):
                     st.json(outcome.breakdown)
-                if st.button(
-                    "Re-evaluate Llama evidence score",
-                    key=f"rescore_llama_{selected_id}",
-                    help="Rechecks the current JD against saved CV evidence. "
-                         "Replaces the prior Llama score; does not delete CVs or jobs.",
-                ):
-                    try:
-                        with st.spinner("Rechecking verified evidence with local Llama..."):
-                            ats.llama_scoring.evaluate(selected_id, force=True)
-                        st.rerun()
-                    except ATSError as exc:
-                        st.error(str(exc))
 
         # Similarity is JD-to-CV text retrieval, not evidence of a qualification
         # or an automated hiring/ranking score. No LLM calls in this view.

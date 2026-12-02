@@ -8,8 +8,18 @@ import hashlib
 
 from sqlalchemy import select
 
-from job_hire_ai.database.models import ProfileReviewEvent
+from job_hire_ai.database.models import (
+    CandidateDocument,
+    CriteriaConfiguration,
+    ProfileReviewEvent,
+)
 from job_hire_ai.errors import ATSError
+from job_hire_ai.services.candidate_scoring_service import (
+    as_assessment,
+    current_snapshot,
+    latest_profile_id,
+)
+from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.text_extraction import normalize_text
 
 PREFIX = "__jd_evidence__."
@@ -38,7 +48,20 @@ class JDReviewService:
         self.llama_scoring = llama_scoring
 
     def _current(self, document_id, criterion_id, quote):
-        score = self.llama_scoring.current(document_id)
+        with self.db.transaction() as session:
+            document = session.get(CandidateDocument, document_id)
+            if document is None or document.application.status != "Uploaded":
+                raise ATSError("CV is not available for HR review.")
+            config_id = session.scalar(select(CriteriaConfiguration.id).where(
+                CriteriaConfiguration.vacancy_id == document.vacancy_id,
+                CriteriaConfiguration.status == "APPROVED",
+                CriteriaConfiguration.job_description_hash
+                == description_hash(document.application.vacancy.description),
+            ))
+            snapshot = current_snapshot(
+                session, document_id, config_id, latest_profile_id(document_id)
+            )
+        score = as_assessment(snapshot) if snapshot else self.llama_scoring.current(document_id)
         if score is None or score.status != "COMPLETED":
             raise ATSError("Current completed JD evidence scoring is required.")
         profile = self.profiles.get(score.profile_id)

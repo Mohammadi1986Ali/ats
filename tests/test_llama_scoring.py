@@ -19,8 +19,8 @@ from job_hire_ai.services.llama_scoring_service import (
     LlamaAssessment,
     LlamaCriterionFinding,
     LlamaScoringService,
-    _relevant_evidence,
     _literal_skill_evidence,
+    _relevant_evidence,
     evidence_classification,
     score_band,
 )

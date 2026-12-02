@@ -6,7 +6,9 @@ Review events live in the existing profile_review_events audit table.
 from sqlalchemy import select
 
 from job_hire_ai.database.models import (
-    CandidateProfile, EvidenceReference, ProfileReviewEvent,
+    CandidateProfile,
+    EvidenceReference,
+    ProfileReviewEvent,
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.text_extraction import normalize_text

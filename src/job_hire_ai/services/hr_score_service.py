@@ -9,12 +9,24 @@ import re
 from sqlalchemy import select
 
 from job_hire_ai.database.models import (
-    CandidateDocument, CandidateProfile, CriteriaConfiguration,
-    EvidenceReference, JobCriterion, LlamaScoreResult, ProfileReviewEvent,
+    CandidateDocument,
+    CandidateProfile,
+    CriteriaConfiguration,
+    EvidenceReference,
+    JobCriterion,
+    LlamaScoreResult,
+    ProfileReviewEvent,
 )
 from job_hire_ai.errors import ATSError
+from job_hire_ai.services.candidate_scoring_service import (
+    EvidenceAssessment,
+    as_assessment,
+    current_snapshot,
+)
 from job_hire_ai.services.criteria_service import description_hash
-from job_hire_ai.services.jd_review_service import PREFIX as JD_PREFIX, quote_key
+from job_hire_ai.services.jd_review_service import PREFIX as JD_PREFIX
+from job_hire_ai.services.jd_review_service import quote_key
+from job_hire_ai.services.job_matching_service import is_literal_technology
 
 REVIEW_PREFIX = "__evidence_review__."
 SCORE_PREFIX = "__hr_score__."
@@ -74,7 +86,7 @@ def reviewed_breakdown(criteria, original, evidence, decisions, jd_reviews=None)
             # actually contain that technology. Source verification alone
             # never establishes a match to the requirement.
             if (
-                criterion.description == "Explicit technology mentioned in the job description."
+                is_literal_technology(criterion)
                 and not _has_term(quoted_text, criterion.name)
             ):
                 rejected.append(quote)
@@ -126,7 +138,7 @@ def reviewed_breakdown(criteria, original, evidence, decisions, jd_reviews=None)
         ]
         if (
             baseline_state in {"REVIEW_REQUIRED", "NOT_EVIDENCED"}
-            and criterion.description == "Explicit technology mentioned in the job description."
+            and is_literal_technology(criterion)
             and (approved_tech_sources or any(
                 _has_term(quote, criterion.name) for quote in reviewed_jd
             ))
@@ -136,13 +148,16 @@ def reviewed_breakdown(criteria, original, evidence, decisions, jd_reviews=None)
             documented += criterion.weight
         else:
             review += criterion.weight
+        reviewed_count = len(reviewed) + len(approved_tech_sources) + len(reviewed_jd)
         rows.append({
             "criterion_id": criterion.id, "criterion": criterion.name,
             "weight": criterion.weight, "AI status": baseline_state,
-            "HR status": state, "reviewed_sources": len(reviewed) + len(approved_tech_sources) + len(reviewed_jd),
+            "HR status": state, "reviewed_sources": reviewed_count,
             "excluded_sources": len(rejected),
-            "reason": "HR source review applied" if reviewed or reviewed_jd or rejected or approved_tech_sources
-                      else "Unchanged from AI evidence assessment",
+            "reason": (
+                "HR source review applied" if reviewed_count or rejected
+                else "Original evidence assessment"
+            ),
         })
     return {"score": documented, "review_weight": review, "breakdown": rows}
 
@@ -167,6 +182,9 @@ class HRScoreService:
         ).order_by(CandidateProfile.id.desc()).limit(1))
         if config is None or profile is None:
             raise ATSError("Current approved JD criteria and CV profile are required.")
+        snapshot = current_snapshot(session, document_id, config.id, profile.id)
+        if snapshot:
+            return config, profile, as_assessment(snapshot)
         query = select(LlamaScoreResult).where(
             LlamaScoreResult.document_id == document_id,
             LlamaScoreResult.configuration_id == config.id,
@@ -177,7 +195,7 @@ class HRScoreService:
             query = query.where(LlamaScoreResult.model_name == self.model_name)
         score = session.scalar(query.order_by(LlamaScoreResult.id.desc()).limit(1))
         if score is None or not score.breakdown:
-            raise ATSError("Completed, source-backed Llama scoring is required first.")
+            raise ATSError("Complete source-backed JD evidence scoring first.")
         return config, profile, score
 
     def history(self, document_id):
@@ -209,6 +227,9 @@ class HRScoreService:
             return (
                 data.get("configuration_id") == config.id
                 and data.get("ai_score_id") == score.id
+                and data.get("score_source", "llama") == (
+                    "evidence" if isinstance(score, EvidenceAssessment) else "llama"
+                )
                 and data.get("ai_score_completed_at") == str(score.completed_at)
                 and data.get("source_event_ids") == sorted(latest.values())
             )
@@ -251,6 +272,7 @@ class HRScoreService:
                 criteria, score.breakdown, evidence, latest, latest_jd
             )
             source_event_ids = sorted(event.id for event in latest_events.values())
+            score_source = "evidence" if isinstance(score, EvidenceAssessment) else "llama"
             last = session.scalar(select(ProfileReviewEvent).where(
                 ProfileReviewEvent.profile_id == profile.id,
                 ProfileReviewEvent.field_path == SCORE_PREFIX + str(config.id),
@@ -259,16 +281,19 @@ class HRScoreService:
                 last is not None
                 and last.corrected_value.get("source_event_ids") == source_event_ids
                 and last.corrected_value.get("ai_score_id") == score.id
+                and last.corrected_value.get("score_source", "llama") == score_source
                 and last.corrected_value.get("ai_score_completed_at") == str(score.completed_at)
             ):
                 return last.id
             event = ProfileReviewEvent(
                 profile_id=profile.id, field_path=SCORE_PREFIX + str(config.id),
                 original_value={"ai_score_id": score.id, "score": score.score,
-                                "review_weight": score.review_weight},
+                                "review_weight": score.review_weight,
+                                "score_source": score_source},
                 corrected_value={
                     **computed, "ai_score_id": score.id,
                     "ai_score_completed_at": str(score.completed_at),
+                    "score_source": score_source,
                     "source_event_ids": source_event_ids,
                     "configuration_id": config.id,
                     "document_id": document_id,

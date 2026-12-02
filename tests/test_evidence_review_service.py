@@ -7,8 +7,8 @@ from job_hire_ai.errors import ATSError
 from tests.test_job_matching import make_data
 
 
-def _sample(ats, vacancy, pdf):
-    doc_id, profile_id = make_data(ats, vacancy, pdf)
+def _sample(ats, vacancy, pdf, **evidence_overrides):
+    doc_id, profile_id = make_data(ats, vacancy, pdf, evidence_overrides=evidence_overrides)
     with ats.db.transaction() as session:
         evidence_id = session.scalar(
             select(EvidenceReference.id)
@@ -125,13 +125,10 @@ def test_history_contains_persisted_reviewer_and_note(ats, vacancy, pdf):
 
 
 def test_unverified_placeholder_cannot_be_approved_or_corrected(ats, vacancy, pdf):
-    _, profile_id, evidence_id = _sample(ats, vacancy, pdf)
-    with ats.db.transaction() as session:
-        row = session.get(EvidenceReference, evidence_id)
-        row.source_excerpt = "exact short source text"
-        row.source_reference = None
-        row.page_number = None
-        row.verification_status = "UNVERIFIED"
+    _, profile_id, evidence_id = _sample(
+        ats, vacancy, pdf, source_excerpt="exact short source text", source_reference=None,
+        page_number=None, verification_status="UNVERIFIED",
+    )
     with pytest.raises(ATSError, match="not verified"):
         ats.evidence_reviews.record(
             profile_id, evidence_id, "APPROVE", "HR", "Not actually in CV."
@@ -150,11 +147,7 @@ def test_unverified_placeholder_cannot_be_approved_or_corrected(ats, vacancy, pd
 
 
 def test_verified_row_with_wrong_source_is_not_approvable(ats, vacancy, pdf):
-    _, profile_id, evidence_id = _sample(ats, vacancy, pdf)
-    with ats.db.transaction() as session:
-        row = session.get(EvidenceReference, evidence_id)
-        row.source_excerpt = "imaginary CV text"
-        row.verification_status = "VERIFIED"
+    _, profile_id, evidence_id = _sample(ats, vacancy, pdf, source_excerpt="imaginary CV text")
     with pytest.raises(ATSError, match="original CV source block"):
         ats.evidence_reviews.record(
             profile_id, evidence_id, "APPROVE", "HR", "Must fail source recheck."

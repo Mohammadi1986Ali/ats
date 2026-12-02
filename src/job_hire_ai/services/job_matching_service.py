@@ -10,11 +10,13 @@ import re
 
 from sqlalchemy import select
 
-from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, CVExtraction
+from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, CVExtraction, EvidenceQuote
+from job_hire_ai.ai.literal_cv_fallback import KNOWN_TERMS
 from job_hire_ai.database.models import (
     CandidateDocument,
     CandidateProfile,
     CriteriaConfiguration,
+    DocumentTextExtraction,
     EvidenceReference,
     JobApplication,
     JobCriterion,
@@ -23,8 +25,16 @@ from job_hire_ai.database.models import (
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import description_hash
+from job_hire_ai.services.evidence_service import verify_quote
+from job_hire_ai.text_extraction import ExtractedText
 
 MATCH_VERSION = "literal-verified-v1"
+LITERAL_TECHNOLOGY = "Explicit technology mentioned in the job description."
+TECHNOLOGY_NAMES = {term.casefold() for term in KNOWN_TERMS}
+QUALIFIER = re.compile(
+    r"\b(?:years?|months?|certified|certifications?|fluent|fluency|native[- ]level|"
+    r"[abc][12]|production|enterprise|advanced|expert|proficien\w*|hands[- ]on)\b", re.I,
+)
 SEARCHABLE_FIELDS = (
     "name", "original_wording", "employer", "job_title", "degree",
     "field_of_study", "institution", "project_name", "description",
@@ -40,6 +50,37 @@ def _contains_phrase(haystack: str, phrase: str) -> bool:
     return bool(needle) and bool(
         re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", text)
     )
+
+
+def _positive_mention(text: str, phrase: str) -> bool:
+    return _contains_phrase(text, phrase) and not re.search(
+        r"\b(?:no|never|not|without|lack\w*|learning|interested in)\b", text, re.I,
+    )
+
+
+def is_literal_technology(criterion):
+    if criterion.description == LITERAL_TECHNOLOGY:
+        return True
+    terms = f"{criterion.description} {getattr(criterion, 'source_excerpt', '')}"
+    return (
+        getattr(criterion, "category", None) == "Technical skills"
+        and criterion.name.casefold() in TECHNOLOGY_NAMES
+        and not QUALIFIER.search(terms)
+    )
+
+
+def _citation(source, document_id, excerpt, reference, page, **details):
+    if not reference or not 1 <= len(excerpt.strip()) <= 5000:
+        return None
+    verified = verify_quote(
+        EvidenceQuote(source_excerpt=excerpt, source_reference=reference), source, document_id,
+    )
+    if verified.verification_status != "VERIFIED" or verified.page_number != page:
+        return None
+    return {
+        **details, "document_id": document_id, "source_reference": verified.source_reference,
+        "page_number": page, "source_excerpt": verified.source_excerpt,
+    }
 
 
 def _claim_values(claim) -> list[str]:
@@ -76,7 +117,7 @@ class JobMatchingService:
 
     def match_document(self, document_id: int) -> JobMatchResult:
         with self.db.transaction() as session:
-            document = session.get(CandidateDocument, document_id)
+            document = session.get(CandidateDocument, document_id, with_for_update=True)
             if document is None:
                 raise ATSError("Candidate CV no longer exists.")
             application = session.get(JobApplication, document.application_id)
@@ -118,6 +159,12 @@ class JobMatchingService:
             except (ValueError, TypeError) as exc:
                 raise ATSError("Candidate profile is invalid; matching was not saved.") from exc
 
+            extraction = session.get(DocumentTextExtraction, profile.text_extraction_id)
+            if extraction is None or extraction.document_id != document_id:
+                raise ATSError("CV profile source does not match the selected document.")
+            source = ExtractedText.deserialize(extraction.source)
+            blocks = {segment.reference: segment.text for segment in source.segments}
+
             saved_evidence = list(
                 session.scalars(
                     select(EvidenceReference).where(
@@ -129,7 +176,12 @@ class JobMatchingService:
             )
             references = {}
             for evidence in saved_evidence:
-                references.setdefault(evidence.field_path, []).append(evidence)
+                citation = _citation(
+                    source, document_id, evidence.source_excerpt, evidence.source_reference,
+                    evidence.page_number, field_path=evidence.field_path, evidence_id=evidence.id,
+                )
+                if citation and citation["source_reference"] in blocks:
+                    references.setdefault(evidence.field_path, []).append(citation)
             claims = []
             for section in PROFILE_SECTIONS:
                 for index, claim in enumerate(getattr(payload, section)):
@@ -149,25 +201,60 @@ class JobMatchingService:
             findings = []
             for criterion in criteria:
                 hits = []
+                needs_review = profile.analysis_status == "NEEDS_REVIEW"
+                qualifiers = QUALIFIER.search(
+                    f"{criterion.name} {criterion.description} {criterion.source_excerpt}"
+                )
+                literal_technology = not qualifiers and is_literal_technology(criterion)
                 if criterion.evidence_status == "VERIFIED" or (
                     criterion.evidence_acknowledged
                 ):
                     for path, claim_values in claims:
+                        if literal_technology:
+                            break
+                        if criterion.category == "Language requirements" and not path.startswith(
+                            "language_skills."
+                        ):
+                            continue
                         if not any(
                             _contains_phrase(value, criterion.name)
                             for value in claim_values
                         ):
                             continue
-                        for evidence in references.get(path, []):
-                            if _contains_phrase(evidence.source_excerpt, criterion.name):
-                                hits.append({
-                                    "field_path": path,
-                                    "evidence_id": evidence.id,
-                                    "document_id": document_id,
-                                    "source_reference": evidence.source_reference,
-                                    "page_number": evidence.page_number,
-                                    "source_excerpt": evidence.source_excerpt,
-                                })
+                        if not references.get(path):
+                            needs_review = True
+                        for citation in references.get(path, []):
+                            excerpt = citation["source_excerpt"]
+                            block = blocks[citation["source_reference"]]
+                            local_lines = [line for line in block.splitlines() if excerpt in line]
+                            local_context = "\n".join(local_lines) or excerpt
+                            if _contains_phrase(excerpt, criterion.name) and _positive_mention(
+                                local_context, criterion.name,
+                            ):
+                                if qualifiers and not _contains_phrase(
+                                    local_context, criterion.description,
+                                ):
+                                    needs_review = True
+                                else:
+                                    hits.append(citation)
+                    if literal_technology:
+                        # The original CV can document a technology omitted or
+                        # miscategorized by profile extraction.
+                        for segment in source.segments:
+                            for line in segment.text.splitlines():
+                                if not _positive_mention(line, criterion.name):
+                                    continue
+                                citation = _citation(
+                                    source, document_id, line, segment.reference,
+                                    segment.page_number,
+                                )
+                                if citation:
+                                    hits.append(citation)
+                distinct = {}
+                for hit in hits:
+                    location = hit["page_number"] or hit["source_reference"]
+                    excerpt = " ".join(hit["source_excerpt"].split())
+                    distinct.setdefault((location, excerpt), hit)
                 findings.append({
                     "criterion_id": criterion.id,
                     "criterion_key": criterion.criterion_key,
@@ -178,10 +265,10 @@ class JobMatchingService:
                         if criterion.evidence_status != "VERIFIED"
                         and not criterion.evidence_acknowledged
                         else "EVIDENCED" if hits
-                        else "REVIEW_REQUIRED" if profile.analysis_status == "NEEDS_REVIEW"
+                        else "REVIEW_REQUIRED" if needs_review
                         else "NOT_EVIDENCED"
                     ),
-                    "evidence": hits,
+                    "evidence": list(distinct.values()),
                     "method": MATCH_VERSION,
                 })
             # This is a traceable lookup, not a prediction of job suitability.

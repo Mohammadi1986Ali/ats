@@ -5,7 +5,10 @@ which literal verified evidence was found. Missing evidence is unknown,
 not evidence that a candidate lacks the qualification.
 """
 
-from sqlalchemy import select
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import func, select
 
 from job_hire_ai.database.models import (
     CandidateDocument,
@@ -24,6 +27,49 @@ METHOD_VERSION = "verified-weight-coverage-v1"
 STATES = {"EVIDENCED", "NOT_EVIDENCED", "REVIEW_REQUIRED"}
 
 
+def latest_profile_id(document_id):
+    return (
+        select(func.max(CandidateProfile.id))
+        .where(CandidateProfile.document_id == document_id)
+        .scalar_subquery()
+    )
+
+
+@dataclass(frozen=True)
+class EvidenceAssessment:
+    id: int
+    profile_id: int
+    completed_at: datetime
+    score: int
+    review_weight: int
+    breakdown: list[dict]
+    status = "COMPLETED"
+
+
+def as_assessment(snapshot):
+    return EvidenceAssessment(
+        snapshot.id, snapshot.profile_id, snapshot.created_at,
+        snapshot.documented_weight, snapshot.review_weight,
+        [
+            {**row, "criterion": row["name"], "status": row["evidence_status"]}
+            for row in snapshot.criterion_breakdown
+        ],
+    )
+
+
+def current_snapshot(session, document_id, config_id, profile_id):
+    return session.scalar(
+        select(CandidateScoreSnapshot)
+        .where(
+            CandidateScoreSnapshot.document_id == document_id,
+            CandidateScoreSnapshot.configuration_id == config_id,
+            CandidateScoreSnapshot.profile_id == profile_id,
+        )
+        .order_by(CandidateScoreSnapshot.id.desc())
+        .limit(1)
+    )
+
+
 class CandidateScoringService:
     """Save an immutable, traceable breakdown tied to a specific matching snapshot."""
 
@@ -32,7 +78,7 @@ class CandidateScoringService:
 
     def score_document(self, document_id: int) -> CandidateScoreSnapshot:
         with self.db.transaction() as session:
-            document = session.get(CandidateDocument, document_id)
+            document = session.get(CandidateDocument, document_id, with_for_update=True)
             if document is None:
                 raise ATSError("CV no longer exists.")
             application = session.get(JobApplication, document.application_id)
@@ -49,18 +95,12 @@ class CandidateScoringService:
             )
             if configuration is None:
                 raise ATSError("Current job criteria are not approved.")
-            latest_profile_id = session.scalar(
-                select(CandidateProfile.id)
-                .where(CandidateProfile.document_id == document_id)
-                .order_by(CandidateProfile.id.desc())
-                .limit(1)
-            )
             match = session.scalar(
                 select(JobMatchResult).where(
                     JobMatchResult.document_id == document_id,
                     JobMatchResult.vacancy_id == vacancy.id,
                     JobMatchResult.configuration_id == configuration.id,
-                    JobMatchResult.profile_id == latest_profile_id,
+                    JobMatchResult.profile_id == latest_profile_id(document_id),
                 )
             )
             if match is None:
@@ -165,6 +205,9 @@ class CandidateScoringService:
                     )
                     .where(
                         CandidateScoreSnapshot.vacancy_id == vacancy_id,
+                        CandidateScoreSnapshot.profile_id == latest_profile_id(
+                            CandidateScoreSnapshot.document_id
+                        ),
                         JobApplication.status == "Uploaded",
                         CriteriaConfiguration.status == "APPROVED",
                         CriteriaConfiguration.job_description_hash

@@ -20,6 +20,7 @@ from job_hire_ai.database.models import (
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import CriteriaService, description_hash
+from job_hire_ai.services.job_matching_service import LITERAL_TECHNOLOGY, QUALIFIER
 
 logger = logging.getLogger(__name__)
 
@@ -55,14 +56,16 @@ def literal_jd_criteria(description: str) -> list[CriterionInput]:
             required = bool(re.search(
                 r"\b(required|must|mandatory|essential)\b", chunk, re.IGNORECASE
             ))
+            context = chunk.strip()
+            qualification = QUALIFIER.search(context)
             entries.append(CriterionInput(
                 name=match.group(),
                 category=Category.TECHNICAL_SKILLS,
-                description="Explicit technology mentioned in the job description.",
+                description=context[:3000] if qualification else LITERAL_TECHNOLOGY,
                 requirement_type=(
                     RequirementType.REQUIRED if required else RequirementType.UNCLEAR
                 ),
-                source_excerpt=match.group(),
+                source_excerpt=context[:3000] if qualification else match.group(),
                 extraction_notes="Literal JD token; conservative system-default recovery.",
                 uncertainty=(
                     "JD wording alone does not establish proficiency, experience, "

@@ -95,7 +95,7 @@ def test_scoring_requires_a_completed_model_and_at_least_one_review(ats, vacancy
         ))
         model.status = "FAILED"
     ats.evidence_reviews.record(profile_id, evidence_id, "APPROVE", "HR", "Reviewed.")
-    with pytest.raises(ATSError, match="Completed, source-backed"):
+    with pytest.raises(ATSError, match="source-backed JD evidence scoring"):
         ats.hr_scores.calculate(doc_id, "HR", "AI failed.")
 
 
