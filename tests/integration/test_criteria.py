@@ -59,6 +59,22 @@ def test_analysis_creates_unapproved_grounded_draft(ats, analyzed):
     assert run.prompt_version == "job-requirements-v1" and run.duration_ms >= 0
 
 
+def test_reanalysis_keeps_requirement_keys_and_past_versions(ats, analyzed):
+    vacancy, first_id, provider = analyzed
+    keys = {row.name: row.criterion_key for row in ats.criteria.get(first_id).criteria}
+    extract = provider.analyze.return_value.extraction
+    extract.criteria.reverse()
+    assert ats.job_analysis.analyze(vacancy.id, replace_draft=True) == first_id
+    replaced = weighted(ats, first_id)
+    assert {row.name: row.criterion_key for row in replaced.criteria} == keys
+    ats.criteria.approve(replaced.id, replaced.revision)
+    second_id = ats.job_analysis.analyze(vacancy.id)
+    second = ats.criteria.get(second_id)
+    assert second.version == 2
+    assert {row.name: row.criterion_key for row in second.criteria} == keys
+    assert ats.criteria.get(first_id).status == "APPROVED"
+
+
 def test_edit_add_remove_reorder_provenance(ats, analyzed):
     _, draft_id, _ = analyzed
     values = rows(ats, draft_id)

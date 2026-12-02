@@ -13,6 +13,7 @@ from job_hire_ai.database.models import (
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.schemas import VacancyInput
+from tests.test_job_matching import approve_criteria
 
 
 def test_delete_only_one_cv_from_same_job(ats, vacancy):
@@ -49,6 +50,8 @@ def test_delete_only_selected_job_and_keep_other_job(ats, vacancy, pdf):
     second = ats.vacancies.create(
         VacancyInput(title="Other Job", description="Go and PostgreSQL")
     )
+    deleted_config = approve_criteria(ats, vacancy)
+    kept_config = approve_criteria(ats, second)
     assert ats.documents.upload_batch(vacancy.id, [("one.pdf", pdf)])[0].success
     from tests.cv_fixtures import pdf_bytes
 
@@ -80,6 +83,9 @@ def test_delete_only_selected_job_and_keep_other_job(ats, vacancy, pdf):
         )) is None
     assert not ats.storage.exists(chosen_key)
     assert ats.storage.exists(kept_key)
+    assert ats.criteria.get(kept_config).status == "APPROVED"
+    with pytest.raises(ATSError, match="no longer exists"):
+        ats.criteria.get(deleted_config)
 
 
 def test_rejects_unselected_or_busy_cv(ats, vacancy, pdf):

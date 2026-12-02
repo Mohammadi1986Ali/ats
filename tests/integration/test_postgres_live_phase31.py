@@ -16,6 +16,7 @@ from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.embedding_service import EmbeddingService, chunk_jd
 from job_hire_ai.settings import ROOT, Settings
 from scripts.migrate_sqlite_to_postgres import migrate
+from tests.test_job_matching import approve_criteria
 
 
 def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
@@ -44,6 +45,8 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
     finally:
         ats.db.engine.dispose()
 
+    config.attributes["database_url"] = target_url
+    command.upgrade(config, "head")
     preview = migrate(source, target_url, tmp_path)
     assert preview["applied"] is False
     assert preview["documents_verified"] == 1
@@ -83,3 +86,13 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
     # Idempotency/safety: never import into a populated target.
     with pytest.raises(RuntimeError, match="not empty"):
         migrate(source, target_url, tmp_path, apply=True)
+
+    local = Runtime(Settings(data_dir=tmp_path, database_url_override=target_url))
+    try:
+        persisted = local.vacancies.list()[0]
+        approved_id = approve_criteria(local, persisted)
+        assert local.criteria.get(approved_id).status == "APPROVED"
+        assert local.deletion.delete_vacancies([persisted.id]) == 1
+        assert local.vacancies.list() == []
+    finally:
+        local.db.engine.dispose()

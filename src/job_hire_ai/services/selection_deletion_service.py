@@ -22,6 +22,7 @@ from job_hire_ai.database.models import (
     ProfileReviewEvent,
     SemanticMatchResult,
     Vacancy,
+    VacancyDeletionAuthorization,
 )
 from job_hire_ai.errors import ATSError
 
@@ -45,7 +46,7 @@ class SelectionDeletionService:
                 DocumentPipelineStage.document_id.in_(ids),
                 DocumentPipelineStage.status == "RUNNING",
             ).limit(1)):
-                raise ATSError("A selected CV is processing. Stop ATS worker before deletion.")
+                raise ATSError("A selected CV is processing. Try again after the stage completes.")
             keys = [doc.storage_key for doc in docs]
             apps = {doc.application_id for doc in docs}
             self._delete_documents(session, ids)
@@ -71,7 +72,7 @@ class SelectionDeletionService:
                 DocumentPipelineStage.document_id.in_(doc_ids),
                 DocumentPipelineStage.status == "RUNNING",
             ).limit(1)):
-                raise ATSError("A selected job has processing CVs. Stop worker first.")
+                raise ATSError("A selected job has processing CVs. Try again after processing.")
             candidate_ids = list(session.scalars(select(JobApplication.candidate_id).where(
                 JobApplication.vacancy_id.in_(ids)
             )))
@@ -87,6 +88,8 @@ class SelectionDeletionService:
                 CriteriaConfiguration.vacancy_id.in_(ids)
             )))
             if config_ids:
+                session.add_all(VacancyDeletionAuthorization(vacancy_id=value) for value in ids)
+                session.flush()
                 session.execute(delete(JobCriterion).where(
                     JobCriterion.configuration_id.in_(config_ids)
                 ))

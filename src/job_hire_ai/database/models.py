@@ -128,6 +128,14 @@ class JobAnalysisRun(Base):
     )
 
 
+class VacancyDeletionAuthorization(Base):
+    __tablename__ = "vacancy_deletion_authorizations"
+
+    vacancy_id: Mapped[int] = mapped_column(
+        ForeignKey("vacancies.id", ondelete="CASCADE"), primary_key=True,
+    )
+
+
 class CriteriaConfiguration(Base):
     __tablename__ = "criteria_configurations"
     __table_args__ = (

@@ -8,9 +8,14 @@ import argparse
 import re
 from pathlib import Path
 
-from sqlalchemy import delete, text
+from sqlalchemy import delete, select, text
 
-from job_hire_ai.database.models import Base, CandidateDocument
+from job_hire_ai.database.models import (
+    Base,
+    CandidateDocument,
+    Vacancy,
+    VacancyDeletionAuthorization,
+)
 from job_hire_ai.database.session import Database
 from job_hire_ai.errors import ATSError
 from job_hire_ai.settings import Settings
@@ -31,7 +36,6 @@ def reset_ats_data(db, storage: LocalStorage, data_dir: Path) -> dict:
         counts = {
             "resumes": session.query(CandidateDocument).count(),
         }
-        from job_hire_ai.database.models import Vacancy
         counts["jobs"] = session.query(Vacancy).count()
         tables = list(Base.metadata.sorted_tables)
         if db.engine.dialect.name == "postgresql":
@@ -39,8 +43,11 @@ def reset_ats_data(db, storage: LocalStorage, data_dir: Path) -> dict:
             names = ", ".join(preparer.format_table(table) for table in tables)
             session.execute(text(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE"))
         else:
+            authorization = VacancyDeletionAuthorization.__table__
+            session.execute(authorization.insert().from_select(["vacancy_id"], select(Vacancy.id)))
             for table in reversed(tables):
-                session.execute(delete(table))
+                if table is not authorization:
+                    session.execute(delete(table))
 
     # Only files with ATS-generated storage keys, within its dedicated upload folder.
     failed = []

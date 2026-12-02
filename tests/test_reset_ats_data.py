@@ -5,10 +5,12 @@ from sqlalchemy import inspect, select
 from job_hire_ai.database.models import Candidate, CandidateDocument, Vacancy
 from job_hire_ai.reset_ats_data import reset_ats_data
 from job_hire_ai.schemas import VacancyInput
+from tests.test_job_matching import approve_criteria
 
 
 def test_reset_clears_jobs_resumes_candidates_and_files(ats, vacancy, pdf):
     assert ats.documents.upload_batch(vacancy.id, [("resume.pdf", pdf)])[0].success
+    approve_criteria(ats, vacancy)
     extra = ats.vacancies.create(VacancyInput(
         title="Second role", description="Kafka and Java",
     ))

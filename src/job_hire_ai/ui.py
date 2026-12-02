@@ -62,7 +62,26 @@ def vacancy_fields(prefix, vacancy=None):
         height=180,
         key=f"{prefix}_desc",
     )
-    return title, department, description
+    upload = st.file_uploader(
+        "Upload a job description (replaces the text above)",
+        type=["pdf", "docx", "txt"], key=f"{prefix}_jd_file",
+    )
+    return title, department, description, upload
+
+
+def uploaded_description(ats, description, upload):
+    if upload is None:
+        return description
+    data = upload.getvalue()
+    if not data or len(data) > ats.storage.max_bytes:
+        raise ATSError("The job description file is empty or exceeds the file size limit.")
+    if upload.name.lower().endswith(".txt"):
+        try:
+            return data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ATSError("Save the job description as UTF-8 text.") from exc
+    source = ats.pipeline.extractor.extract(upload.name, data)
+    return "\n".join(segment.text for segment in source.segments)
 
 
 def _open_job(vacancy_id):
@@ -118,7 +137,7 @@ def jobs(ats):
     st.title("Job Management")
     with st.expander("Create vacancy", expanded=not ats.vacancies.list()):
         with st.form("create_vacancy", clear_on_submit=True):
-            title, department, description = vacancy_fields("new")
+            title, department, description, jd_upload = vacancy_fields("new")
             default, rules = _weighting_fields("new")
             submitted = st.form_submit_button("Create vacancy", type="primary")
         if submitted:
@@ -127,6 +146,7 @@ def jobs(ats):
                     from job_hire_ai.services.criteria_service import parse_manual_weights
 
                     parse_manual_weights(rules)
+                description = uploaded_description(ats, description, jd_upload)
                 vacancy = ats.vacancies.create(
                     validated_vacancy(title, department, description, default, rules)
                 )
@@ -176,7 +196,7 @@ def jobs(ats):
     st.text(vacancy.description)
     st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
     with st.form(f"edit_{vacancy.id}"):
-        title, department, description = vacancy_fields(f"edit_{vacancy.id}", vacancy)
+        title, department, description, jd_upload = vacancy_fields(f"edit_{vacancy.id}", vacancy)
         default, rules = _weighting_fields(f"edit_{vacancy.id}", vacancy)
         saved = st.form_submit_button("Save changes", type="primary")
     if saved:
@@ -185,6 +205,7 @@ def jobs(ats):
                 from job_hire_ai.services.criteria_service import parse_manual_weights
 
                 parse_manual_weights(rules)
+            description = uploaded_description(ats, description, jd_upload)
             values = validated_vacancy(title, department, description, default, rules)
             changed = (
                 description != vacancy.description
@@ -283,7 +304,6 @@ def _upload(ats, vacancy):
                 vacancy.id, prepared, chosen.id if chosen else None
             )
         st.session_state.upload_results = [r.model_dump() for r in results]
-        ats.pipeline.ensure_worker()
         st.session_state.upload_generation = generation + 1
         st.rerun()
     if results := st.session_state.get("upload_results"):

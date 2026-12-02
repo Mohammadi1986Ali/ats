@@ -1,4 +1,5 @@
 import time
+from collections import Counter
 
 from sqlalchemy import select
 
@@ -8,6 +9,10 @@ from job_hire_ai.ai.schemas import CriterionInput
 from job_hire_ai.database.models import CriteriaConfiguration, JobAnalysisRun, now
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import CriteriaService, description_hash
+
+
+def _criterion_identity(criterion):
+    return criterion.category, " ".join(criterion.name.casefold().split())
 
 
 class JobAnalysisService:
@@ -60,16 +65,34 @@ class JobAnalysisService:
                     raise ATSError("Job description changed during analysis. Analyze it again.")
                 if existing_id:
                     draft = CriteriaService._editable(session, existing_id, existing_revision)
+                    previous = list(draft.criteria)
                     draft.criteria.clear()
+                    session.flush()
                     draft.revision += 1
                 else:
+                    approved = session.scalar(select(CriteriaConfiguration).where(
+                        CriteriaConfiguration.vacancy_id == vacancy_id,
+                        CriteriaConfiguration.status == "APPROVED",
+                    ))
+                    previous = list(approved.criteria) if approved else []
                     draft = CriteriaService._new_draft(session, vacancy)
                 draft.job_description_hash = description_hash(description)
                 draft.job_description_snapshot = description
                 draft.analysis_run_id = run_id
-                for index, extracted in enumerate(output.extraction.criteria, 1):
+                previous_counts = Counter(map(_criterion_identity, previous))
+                previous_keys = {
+                    _criterion_identity(row): row.criterion_key for row in previous
+                    if previous_counts[_criterion_identity(row)] == 1
+                }
+                extracted_rows = output.extraction.criteria
+                extracted_counts = Counter(map(_criterion_identity, extracted_rows))
+                for index, extracted in enumerate(extracted_rows, 1):
                     original = extracted.model_dump(mode="json")
-                    value = CriterionInput(**original, display_order=index)
+                    identity = _criterion_identity(extracted)
+                    stable_id = (
+                        previous_keys.get(identity) if extracted_counts[identity] == 1 else None
+                    )
+                    value = CriterionInput(**original, display_order=index, criterion_id=stable_id)
                     draft.criteria.append(
                         CriteriaService._row(value, description, created_by="AI", original=original)
                     )
