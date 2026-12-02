@@ -1,8 +1,8 @@
 """Conservative job-criterion to CV evidence matching, without suitability scores.
 
-Only exact, explicitly documented criterion wording within a supported profile
-claim AND its verified original source quote can establish EVIDENCED. Semantic
-similarity is not treated as proof, and absence is not a negative conclusion.
+Verified source passages establish coverage for explicit JD requirements.
+Literal technology mentions can be checked directly against the source.
+Compound requirements require support in the quoted passage.
 """
 
 import json
@@ -28,7 +28,7 @@ from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.services.evidence_service import verify_quote
 from job_hire_ai.text_extraction import ExtractedText
 
-MATCH_VERSION = "literal-verified-v1"
+MATCH_VERSION = "literal-verified-v2"
 LITERAL_TECHNOLOGY = "Explicit technology mentioned in the job description."
 TECHNOLOGY_NAMES = {term.casefold() for term in KNOWN_TERMS}
 QUALIFIER = re.compile(
@@ -59,14 +59,27 @@ def _positive_mention(text: str, phrase: str) -> bool:
 
 
 def is_literal_technology(criterion):
-    if criterion.description == LITERAL_TECHNOLOGY:
-        return True
-    terms = f"{criterion.description} {getattr(criterion, 'source_excerpt', '')}"
     return (
-        getattr(criterion, "category", None) == "Technical skills"
+        criterion.description == LITERAL_TECHNOLOGY
+        or getattr(criterion, "category", None) == "Technical skills"
         and criterion.name.casefold() in TECHNOLOGY_NAMES
-        and not QUALIFIER.search(terms)
+        and _required_phrase(criterion) == criterion.name
     )
+
+
+def _required_phrase(criterion):
+    name = " ".join(criterion.name.casefold().split())
+    description = " ".join(criterion.description.casefold().split()).rstrip(".")
+    excerpt = getattr(criterion, "source_excerpt", "")
+    if QUALIFIER.search(excerpt) and not QUALIFIER.search(description):
+        return excerpt.strip().rstrip(".")
+    simple_descriptions = {
+        name, f"{name} required", f"{name} preferred", f"{name} experience",
+        f"experience with {name}", f"experience in {name}", f"experience using {name}",
+    }
+    if description in simple_descriptions or criterion.description == LITERAL_TECHNOLOGY:
+        return criterion.name
+    return criterion.description.rstrip(".")
 
 
 def _citation(source, document_id, excerpt, reference, page, **details):
@@ -202,10 +215,8 @@ class JobMatchingService:
             for criterion in criteria:
                 hits = []
                 needs_review = profile.analysis_status == "NEEDS_REVIEW"
-                qualifiers = QUALIFIER.search(
-                    f"{criterion.name} {criterion.description} {criterion.source_excerpt}"
-                )
-                literal_technology = not qualifiers and is_literal_technology(criterion)
+                required = _required_phrase(criterion)
+                literal_technology = required == criterion.name and is_literal_technology(criterion)
                 if criterion.evidence_status == "VERIFIED" or (
                     criterion.evidence_acknowledged
                 ):
@@ -231,9 +242,7 @@ class JobMatchingService:
                             if _contains_phrase(excerpt, criterion.name) and _positive_mention(
                                 local_context, criterion.name,
                             ):
-                                if qualifiers and not _contains_phrase(
-                                    local_context, criterion.description,
-                                ):
+                                if not _positive_mention(excerpt, required):
                                     needs_review = True
                                 else:
                                     hits.append(citation)

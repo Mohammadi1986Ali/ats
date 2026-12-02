@@ -6,11 +6,13 @@ import os
 import subprocess
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import aliased
 
+from job_hire_ai.ai.provider import TransientProviderError
 from job_hire_ai.database.models import (
     CandidateDocument,
     DocumentPipelineStage,
@@ -24,6 +26,7 @@ from job_hire_ai.services.candidate_scoring_service import CandidateScoringServi
 from job_hire_ai.services.embedding_service import (
     EmbeddingService,
     LocalEmbedder,
+    TransientEmbeddingError,
     chunk_cv,
     chunk_jd,
     source_hash,
@@ -35,6 +38,8 @@ from job_hire_ai.text_extraction import EXTRACTOR_VERSION, ExtractedText, TextEx
 from job_hire_ai.workers.local_lock import WorkerBusyError
 
 logger = logging.getLogger(__name__)
+MAX_STAGE_ATTEMPTS = 3
+RETRY_DELAY = timedelta(seconds=30)
 
 PIPELINE_STAGES = (
     "TEXT_EXTRACTION",
@@ -57,6 +62,14 @@ def enqueue_document(session, document_id: int) -> None:
                 status="PENDING" if stage == "TEXT_EXTRACTION" else "WAITING",
             )
         )
+
+
+def _retry_ready():
+    return (
+        DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
+        or_(DocumentPipelineStage.completed_at.is_(None),
+            DocumentPipelineStage.completed_at <= now() - RETRY_DELAY),
+    )
 
 
 class PipelineService:
@@ -85,7 +98,7 @@ class PipelineService:
         self.semantic_matcher = semantic_matcher or SemanticMatchingService(db, embedding_model)
         self.scoring_enabled = scoring_enabled
         self.scorer = scorer or CandidateScoringService(db)
-        self._jd_failed_hashes = set()
+        self._jd_embedding_failures = {}
 
     def ensure_worker(self, *, supervised=False) -> subprocess.Popen:
         """Start a detached local worker; an OS lock allows only one active worker.
@@ -230,6 +243,7 @@ class PipelineService:
         """Process one pending CV embedding; then index an unprocessed JD."""
         if not self.embeddings_enabled:
             return False
+        ready = _retry_ready()
         with self.db.transaction() as session:
             text_stage = aliased(DocumentPipelineStage)
             stage_id = session.scalar(
@@ -239,7 +253,7 @@ class PipelineService:
                 .join(JobApplication, CandidateDocument.application_id == JobApplication.id)
                 .where(
                     DocumentPipelineStage.stage == "EMBEDDING",
-                    DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
+                    *ready,
                     text_stage.stage == "TEXT_EXTRACTION",
                     text_stage.status == "COMPLETED",
                     JobApplication.status == "Uploaded",
@@ -251,7 +265,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
-                        DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
+                        *ready,
                     )
                     .values(
                         status="RUNNING", started_at=now(), completed_at=None,
@@ -265,6 +279,7 @@ class PipelineService:
             return self._index_next_jd()
         started = time.perf_counter()
         error = None
+        transient = False
         try:
             with self.db.transaction() as session:
                 document = session.get(CandidateDocument, document_id)
@@ -289,6 +304,7 @@ class PipelineService:
                 source=fingerprint, chunks=chunk_cv(extracted),
             )
         except Exception as exc:
+            transient = isinstance(exc, TransientEmbeddingError)
             logger.warning(
                 "CV embedding failed for document %s: %s",
                 document_id, type(exc).__name__,
@@ -300,8 +316,9 @@ class PipelineService:
         with self.db.transaction() as session:
             stage = session.get(DocumentPipelineStage, stage_id)
             if stage is not None:
-                stage.status = "FAILED" if error else "COMPLETED"
-                stage.error_summary = error
+                retry = transient and stage.attempts < MAX_STAGE_ATTEMPTS
+                stage.status = "PENDING" if retry else "FAILED" if error else "COMPLETED"
+                stage.error_summary = f"{error} Automatic retry scheduled." if retry else error
                 stage.completed_at = now()
                 stage.duration_ms = round((time.perf_counter() - started) * 1000)
         return True
@@ -316,6 +333,7 @@ class PipelineService:
         """
         if not self.profile_extraction_enabled or self.profile_analyzer is None:
             return False
+        ready = _retry_ready()
         with self.db.transaction() as session:
             embedding = aliased(DocumentPipelineStage)
             stage_id = session.scalar(
@@ -325,7 +343,7 @@ class PipelineService:
                 .join(JobApplication, CandidateDocument.application_id == JobApplication.id)
                 .where(
                     DocumentPipelineStage.stage == "PROFILE_EXTRACTION",
-                    DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
+                    *ready,
                     embedding.stage == "EMBEDDING",
                     embedding.status == "COMPLETED",
                     JobApplication.status == "Uploaded",
@@ -337,7 +355,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
-                        DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
+                        *ready,
                     )
                     .values(
                         status="RUNNING", started_at=now(), completed_at=None,
@@ -355,6 +373,7 @@ class PipelineService:
             return False
         started = time.perf_counter()
         error = None
+        transient = False
         review_note = None
         try:
             # CVAnalysisService already enforces strict schemas, real evidence
@@ -379,6 +398,7 @@ class PipelineService:
             return False
         except ATSError as exc:
             error = str(exc)[:500]
+            transient = isinstance(exc, TransientProviderError)
         except Exception:
             logger.exception("Unexpected profile-extraction failure for document %s", document_id)
             error = "Unexpected profile extraction error; inspect the worker log."
@@ -386,8 +406,11 @@ class PipelineService:
         with self.db.transaction() as session:
             stage = session.get(DocumentPipelineStage, stage_id)
             if stage is not None:
-                stage.status = "FAILED" if error else "COMPLETED"
-                stage.error_summary = error or review_note
+                retry = transient and stage.attempts < MAX_STAGE_ATTEMPTS
+                stage.status = "PENDING" if retry else "FAILED" if error else "COMPLETED"
+                stage.error_summary = (
+                    f"{error} Automatic retry scheduled." if retry else error or review_note
+                )
                 stage.completed_at = now()
                 stage.duration_ms = round((time.perf_counter() - started) * 1000)
         return True
@@ -690,7 +713,8 @@ class PipelineService:
             ]
         for vacancy_id, description in jobs:
             key = (vacancy_id, source_hash(description))
-            if key in self._jd_failed_hashes:
+            attempts, retry_at = self._jd_embedding_failures.get(key, (0, None))
+            if attempts >= MAX_STAGE_ATTEMPTS or (retry_at is not None and retry_at > now()):
                 continue
             if self.embedding_service.current(
                 source_type="JD", vacancy_id=vacancy_id,
@@ -702,16 +726,23 @@ class PipelineService:
                     source_type="JD", vacancy_id=vacancy_id, document_id=None,
                     source=description, chunks=chunk_jd(description),
                 )
+                self._jd_embedding_failures.pop(key, None)
             except Exception as exc:
                 logger.warning(
                     "JD embedding failed for vacancy %s: %s",
                     vacancy_id, type(exc).__name__,
                 )
-                self._jd_failed_hashes.add(key)
+                next_attempt = (
+                    attempts + 1 if isinstance(exc, TransientEmbeddingError) else MAX_STAGE_ATTEMPTS
+                )
+                self._jd_embedding_failures[key] = (
+                    next_attempt,
+                    now() + RETRY_DELAY,
+                )
             return True
         return False
 
-    def recover_interrupted(self, max_attempts: int = 3) -> None:
+    def recover_interrupted(self, max_attempts: int = MAX_STAGE_ATTEMPTS) -> None:
         """Called after obtaining the exclusive worker lock, including after a crash."""
         interrupted_profiles = []
         with self.db.transaction() as session:

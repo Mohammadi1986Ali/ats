@@ -22,7 +22,7 @@ from job_hire_ai.ai.literal_cv_fallback import (
     KNOWN_TERMS,
     extract_literal_skills,
 )
-from job_hire_ai.ai.provider import InferenceMetrics
+from job_hire_ai.ai.provider import InferenceMetrics, TransientProviderError
 from job_hire_ai.database.models import (
     CandidateDocument,
     CandidateProfile,
@@ -195,7 +195,7 @@ class CVAnalysisService:
         # analysis should leave the automatic stage queued without duplicate batches.
         with worker_lock(self.lock_path):
             batch_id = self.create_batch(vacancy_id, [document_id])
-            self._process_next(batch_id, progress=None)
+            self._process_next(batch_id, progress=None, propagate_transient=True)
             return self.jobs(batch_id)[0]
 
     def close_interrupted(self, document_ids):
@@ -268,7 +268,7 @@ class CVAnalysisService:
             for key, value in run_values.items():
                 setattr(run, key, value)
 
-    def _process_next(self, batch_id, progress):
+    def _process_next(self, batch_id, progress, *, propagate_transient=False):
         token, started = uuid4().hex, time.perf_counter()
         metrics = InferenceMetrics()
         with self.db.transaction() as session:
@@ -366,7 +366,7 @@ class CVAnalysisService:
 
             status = self.provider.check()
             if not status.available:
-                raise ATSError(status.message)
+                raise TransientProviderError(status.message)
             config_hash = self._configuration_hash(status.digest)
             self._stage(
                 job_id,
@@ -487,6 +487,8 @@ class CVAnalysisService:
                 )
             )
             self._finish(job_id, token, run_id, "FAILED", started, error=message[:500])
+            if propagate_transient and isinstance(exc, TransientProviderError):
+                raise
         return True
 
     def _record_metrics(self, run_id, metrics):

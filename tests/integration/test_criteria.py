@@ -75,6 +75,20 @@ def test_reanalysis_keeps_requirement_keys_and_past_versions(ats, analyzed):
     assert ats.criteria.get(first_id).status == "APPROVED"
 
 
+def test_repeated_model_requirement_does_not_change_default_weights(ats, analyzed):
+    vacancy, draft_id, provider = analyzed
+    rows = provider.analyze.return_value.extraction.criteria
+    original_total = len(rows)
+    duplicate = rows[0].model_copy(update={"source_excerpt": "Unsupported model text"})
+    rows.insert(0, duplicate)
+    assert ats.job_analysis.analyze(vacancy.id, replace_draft=True) == draft_id
+    ats.criteria.activate_entered_weights(draft_id, mode="DEFAULT")
+    criteria = ats.criteria.get(draft_id).criteria
+    assert len(criteria) == original_total
+    assert all(row.evidence_status == "VERIFIED" for row in criteria)
+    assert sum(row.weight for row in criteria) == 100
+
+
 def test_edit_add_remove_reorder_provenance(ats, analyzed):
     _, draft_id, _ = analyzed
     values = rows(ats, draft_id)

@@ -14,6 +14,10 @@ class ProviderError(ATSError):
         self.metrics = metrics
 
 
+class TransientProviderError(ProviderError):
+    """The local provider may recover without different source input."""
+
+
 class TruncatedResponse(ProviderError):
     """Incomplete output that must not be parsed or persisted."""
 

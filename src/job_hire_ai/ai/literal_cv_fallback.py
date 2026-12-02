@@ -131,6 +131,14 @@ def _employment_entry(lines: list[tuple[str, str]], offset: int):
     return None
 
 
+def employment_entries(lines):
+    next_header = 0
+    for index in range(len(lines)):
+        if index >= next_header and (entry := _employment_entry(lines, index)):
+            yield index, entry
+            next_header = index + entry[-1]
+
+
 def _extract_clear_records(segments: list[dict], values: dict) -> None:
     section = None
     lines = _source_lines(segments)
@@ -139,12 +147,7 @@ def _extract_clear_records(segments: list[dict], values: dict) -> None:
     def finish_section():
         if section == "experience":
             seen = set()
-            entries = []
-            next_header = 0
-            for index in range(len(section_lines)):
-                if index >= next_header and (entry := _employment_entry(section_lines, index)):
-                    entries.append((index, entry))
-                    next_header = index + entry[-1]
+            entries = list(employment_entries(section_lines))
             for position, (start, item) in enumerate(entries):
                 employer, role, date, dates, header_lines = item
                 key = (employer[0].casefold(), role[0].casefold(), date[0])

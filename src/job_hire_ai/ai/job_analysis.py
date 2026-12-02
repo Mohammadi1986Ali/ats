@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from job_hire_ai.ai.prompts import PROMPT_VERSION
 from job_hire_ai.ai.provider import ProviderError
-from job_hire_ai.ai.schemas import CriterionInput
+from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobAnalysisRun, now
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import CriteriaService, description_hash
@@ -13,6 +13,20 @@ from job_hire_ai.services.criteria_service import CriteriaService, description_h
 
 def _criterion_identity(criterion):
     return criterion.category, " ".join(criterion.name.casefold().split())
+
+
+def _unique_requirements(criteria, description):
+    unique = {}
+    for row in criteria:
+        key = (*_criterion_identity(row), row.requirement_type,
+               " ".join(row.description.casefold().split()))
+        prior = unique.get(key)
+        if prior is None or (
+            verify_evidence(prior.source_excerpt, description) != "VERIFIED"
+            and verify_evidence(row.source_excerpt, description) == "VERIFIED"
+        ):
+            unique[key] = row
+    return list(unique.values())
 
 
 class JobAnalysisService:
@@ -84,7 +98,7 @@ class JobAnalysisService:
                     _criterion_identity(row): row.criterion_key for row in previous
                     if previous_counts[_criterion_identity(row)] == 1
                 }
-                extracted_rows = output.extraction.criteria
+                extracted_rows = _unique_requirements(output.extraction.criteria, description)
                 extracted_counts = Counter(map(_criterion_identity, extracted_rows))
                 for index, extracted in enumerate(extracted_rows, 1):
                     original = extracted.model_dump(mode="json")

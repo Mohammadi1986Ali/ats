@@ -1,9 +1,11 @@
 """Automatic Phase 3.4 orchestration tests; no network or fabricated AI output."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from job_hire_ai.ai.provider import ModelStatus
 from job_hire_ai.database.models import (
     CandidateDocument,
     CVAnalysisJob,
@@ -12,6 +14,7 @@ from job_hire_ai.database.models import (
 )
 from job_hire_ai.services.pipeline_service import PipelineService
 from job_hire_ai.workers.local_lock import worker_lock
+from tests.cv_fixtures import mock_provider
 
 
 @dataclass
@@ -187,3 +190,26 @@ def test_busy_inference_lock_does_not_consume_attempt_or_create_batch(ats, vacan
     stage = get_stage(ats, document_id, "PROFILE_EXTRACTION")
     assert stage.status == "PENDING" and stage.attempts == 0
     assert not ats.cv_analysis.batches(vacancy.id)
+
+
+def test_profile_automatically_retries_after_ollama_recovers(ats, vacancy, pdf, monkeypatch):
+    document_id = prepared_document(ats, vacancy, pdf)
+    current_time = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("job_hire_ai.services.pipeline_service.now", lambda: current_time)
+    provider = mock_provider()
+    ready = provider.check.return_value
+    provider.check.return_value = ModelStatus(False, False, ready.model, "Ollama disconnected")
+    ats.cv_analysis.provider = provider
+    pipeline = PipelineService(
+        ats.db, ats.documents, ats.pipeline.data_dir,
+        profile_extraction_enabled=True, profile_analyzer=ats.cv_analysis,
+    )
+    assert pipeline.process_profile_next()
+    retry = get_stage(ats, document_id, "PROFILE_EXTRACTION")
+    assert retry.status == "PENDING" and "Automatic retry scheduled" in retry.error_summary
+    assert not pipeline.process_profile_next()
+    provider.check.return_value = ready
+    current_time += timedelta(seconds=31)
+    assert pipeline.process_profile_next()
+    assert get_stage(ats, document_id, "PROFILE_EXTRACTION").status == "COMPLETED"
+    assert len(ats.profiles.list(document_id=document_id)) == 1

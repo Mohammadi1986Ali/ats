@@ -9,14 +9,21 @@ from alembic.config import Config
 from docx import Document
 from sqlalchemy import func, select, text
 
-from job_hire_ai.database.models import CandidateDocument, DocumentTextExtraction, Vacancy
+from job_hire_ai.database.models import (
+    CandidateDocument,
+    CandidateScoreSnapshot,
+    DocumentTextExtraction,
+    ProfileReviewEvent,
+    Vacancy,
+)
 from job_hire_ai.database.session import Database
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.embedding_service import EmbeddingService, chunk_jd
 from job_hire_ai.settings import ROOT, Settings
 from scripts.migrate_sqlite_to_postgres import migrate
-from tests.test_job_matching import approve_criteria
+from tests.cv_fixtures import pdf_bytes
+from tests.test_job_matching import approve_criteria, make_data
 
 
 def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
@@ -94,5 +101,28 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
         assert local.criteria.get(approved_id).status == "APPROVED"
         assert local.deletion.delete_vacancies([persisted.id]) == 1
         assert local.vacancies.list() == []
+
+        # Seed history on the previous production revision, then upgrade in place.
+        command.downgrade(config, "a9017c40b215")
+        existing_job = local.vacancies.create(VacancyInput(
+            title="Existing Java job", description="Java experience is required.",
+        ))
+        original_cv = pdf_bytes("Java and SQL experience.")
+        doc_id, profile_id = make_data(local, existing_job, original_cv)
+        criteria_id = approve_criteria(local, existing_job, names=("Java",))
+        local.job_matching.match_document(doc_id)
+        score = local.candidate_scoring.score_document(doc_id)
+        finding = score.criterion_breakdown[0]
+        event_id = local.jd_reviews.record(
+            doc_id, finding["criterion_id"], finding["evidence"][0], "REJECT", "Fixture reviewer",
+            "Verify the review event persists across migration.",
+        )
+        command.upgrade(config, "head")
+        assert local.documents.download(doc_id)[1] == original_cv
+        assert local.criteria.get(criteria_id).status == "APPROVED"
+        assert local.profiles.get(profile_id).document_id == doc_id
+        with local.db.transaction() as session:
+            assert session.get(CandidateScoreSnapshot, score.id).documented_weight == 100
+            assert session.get(ProfileReviewEvent, event_id).reviewer == "Fixture reviewer"
     finally:
         local.db.engine.dispose()

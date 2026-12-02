@@ -5,6 +5,7 @@ from sqlalchemy import text
 from job_hire_ai.services.embedding_service import (
     DIMENSIONS,
     EmbeddingService,
+    TransientEmbeddingError,
     chunk_cv,
     chunk_jd,
 )
@@ -24,6 +25,44 @@ class FakeEmbedder:
         if self.broken:
             raise RuntimeError("model is unavailable")
         return [[0.125] * DIMENSIONS for _ in values]
+
+
+def test_embedding_retry_survives_restart_and_stops_after_three_attempts(
+    ats, vacancy, pdf, monkeypatch,
+):
+    from datetime import UTC, datetime, timedelta
+
+    class OfflineEmbedder(FakeEmbedder):
+        def embed(self, values):
+            raise TransientEmbeddingError("Synthetic Ollama outage")
+
+    current_time = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("job_hire_ai.services.pipeline_service.now", lambda: current_time)
+    assert ats.documents.upload_batch(vacancy.id, [("resume.pdf", pdf)])[0].success
+
+    def worker():
+        return PipelineService(
+            ats.db, ats.documents, ats.pipeline.data_dir,
+            embeddings_enabled=True, embedder=OfflineEmbedder(),
+        )
+
+    pipeline = worker()
+    assert pipeline.process_next()
+    assert pipeline.process_embedding_next()
+    pipeline = worker()
+    pipeline.recover_interrupted()
+    assert pipeline.process_embedding_next()  # Index JD while the CV retry waits.
+    assert not pipeline.process_embedding_next()
+    assert pipeline.overview(vacancy.id)[1][0]["EMBEDDING_attempts"] == 1
+    current_time += timedelta(seconds=31)
+    assert pipeline.process_embedding_next()
+    current_time += timedelta(seconds=31)
+    assert pipeline.process_embedding_next()
+    row = pipeline.overview(vacancy.id)[1][0]
+    assert row["EMBEDDING"] == "FAILED" and row["EMBEDDING_attempts"] == 3
+    current_time += timedelta(seconds=31)
+    assert pipeline.process_embedding_next()  # JD retry is independent of the CV.
+    assert not pipeline.process_embedding_next()
 
 
 def test_chunking_preserves_source_locations_and_all_text():

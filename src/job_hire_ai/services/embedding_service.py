@@ -72,6 +72,10 @@ def source_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+class TransientEmbeddingError(ATSError):
+    """The local service may succeed on a later attempt with the same input."""
+
+
 class LocalEmbedder:
     """Only Ollama /api/embed. No generative chat model or external API."""
 
@@ -93,12 +97,20 @@ class LocalEmbedder:
                 )
                 response.raise_for_status()
                 vectors = response.json()["embeddings"]
-        except (httpx.HTTPError, KeyError, ValueError) as exc:
+        except httpx.TransportError as exc:
+            raise TransientEmbeddingError("Local Ollama embedding service is unreachable.") from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {404, 429, 500, 502, 503, 504}:
+                raise TransientEmbeddingError(
+                    f"Local embedding model {self.model} is unavailable."
+                ) from exc
             raise ATSError("Local embedding model unavailable or rejected the input.") from exc
-        if len(vectors) != len(texts):
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ATSError("Local embedding service returned an invalid response.") from exc
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
             raise ATSError("Embedding response count differs from input chunk count.")
         for vector in vectors:
-            if len(vector) != DIMENSIONS or any(
+            if not isinstance(vector, list) or len(vector) != DIMENSIONS or any(
                 not isinstance(n, (int, float)) or not math.isfinite(n) for n in vector
             ):
                 raise ATSError("Embedding model returned invalid dimensions or values.")

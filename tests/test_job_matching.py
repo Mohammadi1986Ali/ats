@@ -91,7 +91,7 @@ def make_data(ats, vacancy, pdf, *, supported=True, evidence_overrides=None):
         return document.id, profile.id
 
 
-def approve_criteria(ats, vacancy, *, names=("Java", "Python")):
+def approve_criteria(ats, vacancy, *, names=("Java", "Python"), description=None, category="skill"):
     with ats.db.transaction() as session:
         configuration = CriteriaConfiguration(
             vacancy_id=vacancy.id, version=1, status="DRAFT",
@@ -105,7 +105,7 @@ def approve_criteria(ats, vacancy, *, names=("Java", "Python")):
             session.add(JobCriterion(
                 configuration_id=configuration.id,
                 criterion_key=f"criterion-{number}", name=name,
-                category="skill", description=f"Experience in {name}",
+                category=category, description=description or f"Experience in {name}",
                 requirement_type="REQUIRED" if number == 1 else "PREFERRED",
                 source_excerpt=vacancy.description,
                 extraction_notes="", uncertainty="",
@@ -144,6 +144,19 @@ def test_uncertain_claim_requires_review_not_negative_evidence(ats, vacancy, pdf
     approve_criteria(ats, vacancy, names=("Java",))
     result = JobMatchingService(ats.db).match_document(document_id)
     assert result.criteria_results[0]["status"] == "REVIEW_REQUIRED"
+
+
+def test_one_tool_mention_does_not_satisfy_compound_jd_requirement(ats, vacancy, pdf):
+    doc_id, _ = make_data(ats, vacancy, pdf)
+    approve_criteria(
+        ats, vacancy, names=("Java",), category="Technical skills",
+        description="Deploy Java applications on Kubernetes",
+    )
+    finding = ats.job_matching.match_document(doc_id).criteria_results[0]
+    assert finding["status"] == "REVIEW_REQUIRED"
+    assert finding["evidence"] == []
+    score = ats.candidate_scoring.score_document(doc_id)
+    assert (score.documented_weight, score.review_weight) == (0, 100)
 
 
 @pytest.mark.parametrize("overrides", [

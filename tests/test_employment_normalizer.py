@@ -116,3 +116,27 @@ def test_invented_date_ranges_cannot_split_a_real_role():
     assert fixed.employment_history[0].start_date == "2023"
     assert fixed.employment_history[0].end_date == "2024"
     assert fixed.employment_history[0].claim_status == "UNCERTAIN"
+
+
+def test_independently_real_company_and_title_cannot_create_a_new_position():
+    original = source(
+        "EXPERIENCE\nNorth Lab - Platform Engineer - 2020 to 2022",
+        "East Lab - Data Analyst - 2022 to 2024",
+    )
+    fixed = normalize_employment(profile([
+        job("North Lab", "Platform Engineer"),
+        job("East Lab", "Data Analyst"),
+        job("East Lab", "Platform Engineer"),
+    ]), original)
+    assert [(row.employer, row.job_title) for row in fixed.employment_history] == [
+        ("North Lab", "Platform Engineer"), ("East Lab", "Data Analyst"),
+    ]
+
+
+def test_many_duplicate_responsibilities_keep_a_valid_single_position():
+    original = source("North Lab - Platform Engineer - 2020 to 2022")
+    records = [job("North Lab", "Platform Engineer", tasks=[f"Task {i}"]) for i in range(32)]
+    fixed = normalize_employment(profile(records), original)
+    assert len(fixed.employment_history) == 1
+    assert len(fixed.employment_history[0].responsibilities) == 30
+    assert any("exceed the profile limit" in warning for warning in fixed.extraction_warnings)

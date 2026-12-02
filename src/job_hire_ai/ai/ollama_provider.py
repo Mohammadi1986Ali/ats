@@ -12,6 +12,7 @@ from job_hire_ai.ai.provider import (
     InvalidStructuredResponse,
     ModelStatus,
     ProviderError,
+    TransientProviderError,
     TruncatedResponse,
 )
 from job_hire_ai.ai.schemas import Extraction
@@ -177,7 +178,7 @@ class OllamaProvider:
             call_budget.timeout(3)
         status = self.check()
         if not status.available:
-            raise ProviderError(status.message)
+            raise TransientProviderError(status.message)
         started = time.perf_counter()
         for attempt in range(self.settings.retries + 1):
             request_timeout = self.settings.timeout_seconds
@@ -245,7 +246,7 @@ class OllamaProvider:
                 metrics.timeouts += 1
                 if attempt < self.settings.retries:
                     continue
-                raise ProviderError(
+                raise TransientProviderError(
                     "Ollama timed out or disconnected. Check the local service; CPU inference may "
                     "need a higher OLLAMA_TIMEOUT. No generated extraction was saved."
                 ) from None
@@ -254,8 +255,12 @@ class OllamaProvider:
                 if exc.status_code in {500, 502, 503, 504} and attempt < self.settings.retries:
                     continue
                 if exc.status_code == 404:
-                    raise ProviderError(
+                    raise TransientProviderError(
                         f"Model unavailable. Run: ollama pull {self.settings.model}"
+                    ) from None
+                if exc.status_code in {429, 500, 502, 503, 504}:
+                    raise TransientProviderError(
+                        "Local Ollama is temporarily unavailable."
                     ) from None
                 raise ProviderError(
                     "Ollama rejected the request. Check local model/service health."

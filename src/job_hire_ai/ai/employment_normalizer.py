@@ -8,9 +8,10 @@ import copy
 import re
 
 from job_hire_ai.ai.cv_schemas import ClaimStatus, CVExtraction
+from job_hire_ai.ai.literal_cv_fallback import employment_entries
 from job_hire_ai.text_extraction import normalize_text
 
-NORMALIZATION_VERSION = "employment-records-v3"
+NORMALIZATION_VERSION = "employment-records-v4"
 PLACEHOLDERS = {"", "unknown", "n/a", "none", "null", "not provided", "not specified"}
 
 
@@ -60,6 +61,12 @@ def normalize_employment(extraction: CVExtraction, source):
     """
     payload = extraction.model_dump()
     original = payload["employment_history"]
+    lines = [(line.strip(), "") for segment in source.segments
+             for line in segment.text.splitlines() if line.strip()]
+    headers = {(_normalized(employer[0]), _normalized(title[0]))
+               for _, (employer, title, _, _, _) in employment_entries(lines)}
+    known_employers = {employer for employer, _ in headers}
+    known_titles = {title for _, title in headers}
     kept = []
     by_identity = {}
     dropped = 0
@@ -77,6 +84,9 @@ def normalize_employment(extraction: CVExtraction, source):
             dropped += 1
             continue
         key = (_normalized(employer), _normalized(title))
+        if key not in headers and key[0] in known_employers and key[1] in known_titles:
+            dropped += 1
+            continue
         for field in ("start_date", "end_date"):
             if row.get(field) and not _mentioned_in_source(row[field], source.segments):
                 row[field] = None
@@ -110,11 +120,20 @@ def normalize_employment(extraction: CVExtraction, source):
             text for text in (saved.get("uncertainty"), row.get("uncertainty")) if text
         ))[:2000]
     payload["employment_history"] = kept
+    omitted_details = 0
+    for row in kept:
+        for field, limit in {"responsibilities": 30, "technologies": 40, "evidence": 800}.items():
+            omitted_details += max(0, len(row[field]) - limit)
+            row[field] = row[field][:limit]
     if dropped or merged or unsupported_dates:
         payload["extraction_warnings"] = payload["extraction_warnings"][:99] + [
             f"Employment record normalization: combined {merged} duplicate "
             f"role entries and excluded {dropped} incomplete/unsupported records. "
             f"Removed {unsupported_dates} dates absent from the source. "
             "Inspect the original CV for missing or ambiguous work history."
+        ]
+    if omitted_details:
+        payload["extraction_warnings"] = payload["extraction_warnings"][:99] + [
+            "Some merged employment details exceed the profile limit. Read the original CV."
         ]
     return CVExtraction.model_validate(payload)
