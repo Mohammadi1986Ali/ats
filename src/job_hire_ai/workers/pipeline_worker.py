@@ -20,6 +20,7 @@ from job_hire_ai.settings import Settings
 from job_hire_ai.storage import LocalStorage
 from job_hire_ai.workers.automatic_profile_recovery import (
     recover_legacy_profiles_once,
+    recover_restored_profiles,
     upgrade_old_fast_profiles_once,
 )
 from job_hire_ai.workers.local_lock import WorkerBusyError, worker_lock
@@ -102,6 +103,7 @@ def main() -> None:
                         interrupted, retryable,
                     )
             if analyzer is not None:
+                recover_restored_profiles(db, storage)
                 if (
                     analyzer.settings.cv_fast_mode_1b
                     and analyzer.settings.cv_literal_fallback_enabled

@@ -18,6 +18,7 @@ from job_hire_ai.database.models import (
     JobApplication,
 )
 from job_hire_ai.retry_profiles import requeue_profiles
+from job_hire_ai.storage import MISSING_FILE_MESSAGE
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,29 @@ RECOVERABLE_ERRORS = (
     "ollama disconnected.",
     "ollama timed out or disconnected.",
 )
+
+
+def recover_restored_profiles(db, storage) -> dict:
+    """Resume uploads that previously failed while their original files were missing."""
+    with db.transaction() as session:
+        failed = session.execute(
+            select(CandidateDocument.id, CandidateDocument.storage_key)
+            .join(DocumentPipelineStage, DocumentPipelineStage.document_id == CandidateDocument.id)
+            .join(JobApplication, CandidateDocument.application_id == JobApplication.id)
+            .where(
+                DocumentPipelineStage.stage == "PROFILE_EXTRACTION",
+                DocumentPipelineStage.status == "FAILED",
+                DocumentPipelineStage.error_summary == MISSING_FILE_MESSAGE,
+                JobApplication.status == "Uploaded",
+            )
+        ).all()
+    restored = [document_id for document_id, key in failed if storage.exists(key)]
+    if not restored:
+        return {}
+    # The worker still verifies the restored bytes against the original checksum.
+    results = requeue_profiles(db, restored, allow_exhausted=True)
+    logger.info("Requeued %d restored CVs", sum(value == "Requeued" for value in results.values()))
+    return results
 
 
 def recover_legacy_profiles_once(db, data_dir: Path, *, fallback_enabled: bool) -> dict:

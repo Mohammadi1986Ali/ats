@@ -108,6 +108,12 @@ class PipelineService:
         """
         log_path = self.data_dir / "pipeline-worker.log"
         with log_path.open("ab") as log:
+            # Reloading .env in the child must not change the database paired
+            # with this data directory. Keep credentials out of the command line.
+            env = os.environ.copy()
+            env["ATS_DATABASE_URL_OVERRIDE"] = self.db.engine.url.render_as_string(
+                hide_password=False,
+            )
             options = {}
             if os.name == "nt":
                 # Run the worker without opening a visible Python console window.
@@ -125,6 +131,7 @@ class PipelineService:
                         *(["--stop-on-stdin-close"] if supervised else []),
                     ],
                     stdin=subprocess.PIPE if supervised else subprocess.DEVNULL,
+                    env=env,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     close_fds=True,

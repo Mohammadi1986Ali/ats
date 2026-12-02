@@ -18,6 +18,9 @@ def isolated_ats_settings(monkeypatch):
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     for field in Settings.model_fields:
         monkeypatch.delenv(f"ATS_{field.upper()}", raising=False)
+    # AppTest runs the Streamlit entry point in-process. Real workers are
+    # exercised separately and must never leak out of a UI fixture.
+    monkeypatch.setenv("ATS_WORKER_STARTED", "1")
 
 
 @pytest.fixture

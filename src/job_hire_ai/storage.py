@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from job_hire_ai.errors import ATSError
 
+MISSING_FILE_MESSAGE = "The stored file is missing. Restore it from your local backup."
+
 
 class LocalStorage:
     def __init__(self, directory: Path, max_bytes: int):
@@ -52,9 +54,7 @@ class LocalStorage:
         try:
             return self.path(key).read_bytes()
         except FileNotFoundError as exc:
-            raise ATSError(
-                "The stored file is missing. Restore it from your local backup."
-            ) from exc
+            raise ATSError(MISSING_FILE_MESSAGE) from exc
 
     def delete(self, key: str):
         self.path(key).unlink(missing_ok=True)

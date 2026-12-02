@@ -3,10 +3,14 @@
 from sqlalchemy import select
 
 from job_hire_ai.database.models import CandidateDocument, DocumentPipelineStage
+from job_hire_ai.services.pipeline_service import PipelineService
+from job_hire_ai.storage import MISSING_FILE_MESSAGE
 from job_hire_ai.workers.automatic_profile_recovery import (
     RECOVERY_VERSION,
     recover_legacy_profiles_once,
+    recover_restored_profiles,
 )
+from tests.cv_fixtures import mock_provider
 
 
 def prepare(ats, vacancy, pdf):
@@ -33,6 +37,34 @@ def stage(ats, document_id, name):
                 DocumentPipelineStage.stage == name,
             )
         )
+
+
+def test_restored_original_resumes_profile_processing_without_reupload(ats, vacancy, pdf):
+    doc_id = prepare(ats, vacancy, pdf)
+    with ats.db.transaction() as session:
+        key = session.get(CandidateDocument, doc_id).storage_key
+        row = session.scalar(select(DocumentPipelineStage).where(
+            DocumentPipelineStage.document_id == doc_id,
+            DocumentPipelineStage.stage == "PROFILE_EXTRACTION",
+        ))
+        row.status, row.attempts, row.error_summary = "FAILED", 6, MISSING_FILE_MESSAGE
+
+    original = ats.storage.path(key)
+    original.unlink()
+    assert recover_restored_profiles(ats.db, ats.storage) == {}
+    original.write_bytes(pdf)
+    assert recover_restored_profiles(ats.db, ats.storage) == {doc_id: "Requeued"}
+    assert recover_restored_profiles(ats.db, ats.storage) == {}
+
+    ats.cv_analysis.provider = mock_provider()
+    worker = PipelineService(
+        ats.db, ats.documents, ats.pipeline.data_dir,
+        profile_extraction_enabled=True, profile_analyzer=ats.cv_analysis,
+    )
+    assert worker.process_profile_next()
+    assert stage(ats, doc_id, "PROFILE_EXTRACTION").status == "COMPLETED"
+    assert len(ats.profiles.list(document_id=doc_id)) == 1
+    assert ats.documents.download(doc_id)[1] == pdf
 
 
 def test_automatic_legacy_recovery_only_once(ats, vacancy, pdf, tmp_path):

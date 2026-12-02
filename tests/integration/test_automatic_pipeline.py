@@ -6,6 +6,22 @@ from job_hire_ai.database.models import DocumentPipelineStage, DocumentTextExtra
 from job_hire_ai.services.pipeline_service import PIPELINE_STAGES
 
 
+def test_worker_uses_the_parent_database_even_with_an_inherited_override(ats, monkeypatch):
+    seen = {}
+
+    def spawn(args, **options):
+        seen["data_dir"] = args[args.index("--data-dir") + 1]
+        seen["database"] = options["env"]["ATS_DATABASE_URL_OVERRIDE"]
+
+    monkeypatch.setenv("ATS_DATABASE_URL_OVERRIDE", "sqlite:///wrong-database.sqlite3")
+    monkeypatch.setattr("job_hire_ai.services.pipeline_service.subprocess.Popen", spawn)
+    ats.pipeline.ensure_worker()
+    assert seen == {
+        "data_dir": str(ats.pipeline.data_dir),
+        "database": ats.db.engine.url.render_as_string(),
+    }
+
+
 def test_upload_enqueues_text_and_future_stages(ats, vacancy, pdf):
     result = ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)])
     assert len(result) == 1 and result[0].success
