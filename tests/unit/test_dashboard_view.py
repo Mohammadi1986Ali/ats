@@ -84,3 +84,29 @@ def test_job_scoped_data_never_mix():
     second = [r for r in cvs if r["Job ID"] == 2]
     assert job_pulses([_job(1, "Java")], first)[0].uploaded == 1
     assert job_pulses([_job(2, "Data")], second)[0].completed == 1
+
+
+def test_dashboard_full_pipeline_status_not_just_text_extraction():
+    from job_hire_ai.dashboard_ui import _job_table, _pipeline_status
+
+    job = _job(1, "Backend")
+    text_only = _cv(1, 21, "COMPLETED")
+    running = _cv(1, 22, "COMPLETED")
+    running["SCORING"] = "RUNNING"
+    finished = _cv(1, 23, "COMPLETED")
+    finished["SCORING"] = "COMPLETED"
+    failed = _cv(1, 24, "COMPLETED")
+    failed["SCORING"] = "FAILED"
+
+    assert _pipeline_status(text_only) == "Incomplete"
+    assert _pipeline_status(running) == "Running"
+    assert _pipeline_status(finished) == "Completed"
+    assert _pipeline_status(failed) == "Failed"
+
+    rows = [text_only, running, finished, failed]
+    row = _job_table(job_pulses([job], rows), rows).iloc[0].to_dict()
+    assert row["CVs"] == 4
+    assert row["Completed"] == 1
+    assert row["Processing"] == 1
+    assert row["Incomplete"] == 1
+    assert row["Failed"] == 1
