@@ -1,4 +1,5 @@
 """Employment normalization must not turn CV bullets into fake jobs."""
+import json
 from types import SimpleNamespace
 
 from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, CVExtraction
@@ -28,7 +29,7 @@ def profile(jobs):
     data = {section: [] for section in PROFILE_SECTIONS}
     data["employment_history"] = jobs
     data["extraction_warnings"] = []
-    return CVExtraction.model_validate(data)
+    return CVExtraction.model_validate_json(json.dumps(data))
 
 
 def test_twenty_duplicate_role_mentions_are_not_twenty_jobs():

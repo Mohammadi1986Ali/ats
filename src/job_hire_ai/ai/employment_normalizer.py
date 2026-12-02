@@ -10,7 +10,7 @@ import re
 from job_hire_ai.ai.cv_schemas import CVExtraction
 from job_hire_ai.text_extraction import normalize_text
 
-NORMALIZATION_VERSION = "employment-records-v2"
+NORMALIZATION_VERSION = "employment-records-v3"
 PLACEHOLDERS = {"", "unknown", "n/a", "none", "null", "not provided", "not specified"}
 
 
@@ -58,7 +58,7 @@ def normalize_employment(extraction: CVExtraction, source):
     dates to be present, but retain separate entries with conflicting dates,
     as those could represent distinct periods of employment.
     """
-    payload = extraction.model_dump(mode="json")
+    payload = extraction.model_dump()
     original = payload["employment_history"]
     kept = []
     by_identity = {}
@@ -103,9 +103,9 @@ def normalize_employment(extraction: CVExtraction, source):
         ))[:2000]
     payload["employment_history"] = kept
     if dropped or merged:
-        payload["extraction_warnings"].append(
+        payload["extraction_warnings"] = payload["extraction_warnings"][:99] + [
             f"Employment record normalization: combined {merged} duplicate "
             f"role entries and excluded {dropped} incomplete/unsupported records. "
             "Inspect the original CV for missing or ambiguous work history."
-        )
+        ]
     return CVExtraction.model_validate(payload)

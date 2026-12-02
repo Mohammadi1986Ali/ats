@@ -1,6 +1,8 @@
 import hashlib
 import json
+import logging
 import time
+import traceback
 from collections import Counter
 from datetime import timedelta
 from uuid import uuid4
@@ -37,6 +39,8 @@ from job_hire_ai.text_extraction import (
     chunk_document,
 )
 from job_hire_ai.workers.local_lock import worker_lock
+
+logger = logging.getLogger(__name__)
 
 ACTIVE_STATUSES = {"EXTRACTING", "ANALYZING", "VALIDATING"}
 TERMINAL_STATUSES = {"COMPLETED", "FAILED", "NEEDS_REVIEW"}
@@ -426,6 +430,11 @@ class CVAnalysisService:
                 started,
             )
         except Exception as exc:
+            if not isinstance(exc, ATSError):
+                logger.error(
+                    "CV analysis job %s failed (%s)\n%s", job_id, type(exc).__name__,
+                    "".join(traceback.format_tb(exc.__traceback__)),
+                )
             if getattr(exc, "metrics", None) is not None:
                 metrics.add(exc.metrics)
             self._record_metrics(run_id, metrics)

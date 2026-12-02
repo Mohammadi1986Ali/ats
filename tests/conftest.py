@@ -11,6 +11,15 @@ from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.settings import ROOT, Settings
 
 
+@pytest.fixture(autouse=True)
+def isolated_ats_settings(monkeypatch):
+    # Runtime instances opened inside Streamlit AppTest and restart tests must
+    # never inherit the operator's production database or pipeline settings.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for field in Settings.model_fields:
+        monkeypatch.delenv(f"ATS_{field.upper()}", raising=False)
+
+
 @pytest.fixture
 def ats(tmp_path):
     runtime = Runtime(Settings(data_dir=tmp_path))
