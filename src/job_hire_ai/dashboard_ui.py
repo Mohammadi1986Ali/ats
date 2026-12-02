@@ -32,34 +32,57 @@ def _format_job(job) -> str:
     return f"{job.id} · {job.title} ({job.status})"
 
 
-def _job_table(pulses):
-    return pd.DataFrame(
-        [
-            {
-                "Job ID": p.vacancy_id,
-                "Position": p.job,
-                "Job status": p.job_status,
-                "CVs": p.uploaded,
-                "Queued": p.queued,
-                "Running": p.running,
-                "Text extracted": p.completed,
-                "Failed": p.failed,
-                "Text progress": f"{p.progress}%",
-                "Pipeline": p.state,
-            }
-            for p in pulses
-        ]
-    )
+def _pipeline_status(row):
+    """Report the full CV processing state, not just text extraction."""
+    stages = ("TEXT_EXTRACTION", "EMBEDDING", "PROFILE_EXTRACTION",
+              "EVIDENCE_VALIDATION", "MATCHING", "SCORING")
+    for state, label in (("FAILED", "Failed"), ("RUNNING", "Running"),
+                         ("PENDING", "Queued")):
+        if any(row.get(stage) == state for stage in stages):
+            return label
+    if row.get("SCORING") == "COMPLETED":
+        return "Completed"
+    return "Incomplete"
 
 
-def _kpis(pulses):
-    data = aggregate(pulses)
-    for column, (label, value) in zip(st.columns(5), data.items(), strict=True):
+def _job_table(pulses, items):
+    by_job = {}
+    for item in items:
+        by_job.setdefault(item["Job ID"], []).append(item)
+    return pd.DataFrame([
+        {
+            "Job ID": p.vacancy_id,
+            "Position": p.job,
+            "Status": p.job_status,
+            "CVs": p.uploaded,
+            "Completed": sum(_pipeline_status(r) == "Completed" for r in by_job.get(p.vacancy_id, [])),
+            "Processing": sum(_pipeline_status(r) in {"Queued", "Running"} for r in by_job.get(p.vacancy_id, [])),
+            "Incomplete": sum(_pipeline_status(r) == "Incomplete" for r in by_job.get(p.vacancy_id, [])),
+            "Failed": sum(_pipeline_status(r) == "Failed" for r in by_job.get(p.vacancy_id, [])),
+        }
+        for p in pulses
+    ])
+
+
+def _kpis(pulses, items):
+    counts = {name: 0 for name in ("Completed", "Queued", "Running", "Incomplete", "Failed")}
+    for item in items:
+        counts[_pipeline_status(item)] += 1
+    metrics = [
+        ("Jobs", len(pulses)),
+        ("Uploaded CVs", len(items)),
+        ("Fully scored CVs", counts["Completed"]),
+        ("Processing", counts["Queued"] + counts["Running"]),
+        ("Failed", counts["Failed"]),
+    ]
+    for column, (label, value) in zip(st.columns(5), metrics, strict=True):
         column.metric(label, value)
-    st.caption(
-        "Text complete counts only text extraction. JD/CV vector comparison "
-        "runs automatically when source embeddings are ready; HR review is separate."
-    )
+    if counts["Incomplete"]:
+        st.warning(
+            f"{counts['Incomplete']} CV(s) have no active work but have not "
+            "completed all pipeline stages. Check JD criteria, enabled stages, "
+            "and the Pipeline Monitor."
+        )
 
 
 @st.fragment(run_every="4s")
@@ -67,12 +90,12 @@ def dashboard_live(ats):
     vacancies = ats.vacancies.list()
     _, items = ats.pipeline.overview()
     pulses = job_pulses(vacancies, items)
-    _kpis(pulses)
+    _kpis(pulses, items)
     st.subheader("Jobs and their CV pipelines")
     if not vacancies:
         st.info("No jobs yet. Create a vacancy in Job Management to begin.")
         return
-    st.dataframe(_job_table(pulses), hide_index=True, width="stretch")
+    st.dataframe(_job_table(pulses, items), hide_index=True, width="stretch")
     with st.expander("Delete selected Jobs and JDs", expanded=False):
         options = {job.id: job.title for job in vacancies}
         chosen_jobs = st.multiselect(
@@ -106,18 +129,28 @@ def dashboard_live(ats):
         "Inspect a Job", vacancies, format_func=_format_job, key="dashboard_job_select"
     )
     selected = next(p for p in pulses if p.vacancy_id == choice.id)
+    scoped = [item for item in items if item["Job ID"] == choice.id]
+    states = [_pipeline_status(item) for item in scoped]
     with st.container(border=True):
-        st.markdown(f"**{choice.title}** · {selected.uploaded} CVs · {selected.state}")
-        st.progress(selected.completed / selected.uploaded if selected.uploaded else 0,
-                    text=f"{selected.completed} / {selected.uploaded} text extractions completed")
-        columns = st.columns(4)
-        for col, (name, n) in zip(columns, [("Queued", selected.queued),
-                                             ("Running", selected.running),
-                                             ("Complete", selected.completed),
-                                             ("Failed", selected.failed)], strict=True):
-            col.metric(name, n)
-        st.button("Open this Job's CV pipeline", key=f"open_pipeline_{choice.id}",
-                  type="primary", on_click=_open_monitor, args=(choice.id,))
+        st.markdown(f"**{choice.title}** · {selected.uploaded} uploaded CVs")
+        finished = states.count("Completed")
+        st.progress(
+            finished / len(scoped) if scoped else 0,
+            text=f"{finished}/{len(scoped)} CVs completed through scoring",
+        )
+        for col, (name, count) in zip(
+            st.columns(4),
+            [("Queued / Running", states.count("Queued") + states.count("Running")),
+             ("Completed", finished),
+             ("Incomplete", states.count("Incomplete")),
+             ("Failed", states.count("Failed"))],
+            strict=True,
+        ):
+            col.metric(name, count)
+        st.button(
+            "Open pipeline details", key=f"open_pipeline_{choice.id}",
+            on_click=_open_monitor, args=(choice.id,),
+        )
     st.subheader("CV scores & classifications")
     # The pre-existing evidence-coverage score is a real stored result even when
     # local Llama has not completed. Never label that score as Llama output.
@@ -153,7 +186,45 @@ def dashboard_live(ats):
             "Error": outcome.error_summary if outcome else None,
         })
     if score_rows:
-        st.dataframe(pd.DataFrame(score_rows), hide_index=True, width="stretch")
+        score_table = st.dataframe(
+            pd.DataFrame(score_rows), hide_index=True, width="stretch",
+            selection_mode="single-row", on_select="rerun",
+            key=f"dashboard_scores_{choice.id}",
+            column_config={
+                "Filename": st.column_config.TextColumn(width="large"),
+                "Classification": st.column_config.TextColumn(width="medium"),
+                "Error": st.column_config.TextColumn(width="large"),
+            },
+        )
+        if score_table.selection.rows:
+            record = score_rows[score_table.selection.rows[0]]
+            st.markdown(f"**Selected CV:** {record['Filename']}")
+            st.caption(
+                f"Evidence score: {record['Score / 100'] if record['Score / 100'] is not None else 'Not scored'}"
+                f" · {record['Classification']} · {record['Method']}"
+            )
+            current_result = ats.llama_scoring.current(record["CV ID"])
+            if current_result is not None and current_result.status == "COMPLETED":
+                with st.expander("JD requirements and original CV evidence", expanded=True):
+                    for finding in current_result.breakdown or []:
+                        st.markdown(
+                            f"**{finding.get('criterion', 'Requirement')}** · "
+                            f"{finding.get('status', 'UNKNOWN')} · "
+                            f"{finding.get('weight', '?')}%"
+                        )
+                        quotes = finding.get("evidence") or []
+                        if not quotes:
+                            st.caption("No documented source evidence for this requirement.")
+                        for quote in quotes:
+                            st.write(quote.get("source_excerpt") or "No excerpt")
+                            st.caption(
+                                f"CV page: {quote.get('page_number') or 'Unknown'}"
+                            )
+            elif record["Error"]:
+                st.error(record["Error"])
+            else:
+                st.info("JD evidence is not ready yet. Inspect the pipeline stages.")
+
         st.caption(
             "Score 0 means zero JD weight has confirmed supporting evidence; it does "
             "not mean the candidate has zero qualifications. Needs review means "
