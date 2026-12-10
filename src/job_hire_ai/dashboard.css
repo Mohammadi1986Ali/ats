@@ -645,8 +645,17 @@ div[data-testid="stMetric"] {
     border-color: var(--ats-alert-tint);
 }
 .ats-summary-warning h4 { color: inherit; }
-.ats-summary-warning ul { margin: 0; padding-inline-start: 1.15rem; }
-.ats-summary-entries, .ats-summary-skills { list-style: none; margin: 0; padding: 0; }
+.ats-cv-summary .ats-summary-warning p { margin: 0; }
+.ats-cv-summary .ats-summary-section-note {
+    margin: 0 0 .45rem;
+    color: var(--ats-muted);
+    font-size: .82rem;
+}
+.ats-cv-summary :is(.ats-summary-entries, .ats-summary-skills) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
 .ats-summary-entries li + li {
     margin-top: .5rem;
     padding-top: .5rem;
@@ -667,8 +676,11 @@ div[data-testid="stMetric"] {
     color: var(--ats-blue-ink);
 }
 .ats-summary-uncertain {
-    display: block;
-    margin-top: .25rem;
-    font-size: .8rem;
+    display: inline-block;
+    margin: .15rem 0 0 .45rem;
+    padding: .08rem .4rem;
+    border-radius: 999px;
+    background: var(--ats-amber-tint);
     color: var(--ats-amber-ink);
+    font-size: .72rem;
 }

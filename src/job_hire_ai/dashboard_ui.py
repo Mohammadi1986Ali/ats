@@ -8,7 +8,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from job_hire_ai.cv_summary import cv_summary_html
+from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_view import (
     EVIDENCE_LABELS,
     candidate_results,
@@ -603,12 +603,17 @@ def _result_detail(ats, row, item, score):
             if profiles:
                 profile = profiles[0]
                 payload = ats.profiles.effective(profile)
-                st.html(cv_summary_html(payload, profile.warnings or ()))
+                warnings = cv_summary_warnings(payload, profile.warnings or ())
+                st.html(cv_summary_html(payload, warnings))
                 technical = st.expander(
                     "Technical details", key=f"ats_cv_technical_{document_id}", on_change="rerun",
                 )
                 if technical.open:
                     with technical:
+                        if warnings:
+                            items = "".join(f"<li>{escape(warning)}</li>" for warning in warnings)
+                            st.html(f"<h4>Extraction diagnostics</h4><ul>{items}</ul>")
+                        st.caption("Raw CV profile")
                         st.json(payload, expanded=1)
             else:
                 st.info("No extracted profile is available yet.")

@@ -45,38 +45,59 @@ def _entry(record, field, title_keys, detail_keys):
         details.append(_dates(record, "graduation_date"))
     subtitle = _join(details)
     if not title and not subtitle:
-        return ""
+        return None
     content = f"<strong>{escape(title or subtitle)}</strong>"
     if title and subtitle:
         content += f"<small>{escape(subtitle)}</small>"
-    if record.get("claim_status") == "UNCERTAIN":
-        note = _text(record.get("uncertainty"))
-        text = f"Needs verification: {note}" if note else "Needs verification"
-        content += f'<span class="ats-summary-uncertain">{escape(text)}</span>'
-    return f"<li>{content}</li>"
+    return content, record.get("claim_status") == "UNCERTAIN"
 
 
-def cv_summary_html(payload, stored_warnings=()):
-    warnings = dict.fromkeys(
+def cv_summary_warnings(payload, stored_warnings=()):
+    return tuple(dict.fromkeys(
         warning for item in (*stored_warnings, *(payload.get("extraction_warnings") or ()))
         if (warning := _text(item))
-    )
+    ))
+
+
+def cv_summary_html(payload, warnings=()):
     blocks = []
     if warnings:
-        messages = "".join(f"<li>{escape(warning)}</li>" for warning in warnings)
+        partial = any(w.upper().startswith("PARTIAL DETERMINISTIC EXTRACTION") for w in warnings)
+        title = "Quick scan only" if partial else "Some details need checking"
+        message = (
+            "This summary may miss jobs, dates, or other details. Check the original CV."
+            if partial else "Compare unclear entries with the original CV before relying on them."
+        )
         blocks.append(
-            '<section class="ats-summary-warning"><h4>Extraction warnings</h4>'
-            f"<ul>{messages}</ul></section>"
+            f'<section class="ats-summary-warning"><h4>{title}</h4>'
+            f"<p>{message}</p></section>"
         )
     sections = []
     for field, label, title_keys, detail_keys in SECTIONS:
+        entries = [
+            entry for record in payload.get(field) or () if isinstance(record, dict)
+            if (entry := _entry(record, field, title_keys, detail_keys)) is not None
+        ]
+        if not entries:
+            continue
+        skills = field == "technical_skills"
+        all_uncertain = all(uncertain for _, uncertain in entries)
+        note = ""
+        if all_uncertain:
+            text = (
+                "Mentioned in the CV. Experience and proficiency are not confirmed."
+                if skills else "Check these entries against the original CV."
+            )
+            note = f'<p class="ats-summary-section-note">{text}</p>'
+        check = '<span class="ats-summary-uncertain">Check CV</span>'
         items = "".join(
-            _entry(record, field, title_keys, detail_keys)
-            for record in payload.get(field) or () if isinstance(record, dict)
+            f'<li>{content}{check if uncertain and not all_uncertain else ""}</li>'
+            for content, uncertain in entries
         )
-        if items:
-            layout = "ats-summary-skills" if field == "technical_skills" else "ats-summary-entries"
-            sections.append(f'<section><h4>{label}</h4><ul class="{layout}">{items}</ul></section>')
+        layout = "ats-summary-skills" if skills else "ats-summary-entries"
+        sections.append(
+            f'<section><h4>{label}</h4>{note}<ul class="{layout}">{items}</ul></section>'
+        )
     if not sections:
         sections.append("<p>No CV details were extracted. Check the original CV.</p>")
     return f'<div class="ats-cv-summary">{"".join(blocks + sections)}</div>'
