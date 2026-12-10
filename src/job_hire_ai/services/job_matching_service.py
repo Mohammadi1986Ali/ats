@@ -8,7 +8,7 @@ Compound requirements require support in the quoted passage.
 import json
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, CVExtraction, EvidenceQuote
 from job_hire_ai.ai.literal_cv_fallback import KNOWN_TERMS
@@ -28,7 +28,7 @@ from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.services.evidence_service import verify_quote
 from job_hire_ai.text_extraction import ExtractedText
 
-MATCH_VERSION = "literal-verified-v2"
+MATCH_VERSION = "literal-verified-v3"
 LITERAL_TECHNOLOGY = "Explicit technology mentioned in the job description."
 TECHNOLOGY_NAMES = {term.casefold() for term in KNOWN_TERMS}
 QUALIFIER = re.compile(
@@ -56,6 +56,36 @@ def _positive_mention(text: str, phrase: str) -> bool:
     return _contains_phrase(text, phrase) and not re.search(
         r"\b(?:no|never|not|without|lack\w*|learning|interested in)\b", text, re.I,
     )
+
+
+_NEGATIVE_SECTION = re.compile(
+    r"\b(?:no (?:prior )?experience|without experience|not (?:yet )?(?:used|learned|worked)"
+    r"|never (?:used|worked)|unfamiliar|no hands[- ]on experience)\b",
+    re.I,
+)
+_POSITIVE_SECTION = re.compile(
+    r"(?:technical skills|skills|technologies|tools|tech stack|professional experience"
+    r"|work experience|employment history|experience|selected projects|projects"
+    r"|education|certifications|summary|languages|language skills)\s*:?$",
+    re.I,
+)
+
+
+def _source_lines(source):
+    """Keep heading context across line breaks and separately extracted paragraphs."""
+    excluded_section = False
+    for segment in source.segments:
+        for line in segment.text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if _NEGATIVE_SECTION.search(line) and (
+                line.endswith(":") or segment.kind == "heading"
+            ):
+                excluded_section = True
+            elif _POSITIVE_SECTION.fullmatch(line):
+                excluded_section = False
+            yield segment, line, excluded_section
 
 
 def is_literal_technology(criterion):
@@ -161,6 +191,7 @@ class JobMatchingService:
                     JobMatchResult.document_id == document_id,
                     JobMatchResult.configuration_id == configuration.id,
                     JobMatchResult.profile_id == profile.id,
+                    JobMatchResult.method_version == MATCH_VERSION,
                 )
             )
             if prior is not None:
@@ -177,6 +208,11 @@ class JobMatchingService:
                 raise ATSError("CV profile source does not match the selected document.")
             source = ExtractedText.deserialize(extraction.source)
             blocks = {segment.reference: segment.text for segment in source.segments}
+            lines = list(_source_lines(source))
+            excluded_lines = {}
+            for segment, line, excluded in lines:
+                if excluded:
+                    excluded_lines.setdefault(segment.reference, []).append(line)
 
             saved_evidence = list(
                 session.scalars(
@@ -239,6 +275,13 @@ class JobMatchingService:
                             block = blocks[citation["source_reference"]]
                             local_lines = [line for line in block.splitlines() if excerpt in line]
                             local_context = "\n".join(local_lines) or excerpt
+                            if any(
+                                _contains_phrase(line, criterion.name)
+                                and (_contains_phrase(line, excerpt)
+                                     or _contains_phrase(excerpt, line))
+                                for line in excluded_lines.get(citation["source_reference"], [])
+                            ):
+                                continue
                             if _contains_phrase(excerpt, criterion.name) and _positive_mention(
                                 local_context, criterion.name,
                             ):
@@ -249,16 +292,15 @@ class JobMatchingService:
                     if literal_technology:
                         # The original CV can document a technology omitted or
                         # miscategorized by profile extraction.
-                        for segment in source.segments:
-                            for line in segment.text.splitlines():
-                                if not _positive_mention(line, criterion.name):
-                                    continue
-                                citation = _citation(
-                                    source, document_id, line, segment.reference,
-                                    segment.page_number,
-                                )
-                                if citation:
-                                    hits.append(citation)
+                        for segment, line, excluded in lines:
+                            if excluded or not _positive_mention(line, criterion.name):
+                                continue
+                            citation = _citation(
+                                source, document_id, line, segment.reference,
+                                segment.page_number,
+                            )
+                            if citation:
+                                hits.append(citation)
                 distinct = {}
                 for hit in hits:
                     location = hit["page_number"] or hit["source_reference"]
@@ -286,6 +328,7 @@ class JobMatchingService:
                 vacancy_id=document.vacancy_id,
                 configuration_id=configuration.id,
                 profile_id=profile.id,
+                method_version=MATCH_VERSION,
                 criteria_results=findings,
             )
             session.add(result)
@@ -293,7 +336,7 @@ class JobMatchingService:
             return result
 
     def requeue_stale(self) -> bool:
-        """Requeue a completed document when HR approves a newer criteria version.
+        """Requeue a completed match when criteria, profile, or rules change.
 
         Preserve earlier match snapshots for audit; never overwrite or erase
         previous results. Only a current approved JD can trigger rematching.
@@ -345,6 +388,7 @@ class JobMatchingService:
                         JobMatchResult.document_id == document.id,
                         JobMatchResult.configuration_id == current.id,
                         JobMatchResult.profile_id == profile,
+                        JobMatchResult.method_version == MATCH_VERSION,
                     )
                 )
                 if existing is None:
@@ -367,6 +411,13 @@ class JobMatchingService:
                         JobMatchResult.vacancy_id == vacancy_id,
                         JobApplication.status == "Uploaded",
                         CriteriaConfiguration.status == "APPROVED",
+                        JobMatchResult.method_version == MATCH_VERSION,
+                        JobMatchResult.profile_id == (
+                            select(func.max(CandidateProfile.id))
+                            .where(CandidateProfile.document_id == JobMatchResult.document_id)
+                            .correlate(JobMatchResult)
+                            .scalar_subquery()
+                        ),
                         CriteriaConfiguration.job_description_hash
                         == description_hash(session.get(Vacancy, vacancy_id).description),
                     )

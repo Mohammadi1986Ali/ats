@@ -365,7 +365,7 @@ class JobMatchResult(Base):
     __tablename__ = "job_match_results"
     __table_args__ = (
         UniqueConstraint(
-            "document_id", "configuration_id", "profile_id",
+            "document_id", "configuration_id", "profile_id", "method_version",
             name="uq_job_match_snapshot",
         ),
     )
@@ -382,6 +382,7 @@ class JobMatchResult(Base):
     profile_id: Mapped[int] = mapped_column(
         ForeignKey("candidate_profiles.id", ondelete="CASCADE"), index=True
     )
+    method_version: Mapped[str] = mapped_column(String(60), server_default="legacy")
     criteria_results: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=now)
 

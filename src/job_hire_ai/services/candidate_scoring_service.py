@@ -22,6 +22,7 @@ from job_hire_ai.database.models import (
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import description_hash
+from job_hire_ai.services.job_matching_service import MATCH_VERSION
 
 METHOD_VERSION = "verified-weight-coverage-v1"
 STATES = {"EVIDENCED", "NOT_EVIDENCED", "REVIEW_REQUIRED"}
@@ -60,7 +61,10 @@ def as_assessment(snapshot):
 def current_snapshot(session, document_id, config_id, profile_id):
     return session.scalar(
         select(CandidateScoreSnapshot)
+        .join(JobMatchResult, CandidateScoreSnapshot.match_result_id == JobMatchResult.id)
         .where(
+            JobMatchResult.method_version == MATCH_VERSION,
+            CandidateScoreSnapshot.method_version == METHOD_VERSION,
             CandidateScoreSnapshot.document_id == document_id,
             CandidateScoreSnapshot.configuration_id == config_id,
             CandidateScoreSnapshot.profile_id == profile_id,
@@ -101,6 +105,7 @@ class CandidateScoringService:
                     JobMatchResult.vacancy_id == vacancy.id,
                     JobMatchResult.configuration_id == configuration.id,
                     JobMatchResult.profile_id == latest_profile_id(document_id),
+                    JobMatchResult.method_version == MATCH_VERSION,
                 )
             )
             if match is None:
@@ -195,6 +200,9 @@ class CandidateScoringService:
                 session.scalars(
                     select(CandidateScoreSnapshot)
                     .join(
+                        JobMatchResult, CandidateScoreSnapshot.match_result_id == JobMatchResult.id,
+                    )
+                    .join(
                         CandidateDocument,
                         CandidateScoreSnapshot.document_id == CandidateDocument.id,
                     )
@@ -205,6 +213,8 @@ class CandidateScoringService:
                     )
                     .where(
                         CandidateScoreSnapshot.vacancy_id == vacancy_id,
+                        JobMatchResult.method_version == MATCH_VERSION,
+                        CandidateScoreSnapshot.method_version == METHOD_VERSION,
                         CandidateScoreSnapshot.profile_id == latest_profile_id(
                             CandidateScoreSnapshot.document_id
                         ),
