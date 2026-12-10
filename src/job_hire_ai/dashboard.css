@@ -624,3 +624,51 @@ div[data-testid="stMetric"] {
         font-weight: 600;
     }
 }
+
+/* Readable CV fields; the original extract remains under Technical details. */
+.ats-cv-summary { display: grid; gap: .85rem; overflow-wrap: anywhere; }
+.ats-cv-summary section {
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    background: var(--ats-card);
+    padding: .8rem 1rem;
+}
+.ats-cv-summary h4 {
+    margin: 0 0 .45rem;
+    padding: 0;
+    font-size: .95rem;
+    color: var(--ats-blue-ink);
+}
+.ats-cv-summary .ats-summary-warning {
+    background: var(--ats-amber-tint);
+    color: var(--ats-amber-ink);
+    border-color: var(--ats-alert-tint);
+}
+.ats-summary-warning h4 { color: inherit; }
+.ats-summary-warning ul { margin: 0; padding-inline-start: 1.15rem; }
+.ats-summary-entries, .ats-summary-skills { list-style: none; margin: 0; padding: 0; }
+.ats-summary-entries li + li {
+    margin-top: .5rem;
+    padding-top: .5rem;
+    border-top: 1px solid var(--ats-divider);
+}
+.ats-summary-entries small, .ats-summary-skills small {
+    display: block;
+    font-size: .8rem;
+    color: var(--ats-muted);
+}
+.ats-summary-skills { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ats-summary-skills li {
+    min-width: 0;
+    max-width: 100%;
+    padding: .25rem .55rem;
+    border-radius: var(--ats-tile-radius);
+    background: var(--ats-blue-tint);
+    color: var(--ats-blue-ink);
+}
+.ats-summary-uncertain {
+    display: block;
+    margin-top: .25rem;
+    font-size: .8rem;
+    color: var(--ats-amber-ink);
+}

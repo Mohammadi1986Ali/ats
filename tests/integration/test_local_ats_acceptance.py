@@ -195,7 +195,15 @@ from job_hire_ai.{module} import {view}
                 assert not ui.exception
                 assert ui.radio(key=radio_key).value == document_id
                 ui.radio(key=radio_key).set_value(sql_cv).run()
-                ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Extracted Info"
+                ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "CV Summary"
+                ui.run()
+                assert not ui.exception
+                assert not ui.json
+                assert ui.expander[0].label == "Technical details"
+                assert any(
+                    'class="ats-cv-summary"' in element.value for element in ui.get("html")
+                )
+                ui.session_state[f"ats_cv_technical_{sql_cv}"] = True
                 ui.run()
                 assert not ui.exception
                 assert ui.json

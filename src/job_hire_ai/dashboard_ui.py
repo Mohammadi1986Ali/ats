@@ -8,6 +8,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
+from job_hire_ai.cv_summary import cv_summary_html
 from job_hire_ai.dashboard_view import (
     EVIDENCE_LABELS,
     candidate_results,
@@ -578,7 +579,7 @@ def _result_detail(ats, row, item, score):
         f'<div><dt>Status</dt><dd>{_status(row["Status"])}</dd></div></dl>'
     )
     match, extracted, original = st.tabs(
-        ["Match Details", "Extracted Info", "Original CV"],
+        ["Match Details", "CV Summary", "Original CV"],
         key=f"ats_cv_tabs_{document_id}", on_change="rerun",
     )
     if match.open:
@@ -600,7 +601,15 @@ def _result_detail(ats, row, item, score):
         with extracted:
             profiles = ats.profiles.list(document_id=document_id)
             if profiles:
-                st.json(ats.profiles.effective(profiles[0]), expanded=1)
+                profile = profiles[0]
+                payload = ats.profiles.effective(profile)
+                st.html(cv_summary_html(payload, profile.warnings or ()))
+                technical = st.expander(
+                    "Technical details", key=f"ats_cv_technical_{document_id}", on_change="rerun",
+                )
+                if technical.open:
+                    with technical:
+                        st.json(payload, expanded=1)
             else:
                 st.info("No extracted profile is available yet.")
     if original.open:
