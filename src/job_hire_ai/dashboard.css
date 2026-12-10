@@ -35,7 +35,6 @@ div[data-testid="stMetric"] {
 [data-testid="stMetricLabel"],
 .ats-section-heading,
 .ats-table-heading,
-.ats-candidate-head,
 .ats-cv-stats dt {
     color: var(--ats-muted);
     font-size: .75rem;
@@ -152,13 +151,14 @@ div[data-testid="stMetric"] {
     background: var(--ats-card);
 }
 
-/* Use more of the desktop work area on the dashboard overview only. */
-.stApp:has(.st-key-ats_dashboard_header) .stMainBlockContainer {
+/* Use the available work area on both dashboard views. */
+.stApp:has(.st-key-ats_dashboard) .stMainBlockContainer {
     max-width: none;
     padding-inline: clamp(.9rem, 1.8vw, 2rem);
 }
 
-.st-key-ats_dashboard_header h1 {
+.st-key-ats_dashboard_header h1,
+.st-key-ats_job_detail_header h1 {
     font-size: clamp(1.55rem, 2.45vw, 1.95rem);
     line-height: 1.18;
 }
@@ -360,28 +360,24 @@ div[data-testid="stMetric"] {
 
 .ats-chart li strong { font-weight: 600; color: var(--ats-ink); }
 
-.ats-candidate-head,
-.ats-candidate-data {
-    display: grid;
-    grid-template-columns: .65fr 1.15fr 1.2fr;
-    align-items: center;
-    gap: .4rem;
+/* Keep filenames and result badges on separate lines so neither is clipped. */
+.st-key-ats_cv_workspace {
+    container: ats-candidates / inline-size;
 }
 
-.ats-candidate-head {
-    grid-template-columns: 2.1fr .65fr 1.15fr 1.2fr;
-    padding: .55rem;
-    background: var(--ats-tile);
-    border-bottom: 1px solid var(--ats-border);
-    border-radius: var(--ats-tile-radius);
-    font-size: .78rem;
-    font-weight: 600;
+.ats-candidate-data {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+    padding: 0 .45rem .45rem;
 }
 
 [class*="st-key-ats_candidate_row_"],
 [class*="st-key-ats_selected_row_"] {
     border-bottom: 1px solid var(--ats-divider);
-    padding-block: .12rem;
+    gap: .2rem;
+    min-width: 0;
 }
 
 [class*="st-key-ats_selected_row_"] {
@@ -389,10 +385,21 @@ div[data-testid="stMetric"] {
     border-radius: var(--ats-tile-radius);
 }
 
-[class*="st-key-inspect_cv_"] button {
+[class*="st-key-inspect_cv_"] button,
+[class*="st-key-inspect_cv_"] button > div,
+[class*="st-key-inspect_cv_"] button [data-has-shortcut] {
     justify-content: flex-start;
+    min-width: 0;
     text-align: left;
+}
+
+[class*="st-key-inspect_cv_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-inspect_cv_"] button p {
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
     overflow-wrap: anywhere;
+    text-overflow: clip;
 }
 
 .ats-cv-title {
@@ -402,18 +409,100 @@ div[data-testid="stMetric"] {
 }
 
 .ats-cv-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .4rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+    gap: .45rem;
     margin: 0;
 }
 
-.ats-cv-stats > div { flex: 1 1 auto; padding: .4rem; }
-.ats-cv-stats dt { font-size: .72rem; }
-.ats-cv-stats dd { margin: 0; font-size: .85rem; }
+.ats-cv-stats > div { min-width: 0; padding: .5rem .65rem; }
+.ats-cv-stats dt { font-size: .68rem; }
+.ats-cv-stats dd { margin: .2rem 0 0; font-size: .84rem; }
 
-.st-key-ats_result_detail [data-testid="stTable"] { overflow-x: auto; }
-.st-key-ats_result_detail td { white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-key-ats_original_evidence,
+.st-key-ats_reviewed_evidence {
+    container: ats-evidence / inline-size;
+    min-width: 0;
+}
+
+.st-key-ats_result_detail table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: .86rem;
+}
+
+.st-key-ats_result_detail :is(th, td) {
+    padding: .5rem .42rem;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.st-key-ats_result_detail td :is(p, div) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.st-key-ats_original_evidence th:nth-child(1),
+.st-key-ats_reviewed_evidence th:nth-child(1) { width: 25%; }
+.st-key-ats_original_evidence th:nth-child(2),
+.st-key-ats_reviewed_evidence th:nth-child(2) { width: 19%; }
+.st-key-ats_original_evidence th:nth-child(3),
+.st-key-ats_reviewed_evidence th:nth-child(3) { width: 12%; }
+.st-key-ats_reviewed_evidence th:nth-child(5) { width: 16%; }
+
+@container ats-evidence (max-width: 30rem) {
+    .st-key-ats_result_detail table,
+    .st-key-ats_result_detail tbody {
+        display: block;
+    }
+
+    .st-key-ats_result_detail thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+
+    .st-key-ats_result_detail tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: .4rem 0;
+        border-bottom: 1px solid var(--ats-divider);
+    }
+
+    .st-key-ats_result_detail tbody td {
+        display: block;
+        border: 0;
+        min-width: 0;
+    }
+
+    .st-key-ats_result_detail tbody td:nth-child(1),
+    .st-key-ats_result_detail tbody td:nth-child(4),
+    .st-key-ats_result_detail tbody td:nth-child(5) {
+        grid-column: 1 / -1;
+    }
+
+    .st-key-ats_result_detail tbody td:nth-child(1) {
+        font-weight: 600;
+    }
+
+    .st-key-ats_result_detail tbody td:nth-child(n+2)::before {
+        display: block;
+        color: var(--ats-muted);
+        font-size: .68rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .st-key-ats_result_detail tbody td:nth-child(2)::before { content: "Match"; }
+    .st-key-ats_result_detail tbody td:nth-child(3)::before { content: "Points"; }
+    .st-key-ats_original_evidence tbody td:nth-child(4)::before { content: "Evidence (from CV)"; }
+    .st-key-ats_reviewed_evidence tbody td:nth-child(4)::before { content: "Review"; }
+    .st-key-ats_reviewed_evidence tbody td:nth-child(5)::before { content: "Quotes excluded"; }
+}
 
 .st-key-ats_job_directory { gap: 0; }
 
@@ -433,7 +522,7 @@ div[data-testid="stMetric"] {
 .job-directory-meta { color: var(--ats-muted); font-size: .8rem; overflow-wrap: anywhere; }
 .job-directory-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-@media (max-width: 980px) {
+@container ats-candidates (max-width: 45rem) {
     .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] {
         flex-direction: column;
     }
@@ -446,7 +535,6 @@ div[data-testid="stMetric"] {
 
 @media (max-width: 730px) {
     .ats-table-heading,
-    .ats-candidate-head,
     .st-key-job_directory_header {
         display: none;
     }
@@ -469,8 +557,7 @@ div[data-testid="stMetric"] {
         grid-column: 1 / -1;
     }
 
-    .ats-job-data [data-label]::before,
-    .ats-candidate-data [data-label]::before {
+    .ats-job-data [data-label]::before {
         display: block;
         content: attr(data-label);
         opacity: .7;

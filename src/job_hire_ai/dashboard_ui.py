@@ -43,6 +43,8 @@ def open_job_page(page, job_id=None, *, create=False):
     st.session_state.navigation = page
     if page == "Dashboard":
         st.session_state.dashboard_job_id = job_id
+        if job_id is not None:
+            st.session_state.dashboard_scroll_to_top = True
     if page == "Jobs":
         st.session_state.show_create_vacancy = create
         st.session_state.jobs_detail_id = job_id
@@ -64,28 +66,40 @@ def _dashboard_page(ats):
         _overview(ats, jobs)
         return
 
-    st.button(
-        "Dashboard", icon=":material/arrow_back:", key="dashboard_back", type="tertiary",
-        on_click=open_job_page, args=("Dashboard",),
-    )
-    heading, actions = st.columns([3, 2], vertical_alignment="center")
-    with heading:
-        st.title(_literal_markdown(job.title))
-        st.html(
-            _status(job.status) + '<span class="ats-job-meta">'
-            f'JOB-{job.id:03d} · Created {job.created_at:%b %d, %Y}</span>'
+    with st.container(key="ats_job_detail_header"):
+        st.button(
+            "Dashboard", icon=":material/arrow_back:", key="dashboard_back", type="tertiary",
+            on_click=open_job_page, args=("Dashboard",),
         )
-    edit, upload = actions.columns(2)
-    edit.button(
-        "Edit Job", icon=":material/edit:", key=f"configure_{job.id}", width="stretch",
-        on_click=open_job_page, args=("Jobs", job.id),
-    )
-    upload.button(
-        "Upload CVs" if job.status == "Active" else "View CVs",
-        icon=":material/upload_file:", type="primary", key=f"upload_{job.id}", width="stretch",
-        on_click=open_job_page, args=("Applicants", job.id),
-    )
+        heading, actions = st.columns([3, 2], vertical_alignment="center")
+        with heading:
+            st.title(_literal_markdown(job.title))
+            st.html(
+                _status(job.status) + '<span class="ats-job-meta">'
+                f'JOB-{job.id:03d} · Created {job.created_at:%b %d, %Y}</span>'
+            )
+        edit, upload = actions.columns(2)
+        edit.button(
+            "Edit Job", icon=":material/edit:", key=f"configure_{job.id}", width="stretch",
+            on_click=open_job_page, args=("Jobs", job.id),
+        )
+        upload.button(
+            "Upload CVs" if job.status == "Active" else "View CVs",
+            icon=":material/upload_file:",
+            type="primary", key=f"upload_{job.id}", width="stretch",
+            on_click=open_job_page, args=("Applicants", job.id),
+        )
     _job_details(ats, job)
+    if st.session_state.pop("dashboard_scroll_to_top", False):
+        # The overview and job detail share a Streamlit page. Reset its scroll
+        # on navigation, not on candidate selection or live pipeline refreshes.
+        st.html(
+            """<script>requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0);
+                window.scrollTo(0, 0);
+            }));</script>""",
+            unsafe_allow_javascript=True,
+        )
 
 
 def _overview(ats, jobs):
@@ -414,11 +428,12 @@ def _candidates(ats, job, results, items, snapshots):
 
 
 def _candidate_workspace(ats, job, results, items, snapshots):
-    table, detail = st.columns([1, 1.35], gap="medium")
+    table, detail = st.columns([1, 1.85], gap="medium")
     with table, st.container(border=True, key="ats_candidate_table"):
-        search, filters = st.columns([2, 1])
+        st.html('<h4 class="ats-section-heading">Candidate CVs</h4>')
+        search, filters = st.columns([1.45, 1], gap="small")
         query = search.text_input(
-            "Search candidates", placeholder="Search candidate, skill, or file…",
+            "Search candidates", placeholder="Search CVs…",
             label_visibility="collapsed", key=f"result_query_{job.id}",
             on_change=_set_state, args=(f"result_page_{job.id}", 1),
         )
@@ -441,14 +456,11 @@ def _candidate_workspace(ats, job, results, items, snapshots):
         selection_key = f"result_document_{job.id}"
         selected_id = st.session_state.get(selection_key)
         active = next((row for row in visible if row["CV ID"] == selected_id), visible[0])
-        st.html('<div class="ats-candidate-head"><span>Candidate (CV)</span><span>Score</span>'
-                '<span>Classification</span><span>Status</span></div>')
         for row in visible:
             document_id = row["CV ID"]
             state = "selected" if row is active else "candidate"
             with st.container(key=f"ats_{state}_row_{document_id}"):
-                name, data = st.columns([2.1, 3], vertical_alignment="center")
-                name.button(
+                st.button(
                     _literal_markdown(row["Filename"]), key=f"inspect_cv_{document_id}",
                     width="stretch",
                     on_click=_set_state, args=(selection_key, document_id),
@@ -457,14 +469,17 @@ def _candidate_workspace(ats, job, results, items, snapshots):
                 )
                 classification = row["Classification"]
                 color = CLASSIFICATIONS[classification][0] if classification else "gray"
-                score = _pill(row["Score"], color) if row["Score"] is not None else "—"
+                score_text = f'{row["Score"]} / 100' if row["Score"] is not None else "—"
                 if row["HR review"] is not None:
-                    score += '<small title="HR-reviewed evidence score"> HR</small>'
-                badge = _pill(classification, color) if classification else "—"
-                data.html(
+                    score_text += " HR"
+                score = _pill(score_text, color)
+                badge = (
+                    f'<span data-label="Classification">{_pill(classification, color)}</span>'
+                    if classification else ""
+                )
+                st.html(
                     f'<div class="ats-candidate-data"><span data-label="Score">{score}</span>'
-                    f'<span data-label="Classification">{badge}</span>'
-                    f'<span data-label="Status">{_status(row["Status"])}</span></div>'
+                    f'{badge}<span data-label="Status">{_status(row["Status"])}</span></div>'
                 )
         count, controls = st.columns([2, 1], vertical_alignment="center")
         count.caption(f"Showing {start + 1}–{start + len(visible)} of {len(filtered)} candidates")
@@ -495,14 +510,13 @@ def _dataframe(rows, **kwargs):
 
 def _result_detail(ats, row, item, score):
     document_id = row["CV ID"]
-    title, stats = st.columns([3, 4], vertical_alignment="center")
-    title.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
+    st.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
     score_label = f"{row['Score']} / 100" if score is not None else "—"
     review = row["HR review"]
     score_title = "HR-reviewed score" if review is not None else "Automated score"
     classification = row["Classification"]
     badge = _pill(classification, CLASSIFICATIONS[classification][0]) if classification else "—"
-    stats.html(
+    st.html(
         '<dl class="ats-cv-stats">'
         f'<div><dt>{score_title}</dt><dd><strong>{score_label}</strong></dd></div>'
         f'<div><dt>Classification</dt><dd>{badge}</dd></div>'
@@ -556,14 +570,18 @@ def _reviewed_matches(review):
             "Review": _literal_markdown(finding["reason"]),
             "Quotes excluded": finding["excluded_sources"],
         })
-    st.table(rows, border="horizontal", hide_index=True, hide_header=False)
+    _evidence_table(rows, "ats_reviewed_evidence")
+
+
+def _evidence_table(rows, key):
+    with st.container(key=key):
+        st.table(rows, border="horizontal", hide_index=True, hide_header=False)
 
 
 def _matches(ats, score):
     config = ats.criteria.get(score.configuration_id)
     if score.review_weight:
         st.caption(f"{score.review_weight} unresolved points · JD version {config.version}")
-    descriptions = {criterion.id: criterion.description for criterion in config.criteria}
     rows = []
     for finding in score.criterion_breakdown:
         evidence = []
@@ -579,12 +597,9 @@ def _matches(ats, score):
             "Match": EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved"),
             "Points": f'{finding["documented_points"]}/{finding["weight"]}',
             "Evidence (from CV)": "\n\n".join(map(_literal_markdown, evidence)) or "—",
-            "Requirement description": _literal_markdown(
-                descriptions.get(finding["criterion_id"], "")
-            ),
         })
     if rows:
-        st.table(rows, border="horizontal", hide_index=True, hide_header=False)
+        _evidence_table(rows, "ats_original_evidence")
 
 
 def _original_cv(ats, document_id):
