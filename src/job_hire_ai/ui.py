@@ -436,23 +436,10 @@ def _applications(ats, vacancy):
             if application.status == "Uploaded":
                 try:
                     filename, data, kind = ats.documents.download(document.id)
-                    mime = (
-                        "application/pdf"
-                        if kind == "pdf"
-                        else (
-                            "application/vnd.openxmlformats-officedocument."
-                            "wordprocessingml.document"
-                        )
-                    )
-                    st.download_button(
-                        "Download original CV",
-                        data,
-                        filename,
-                        mime=mime,
-                        key=f"download_{document.id}",
-                    )
                     if st.checkbox("Preview CV", key=f"preview_{document.id}"):
-                        preview_cv(data, kind, document.id)
+                        preview_cv(data, kind, document.id, filename=filename)
+                    else:
+                        _preview_download(data, filename, kind, document.id)
                 except ATSError as exc:
                     st.error(str(exc))
                 if len(application.documents) > 1:
@@ -489,42 +476,61 @@ def _set_pdf_preview_page(key, target, total):
     st.session_state[key] = max(1, min(target, total))
 
 
-def _pdf_preview_page(document_id, total):
+def _preview_download(data, filename, kind, document_id):
+    mime = ("application/pdf" if kind == "pdf"
+            else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    st.download_button(
+        "Download CV", data, filename, mime=mime, on_click="ignore",
+        key=f"cv_preview_download_{document_id}",
+    )
+
+
+def _pdf_preview_toolbar(document_id, total, data, filename):
     key = f"cv_preview_page_{document_id}"
     number = max(1, min(st.session_state.get(key, 1), total))
-    st.caption("Preview page")
-    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+    with st.container(
+        horizontal=True, gap="small", vertical_alignment="center",
+        key=f"cv_preview_toolbar_{document_id}",
+    ):
+        if filename is not None:
+            _preview_download(data, filename, "pdf", document_id)
         st.button(
-            "Previous", icon=":material/chevron_left:", key=f"{key}_previous",
+            "Previous", key=f"{key}_previous",
             disabled=number == 1, on_click=_set_pdf_preview_page, args=(key, number - 1, total),
         )
         st.markdown(f"**{number} of {total}**")
         st.button(
-            "Next", icon=":material/chevron_right:", key=f"{key}_next",
+            "Next", key=f"{key}_next",
             disabled=number == total, on_click=_set_pdf_preview_page, args=(key, number + 1, total),
         )
     return number
 
 
-def preview_cv(data, kind, document_id):
+def preview_cv(data, kind, document_id, *, filename=None):
     if kind == "pdf":
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             total = pdf.page_count
             if not total:
+                if filename is not None:
+                    _preview_download(data, filename, "pdf", document_id)
                 st.info("This PDF has no pages to preview.")
                 return
-            number = _pdf_preview_page(document_id, total)
+            number = _pdf_preview_toolbar(document_id, total, data, filename)
             page = pdf[number - 1]
             scale = min(1.5, 1400 / max(page.rect.width, page.rect.height, 1))
             pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-            st.image(pixmap.tobytes("png"))
+            with st.container(border=True, key=f"cv_preview_sheet_{document_id}"):
+                st.image(pixmap.tobytes("png"))
     else:
-        st.caption("DOCX text preview. Download the original for full layout and images.")
-        document = Document(io.BytesIO(data))
-        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
-        table_text = "\n".join(
-            " | ".join(cell.text for cell in row.cells)
-            for table in document.tables
-            for row in table.rows
-        )
-        st.text((text + "\n" + table_text).strip() or "No text available in this document.")
+        if filename is not None:
+            _preview_download(data, filename, "docx", document_id)
+        with st.container(border=True, key=f"cv_preview_sheet_{document_id}"):
+            st.caption("DOCX text preview. Download the original for full layout and images.")
+            document = Document(io.BytesIO(data))
+            text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+            table_text = "\n".join(
+                " | ".join(cell.text for cell in row.cells)
+                for table in document.tables
+                for row in table.rows
+            )
+            st.text((text + "\n" + table_text).strip() or "No text available in this document.")

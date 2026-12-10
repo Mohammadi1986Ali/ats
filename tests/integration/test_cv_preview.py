@@ -11,7 +11,7 @@ def test_pdf_preview_steps_one_page_per_click_and_stops_at_bounds(tmp_path):
     ui = AppTest.from_string(f"""
 from pathlib import Path
 from job_hire_ai.ui import preview_cv
-preview_cv(Path({str(path)!r}).read_bytes(), "pdf", 17)
+preview_cv(Path({str(path)!r}).read_bytes(), "pdf", 17, filename="demo.pdf")
 """).run()
 
     def counter():
@@ -25,6 +25,7 @@ preview_cv(Path({str(path)!r}).read_bytes(), "pdf", 17)
 
     assert not ui.exception
     assert not ui.selectbox
+    assert [button.proto.label for button in ui.get("download_button")] == ["Download CV"]
     assert counter() == "**1 of 3**"
     assert previous().disabled
     following().click().run()

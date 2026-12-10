@@ -732,3 +732,22 @@ div[data-testid="stMetric"] {
     min-block-size: calc(100dvh + 3rem);
     overflow-anchor: none;
 }
+
+[class*="st-key-cv_preview_sheet_"] { background: var(--ats-card); }
+
+@media (max-width: 600px) {
+    [class*="st-key-cv_preview_toolbar_"] {
+        flex-wrap: nowrap;
+        gap: .4rem;
+        min-width: 0;
+        overflow-x: auto;
+        padding: 2px;
+    }
+    [class*="st-key-cv_preview_toolbar_"] > [data-testid="stElementContainer"] {
+        flex: 0 0 auto;
+    }
+    [class*="st-key-cv_preview_toolbar_"] button {
+        padding-inline: .45rem;
+        white-space: nowrap;
+    }
+}

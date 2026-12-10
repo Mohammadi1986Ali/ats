@@ -215,7 +215,7 @@ from job_hire_ai.{module} import {view}
                 ui.run()
                 assert not ui.exception
                 assert any(
-                    button.proto.label == "Download original CV"
+                    button.proto.label == "Download CV"
                     for button in ui.get("download_button")
                 )
                 ui.session_state[f"ats_job_tabs_{job.id}"] = "Pipeline Logs"

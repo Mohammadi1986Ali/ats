@@ -727,9 +727,6 @@ def _original_cv(ats, document_id):
 
     try:
         filename, data, kind = ats.documents.download(document_id)
-        mime = ("application/pdf" if kind == "pdf"
-                else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-        st.download_button("Download original CV", data, filename, mime=mime, on_click="ignore")
-        preview_cv(data, kind, document_id)
+        preview_cv(data, kind, document_id, filename=filename)
     except (ATSError, OSError) as exc:
         st.error(f"Could not open the original CV. {exc}")
