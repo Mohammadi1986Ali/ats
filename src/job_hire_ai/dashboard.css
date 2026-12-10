@@ -395,19 +395,31 @@ div[data-testid="stMetric"] {
     gap: .55rem;
 }
 .ats-ring-svg { width: min(100%, 10rem); height: auto; overflow: visible; }
-.ats-ring-svg text { text-anchor: middle; pointer-events: none; }
 .ats-ring-track { stroke: var(--ats-track); }
 .ats-ring-slice { pointer-events: stroke; }
-.ats-ring-slice:is(:hover, :focus-visible) { stroke-width: 17; }
+.ats-ring-slice:is(:hover, :focus-visible) { stroke-width: 19; }
 .ats-ring-slice:focus-visible { outline: 2px solid var(--ats-blue-ink); outline-offset: 3px; }
-.ats-ring-tip { visibility: hidden; }
-.ats-ring-slice:is(:hover, :focus-visible) + .ats-ring-tip { visibility: visible; }
-.ats-ring-svg:has(.ats-ring-slice:is(:hover, :focus-visible)) .ats-ring-default {
-    visibility: hidden;
+.ats-ring-host { position: relative; }
+.ats-ring-tooltip[hidden] { display: none; }
+.ats-ring-tooltip {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    width: max-content;
+    max-width: min(15rem, 90vw);
+    padding: .42rem .6rem;
+    border-radius: .4rem;
+    color: #fff;
+    background: #222426;
+    font-size: .79rem;
+    font-weight: 400;
+    box-shadow: 0 2px 6px #0002;
 }
-.ats-ring-count { fill: var(--ats-ink); font-weight: 500; }
-.ats-ring-caption, .ats-ring-tip-share { fill: var(--ats-muted); font-size: 8.5px; }
-.ats-ring-tip-name { fill: var(--ats-ink); font-size: 10px; font-weight: 650; }
+.ats-ring-tooltip i { width: .62rem; height: .62rem; border-radius: 2px; flex: none; }
+.ats-chart-total { margin: 0; color: var(--ats-muted); font-size: .8rem; }
 
 .ats-chart ul {
     display: grid;

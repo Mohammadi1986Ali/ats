@@ -4,11 +4,44 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import escape
 from math import cos, radians, sin
-from textwrap import wrap
 from urllib.parse import quote
 
+_RING_TOOLTIP_SCRIPT = """
+const tooltip = document.createElement('div');
+tooltip.className = 'ats-ring-tooltip';
+tooltip.hidden = true;
+tooltip.setAttribute('role', 'tooltip');
+const swatch = document.createElement('i');
+const copy = document.createElement('span');
+tooltip.append(swatch, copy);
+host.classList.add('ats-ring-host');
+host.append(tooltip);
+function show(slice, x, y) {
+    copy.textContent = slice.dataset.tip;
+    swatch.style.backgroundColor = slice.getAttribute('stroke');
+    tooltip.hidden = false;
+    const rect = host.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x + 12, window.innerWidth - tooltip.offsetWidth - 8));
+    const top = y + tooltip.offsetHeight + 20 < window.innerHeight
+        ? y + 12 : Math.max(8, y - tooltip.offsetHeight - 12);
+    tooltip.style.left = (left - rect.left) + 'px';
+    tooltip.style.top = (top - rect.top) + 'px';
+}
+for (const slice of node.querySelectorAll('.ats-ring-slice')) {
+    const follow = (event) => show(slice, event.clientX, event.clientY);
+    slice.addEventListener('pointerenter', follow);
+    slice.addEventListener('pointermove', follow);
+    slice.addEventListener('pointerleave', () => { tooltip.hidden = true; });
+    slice.addEventListener('focus', () => {
+        const rect = slice.getBoundingClientRect();
+        show(slice, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    });
+    slice.addEventListener('blur', () => { tooltip.hidden = true; });
+}
+"""
 
-def inline_chart(svg, chart_id):
+
+def inline_chart(svg, chart_id, *, ring_tooltip=False):
     """Mount only internally generated SVG; Streamlit strips SVG from ordinary HTML."""
     encoded = quote(svg, safe="")
     return (
@@ -17,8 +50,9 @@ def inline_chart(svg, chart_id):
         f'const host = document.getElementById(decodeURIComponent("{quote(chart_id, safe="")}"));'
         f'const svg = decodeURIComponent("{encoded}");'
         'const node = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;'
-        'if (host && node.localName === "svg") host.replaceChildren(node);'
-        "})();</script>"
+        'if (!host || node.localName !== "svg") return; host.replaceChildren(node);'
+        + (_RING_TOOLTIP_SCRIPT if ring_tooltip else "")
+        + "})();</script>"
     )
 
 
@@ -27,13 +61,8 @@ def _ring_point(degrees):
     return f"{60 + 44 * cos(angle):.3f} {60 + 44 * sin(angle):.3f}"
 
 
-def donut_ring(
-    counts, palette, *, center_value=None, center_caption="scored CVs",
-    aria_label="CV classification breakdown",
-):
+def donut_ring(counts, palette, *, aria_label="CV classification breakdown"):
     total = sum(counts.values())
-    value = str(total if center_value is None else center_value)
-    value_size = min(19, 140 / max(1, len(value)))
     start = 0.0
     slices = []
     for label, color in palette:
@@ -45,40 +74,24 @@ def donut_ring(
         name = escape(label)
         total_noun = "CV" if total == 1 else "CVs"
         count_noun = "CV" if count == 1 else "CVs"
-        tooltip = f"{name}: {share:.0%} ({count} of {total} {total_noun})"
-        inner = f"<title>{tooltip}</title>"
+        accessible = f"{name}: {share:.0%} ({count} of {total} {total_noun})"
+        tooltip = f"{name}: {share:.0%} · {count} {count_noun}"
         attrs = (
-            f'class="ats-ring-slice" stroke="{color}" tabindex="0" '
-            f'role="img" aria-label="{tooltip}" stroke-width="14" fill="none"'
+            f'class="ats-ring-slice" stroke="{escape(color)}" tabindex="0" role="img" '
+            f'aria-label="{accessible}" data-tip="{tooltip}" stroke-width="18" fill="none"'
         )
         if count == total:
-            shape = f'<circle {attrs} cx="60" cy="60" r="44">{inner}</circle>'
+            shape = f'<circle {attrs} cx="60" cy="60" r="44"/>'
         else:
-            gap = min(1.7, angle / 4)
-            first, last = _ring_point(start + gap), _ring_point(start + angle - gap)
-            arc = f"M {first} A 44 44 0 {int(angle - 2 * gap > 180)} 1 {last}"
-            shape = f'<path {attrs} d="{arc}">{inner}</path>'
+            first, last = _ring_point(start), _ring_point(start + angle)
+            arc = f"M {first} A 44 44 0 {int(angle > 180)} 1 {last}"
+            shape = f'<path {attrs} d="{arc}"/>'
         start += angle
-        lines = wrap(label, width=15, break_long_words=False)
-        y_start = 58 if len(lines) == 1 else 51
-        title_lines = "".join(
-            f'<text class="ats-ring-tip-name" x="60" y="{y_start + i * 10}">{escape(line)}</text>'
-            for i, line in enumerate(lines)
-        )
-        slices.append(
-            shape + '<g class="ats-ring-tip" aria-hidden="true">' + title_lines
-            + f'<text class="ats-ring-tip-share" x="60" y="74">'
-            f'{share:.0%} · {count} {count_noun}</text></g>'
-        )
+        slices.append(shape)
+    hold = '<circle class="ats-ring-track" cx="60" cy="60" r="44" fill="none" stroke-width="18"/>'
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" class="ats-ring-svg" viewBox="0 0 120 120" '
-        f'aria-label="{escape(aria_label)}">'
-        '<circle class="ats-ring-track" cx="60" cy="60" r="44" fill="none" stroke-width="14"/>'
-        f'{"".join(slices)}'
-        '<g class="ats-ring-default" aria-hidden="true">'
-        f'<text class="ats-ring-count" x="60" y="59" font-size="{value_size:.1f}">'
-        f'{escape(value)}</text><text class="ats-ring-caption" x="60" y="73">'
-        f'{escape(center_caption)}</text></g></svg>'
+        f'aria-label="{escape(aria_label)}">{hold if not total else ""}{"".join(slices)}</svg>'
     )
 
 

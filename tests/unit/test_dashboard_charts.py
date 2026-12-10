@@ -13,9 +13,9 @@ def test_donut_names_each_slice_and_keeps_percent_in_both_tooltips():
     counts = Counter({"Good": 6, "Needs review": 4})
     ring = donut_ring(counts, [("Good", "#65ad9b"), ("Needs review", "#ef9f27")])
     assert ring.count('class="ats-ring-slice"') == 2
-    assert "<title>Good: 60% (6 of 10 CVs)</title>" in ring
-    assert "<title>Needs review: 40% (4 of 10 CVs)</title>" in ring
-    assert ">40% · 4 CVs</text>" in ring
+    assert 'aria-label="Good: 60% (6 of 10 CVs)"' in ring
+    assert 'aria-label="Needs review: 40% (4 of 10 CVs)"' in ring
+    assert 'data-tip="Needs review: 40% · 4 CVs"' in ring
 
 
 def test_trend_keeps_exact_daily_counts_and_summarizes_the_same_range():
@@ -34,13 +34,14 @@ def test_trend_keeps_exact_daily_counts_and_summarizes_the_same_range():
     assert "<dd>1 of 7</dd>" in details
     assert "<dd>Dec 10 · 2</dd>" in details
 
-def test_processing_donut_uses_scored_total_in_the_center_and_same_pinpoint_labels():
+def test_processing_donut_has_adjacent_slices_and_keeps_clear_center():
     counts = Counter({"Extracted, not matched": 1, "Scored": 3})
     ring = donut_ring(
         counts, [("Extracted, not matched", "#f7d99d"), ("Scored", "#378add")],
-        center_value="3 of 4", center_caption="scored", aria_label="CV processing: 3 of 4 scored",
+        aria_label="CV processing: 3 of 4 scored",
     )
     assert 'aria-label="CV processing: 3 of 4 scored"' in ring
-    assert ">3 of 4</text>" in ring
-    assert ">scored</text>" in ring
-    assert "<title>Extracted, not matched: 25% (1 of 4 CVs)</title>" in ring
+    assert "M 60.000 16.000 A 44 44 0 0 1 104.000 60.000" in ring
+    assert "M 104.000 60.000 A 44 44 0 1 1 60.000 16.000" in ring
+    assert "<text" not in ring
+    assert 'data-tip="Extracted, not matched: 25% · 1 CV"' in ring

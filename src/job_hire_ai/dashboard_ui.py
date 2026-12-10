@@ -247,7 +247,9 @@ def _classification_chart(counts):
         )
     st.html(
         '<div class="ats-chart">'
-        + inline_chart(donut_ring(counts, palette), "ats-classification-ring")
+        + inline_chart(
+            donut_ring(counts, palette), "ats-classification-ring", ring_tooltip=True,
+        )
         + f'<ul aria-label="Classification of {total} scored CVs">{"".join(legend)}</ul></div>',
         unsafe_allow_javascript=True,
     )
@@ -256,7 +258,10 @@ def _classification_chart(counts):
 def _analytics(scored, total, classifications, dates, *, review_rows=None):
     results, activity = st.columns([1, 1.4])
     with results, st.container(border=True, key="ats_detail_classes"):
-        st.html('<h4 class="ats-section-heading">CV classifications</h4>')
+        st.html(
+            '<h4 class="ats-section-heading">CV classifications</h4>'
+            f'<p class="ats-chart-total">{scored} scored</p>'
+        )
         _classification_chart(classifications)
         if review_rows:
             count = len(review_rows)
@@ -515,16 +520,12 @@ def _pipeline_chart(items, results):
             f'<li><span><i class="ats-dot" style="--ats-dot:{color}"></i>{label}</span>'
             f'<strong>{count} <small>({share:.0%})</small></strong></li>'
         )
-    summary = "Each CV is counted once, at its latest completed stage."
+    summary = f'{counts["Scored"]} of {total} CVs scored'
     content = ""
     if total:
-        ring = donut_ring(
-            counts, palette, center_value=f'{counts["Scored"]} of {total}',
-            center_caption="scored",
-            aria_label=f'CV processing: {counts["Scored"]} of {total} CVs scored',
-        )
+        ring = donut_ring(counts, palette, aria_label=f"CV processing: {summary}")
         content = (
-            inline_chart(ring, "ats-processing-ring")
+            inline_chart(ring, "ats-processing-ring", ring_tooltip=True)
             + f'<ul aria-label="CV processing breakdown">{"".join(legend)}</ul>'
         )
     else:

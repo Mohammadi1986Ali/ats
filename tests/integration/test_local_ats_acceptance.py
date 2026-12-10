@@ -165,7 +165,7 @@ from job_hire_ai.{module} import {view}
                 svg = unquote(chart)
                 assert "3 of 3 CVs scored" in svg
                 assert 'stroke="#378add"' in svg
-                assert "<title>Scored: 100% (3 of 3 CVs)</title>" in svg
+                assert 'aria-label="Scored: 100% (3 of 3 CVs)"' in svg
                 assert "<strong>3 <small>(100%)</small>" in chart
                 radio_key = f"ats_cv_radio_{job.id}"
                 assert len(ui.radio(key=radio_key).options) == 3
