@@ -12,11 +12,11 @@ headingFont = "DM Sans, Segoe UI, sans-serif"
 codeFont = "IBM Plex Mono, Consolas, monospace"
 primaryColor = "#0c447c"
 backgroundColor = "#f5f4f0"
-secondaryBackgroundColor = "#f0ede8"
+secondaryBackgroundColor = "#f5f2eb"
 textColor = "#191c20"
 borderColor = "#d8d6d0"
 dataframeBorderColor = "#d8d6d0"
-dataframeHeaderBackgroundColor = "#f0ede8"
+dataframeHeaderBackgroundColor = "#f5f2eb"
 dataframeHeaderTextColor = "#50565b"
 linkColor = "#0c447c"
 baseRadius = "9px"
@@ -24,11 +24,30 @@ buttonRadius = "9px"
 showWidgetBorder = true
 showSidebarBorder = true
 metricValueFontWeight = 600
-chartCategoricalColors = ["#0c447c", "#ef9f27", "#888780", "#afa9ec", "#2c967c"]
+# Warnings and errors have explicit labels/icons; distinguish them with amber depth.
+blueColor = "#378add"
+blueBackgroundColor = "#e3effb"
+blueTextColor = "#0c447c"
+greenColor = "#65ad9b"
+greenBackgroundColor = "#ddf2eb"
+greenTextColor = "#0b574a"
+yellowColor = "#ef9f27"
+yellowBackgroundColor = "#fcf0dc"
+yellowTextColor = "#654009"
+orangeColor = "#ef9f27"
+orangeBackgroundColor = "#fcf0dc"
+orangeTextColor = "#654009"
+redColor = "#9c570d"
+redBackgroundColor = "#fbe5be"
+redTextColor = "#663908"
+grayColor = "#858a8d"
+grayBackgroundColor = "#f0efec"
+grayTextColor = "#50565b"
+chartCategoricalColors = ["#378add", "#ef9f27", "#65ad9b", "#858a8d", "#0c447c", "#f7d99d"]
 
 [theme.sidebar]
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f0ede8"
+secondaryBackgroundColor = "#f5f2eb"
 
 [[theme.fontFaces]]
 family = "DM Sans"

@@ -17,20 +17,26 @@ from job_hire_ai.dashboard_view import (
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import description_hash
 
+CHART_BLUE = "#378add"
+CHART_AMBER = "#ef9f27"
+CHART_LIGHT_AMBER = "#f7d99d"
+CHART_MINT = "#65ad9b"
+CHART_GRAY = "#858a8d"
+
 CLASSIFICATIONS = {
-    "Good": ("green", "#0c447c"),
-    "Medium": ("amber", "#ef9f27"),
-    "Weak": ("red", "#888780"),
-    "Needs review": ("violet", "#afa9ec"),
+    "Good": ("green", CHART_MINT),
+    "Medium": ("amber", CHART_LIGHT_AMBER),
+    "Weak": ("gray", CHART_GRAY),
+    "Needs review": ("alert", CHART_AMBER),
 }
 STATUSES = {
     "Active": ("green", "Active"),
     "Archived": ("gray", "Archived"),
     "Scored": ("green", "Completed"),
     "Running": ("blue", "Processing"),
-    "Queued": ("blue", "Queued"),
+    "Queued": ("amber", "Queued"),
     "Waiting": ("amber", "Waiting"),
-    "Failed": ("red", "Failed"),
+    "Failed": ("alert", "Failed"),
 }
 RESULT_FILTERS = (
     "All CVs", "Scored", *CLASSIFICATIONS, "Queued", "Running", "Waiting", "Failed",
@@ -269,8 +275,8 @@ def _trend(dates):
                             {"field": "CVs scored", "type": "quantitative"}],
             },
             "layer": [
-                {"mark": {"type": "area", "color": "#b9cddd", "opacity": 0.30}},
-                {"mark": {"type": "line", "color": "#0c447c",
+                {"mark": {"type": "area", "color": CHART_BLUE, "opacity": 0.18}},
+                {"mark": {"type": "line", "color": CHART_BLUE,
                           "point": {"filled": True, "size": 44}}},
             ],
         },
@@ -420,10 +426,10 @@ def _pipeline_chart(items, results):
             counts["Not extracted"] += 1
 
     palette = (
-        ("Not extracted", "#888780"),
-        ("Extracted, not matched", "#afa9ec"),
-        ("Matched, not scored", "#ef9f27"),
-        ("Scored", "#378add"),
+        ("Not extracted", CHART_GRAY),
+        ("Extracted, not matched", CHART_LIGHT_AMBER),
+        ("Matched, not scored", CHART_AMBER),
+        ("Scored", CHART_BLUE),
     )
     legend, segments = [], []
     offset = 0

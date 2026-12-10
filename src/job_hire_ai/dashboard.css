@@ -1,13 +1,22 @@
-/* Warm neutral surfaces and restrained status colors, shared across ATS pages. */
+/* Blue for actions, amber for attention, and mint for positive states. */
 .stApp {
     --ats-canvas: #f5f4f0;
     --ats-card: #fff;
-    --ats-tile: #f0ede8;
+    --ats-tile: #f5f2eb;
     --ats-border: #d8d6d0;
     --ats-divider: #e7e5df;
     --ats-ink: #191c20;
     --ats-muted: #50565b;
-    --ats-blue-tint: #dfecf9;
+    --ats-blue: #378add;
+    --ats-blue-tint: #e3effb;
+    --ats-blue-border: #8db9e4;
+    --ats-mint-tint: #ddf2eb;
+    --ats-mint-ink: #0b574a;
+    --ats-amber-tint: #fcf0dc;
+    --ats-amber-ink: #654009;
+    --ats-alert-tint: #fbe5be;
+    --ats-alert-ink: #663908;
+    --ats-neutral-tint: #f0efec;
     --ats-blue-ink: #0c447c;
     --ats-track: #e5e3dd;
     --ats-card-radius: 15px;
@@ -92,7 +101,9 @@ div[data-testid="stMetric"] {
     place-items: center;
     border: 1px solid var(--ats-border);
     border-radius: var(--ats-tile-radius);
-    background: var(--ats-tile);
+    background: var(--ats-blue-tint);
+    color: var(--ats-blue-ink);
+    border-color: var(--ats-blue-border);
 }
 
 /* Selected navigation and filters use the reference’s powder blue. */
@@ -117,21 +128,21 @@ div[data-testid="stMetric"] {
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
     background: var(--ats-blue-tint) !important;
-    border: 1px solid #b9cddd !important;
+    border: 1px solid var(--ats-blue-border) !important;
     color: var(--ats-blue-ink) !important;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
     background: var(--ats-blue-tint) !important;
-    border-color: #b9cddd !important;
-    color: inherit !important;
+    border-color: var(--ats-blue) !important;
+    color: var(--ats-blue-ink) !important;
 }
 
 
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"],
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[data-testid$="Active"] {
     background: var(--ats-blue-tint) !important;
-    border-color: #b9cddd !important;
+    border-color: var(--ats-blue-border) !important;
     color: var(--ats-blue-ink) !important;
 }
 
@@ -252,12 +263,11 @@ div[data-testid="stMetric"] {
 }
 
 /* Semantic result colors only. */
-.ats-green  { background: #e1f5ee; color: #085041; }
-.ats-amber  { background: #faeeda; color: #633806; }
-.ats-red    { background: #f7e8e4; color: #872e24; }
-.ats-violet { background: #efebf9; color: #524583; }
-.ats-gray   { background: #f0ede8; color: #59534a; }
-.ats-blue   { background: #e6f1fb; color: #0c447c; }
+.ats-green  { background: var(--ats-mint-tint); color: var(--ats-mint-ink); }
+.ats-amber  { background: var(--ats-amber-tint); color: var(--ats-amber-ink); }
+.ats-alert  { background: var(--ats-alert-tint); color: var(--ats-alert-ink); }
+.ats-gray   { background: var(--ats-neutral-tint); color: var(--ats-muted); }
+.ats-blue   { background: var(--ats-blue-tint); color: var(--ats-blue-ink); }
 
 .ats-dot {
     display: inline-block;
@@ -286,7 +296,7 @@ div[data-testid="stMetric"] {
 .ats-bar span {
     display: block;
     height: 100%;
-    background: #0c447c;
+    background: var(--ats-blue);
     border-radius: inherit;
 }
 
@@ -409,7 +419,7 @@ div[data-testid="stMetric"] {
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"][data-selected]) {
     background: var(--ats-blue-tint);
-    border-color: #b9cddd;
+    border-color: var(--ats-blue-border);
     box-shadow: inset 3px 0 0 var(--ats-blue-ink);
 }
 
