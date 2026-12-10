@@ -70,6 +70,14 @@ div[data-testid="stMetric"] {
     border-right: 1px solid var(--ats-border);
 }
 
+/* Keep the collapse/reopen affordance on narrow screens. On desktop hide
+   only the expanded sidebar chevron, not the control that reopens it. */
+@media (min-width: 769px) {
+    [data-testid="stSidebar"]:has(.st-key-ats_navigation) [data-testid="stSidebarCollapseButton"] {
+        display: none;
+    }
+}
+
 .ats-brand {
     display: flex;
     align-items: center;
@@ -91,8 +99,21 @@ div[data-testid="stMetric"] {
 /* Selected navigation and filters use the reference’s powder blue. */
 .st-key-ats_navigation button {
     justify-content: flex-start;
+    direction: ltr;
     text-align: left;
+    padding-inline: .8rem;
+    border: 1px solid transparent;
     border-radius: var(--ats-tile-radius) !important;
+}
+
+/* Streamlit centers its inner label wrapper separately from the button. */
+.st-key-ats_navigation button > div,
+.st-key-ats_navigation button [data-has-shortcut] {
+    justify-content: flex-start;
+}
+
+.st-key-ats_navigation button [data-testid="stMarkdownContainer"] {
+    text-align: left;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
