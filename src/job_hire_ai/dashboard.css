@@ -725,3 +725,10 @@ div[data-testid="stMetric"] {
     outline: 2px solid var(--ats-blue-ink);
     outline-offset: -3px;
 }
+
+/* Streamlit briefly empties a lazy tab while its new content loads. Keep enough
+   space below either tab bar that switching to a short panel cannot clamp scroll. */
+.st-key-ats_dashboard:has(.st-key-ats_job_detail_header) [data-testid="stTabs"] {
+    min-block-size: calc(100dvh + 3rem);
+    overflow-anchor: none;
+}
