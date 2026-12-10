@@ -5,8 +5,8 @@
     --ats-tile: #f5f2eb;
     --ats-border: #d8d6d0;
     --ats-divider: #e7e5df;
-    --ats-ink: #191c20;
-    --ats-muted: #50565b;
+    --ats-ink: #171d25;
+    --ats-muted: #454d57;
     --ats-blue: #378add;
     --ats-blue-tint: #e3effb;
     --ats-blue-border: #8db9e4;
@@ -17,7 +17,10 @@
     --ats-alert-tint: #fbe5be;
     --ats-alert-ink: #663908;
     --ats-neutral-tint: #f0efec;
-    --ats-blue-ink: #0c447c;
+    --ats-blue-ink: #204d78;
+    --ats-table-top: #e5f1ff;
+    --ats-action-bg: #eef6ff;
+    --ats-action-border: #8db9e4;
     --ats-track: #e5e3dd;
     --ats-card-radius: 15px;
     --ats-tile-radius: 9px;
@@ -104,6 +107,34 @@ div[data-testid="stMetric"] {
     background: var(--ats-blue-tint);
     color: var(--ats-blue-ink);
     border-color: var(--ats-blue-border);
+}
+
+/* Button labels stay legible on a light blue base across all ATS pages. */
+.stApp :is(
+    button[data-testid="stBaseButton-secondary"],
+    button[data-testid="stBaseButton-secondaryFormSubmit"]
+):not(:disabled):not(.st-key-ats_navigation button) {
+    background: var(--ats-action-bg);
+    border-color: var(--ats-action-border);
+    color: var(--ats-blue-ink);
+}
+
+.stApp :is(
+    button[data-testid="stBaseButton-secondary"],
+    button[data-testid="stBaseButton-secondaryFormSubmit"]
+):not(:disabled):not(.st-key-ats_navigation button):hover {
+    background: var(--ats-table-top);
+    border-color: var(--ats-blue);
+}
+
+.stApp button:is(
+    [data-testid="stBaseButton-primary"],
+    [data-testid="stBaseButton-secondary"],
+    [data-testid="stBaseButton-primaryFormSubmit"],
+    [data-testid="stBaseButton-secondaryFormSubmit"]
+):focus-visible {
+    outline: 2px solid var(--ats-blue-ink);
+    outline-offset: 2px;
 }
 
 /* Selected navigation and filters use the reference’s powder blue. */
@@ -223,10 +254,12 @@ div[data-testid="stMetric"] {
 .ats-table-heading {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .8rem .9rem;
-    background: var(--ats-tile);
-    border-bottom: 1px solid var(--ats-border);
-    font-size: .78rem;
-    font-weight: 600;
+    background: var(--ats-table-top);
+    border-bottom: 1px solid var(--ats-blue-border);
+    color: var(--ats-blue-ink);
+    font-size: .82rem;
+    font-weight: 650;
+    letter-spacing: .045em;
 }
 
 [class*="st-key-ats_job_row_"] {
@@ -240,7 +273,8 @@ div[data-testid="stMetric"] {
 
 .ats-job-data {
     grid-template-columns: var(--job-fields);
-    font-size: .88rem;
+    color: var(--ats-ink);
+    font-size: .9rem;
 }
 
 .ats-job-data .ats-bar {
@@ -534,8 +568,9 @@ div[data-testid="stMetric"] {
 .st-key-ats_job_directory { gap: 0; }
 
 .st-key-job_directory_header {
-    background: var(--ats-tile);
-    border-bottom: 1px solid var(--ats-border);
+    background: var(--ats-table-top);
+    border-bottom: 1px solid var(--ats-blue-border);
+    color: var(--ats-blue-ink);
     border-radius: var(--ats-tile-radius) 8px 0 0;
     padding: .65rem .75rem;
 }
@@ -584,8 +619,8 @@ div[data-testid="stMetric"] {
     .ats-job-data [data-label]::before {
         display: block;
         content: attr(data-label);
-        opacity: .7;
+        color: var(--ats-muted);
         font-size: .72rem;
-        font-weight: 500;
+        font-weight: 600;
     }
 }
