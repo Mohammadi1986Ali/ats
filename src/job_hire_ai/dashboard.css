@@ -684,3 +684,44 @@ div[data-testid="stMetric"] {
     color: var(--ats-amber-ink);
     font-size: .72rem;
 }
+
+/* Add a tinted active state and reserve the focus ring for keyboard navigation. */
+.stApp [data-testid="stTabs"] [role="tablist"] {
+    gap: .35rem;
+    padding: .2rem .15rem .45rem;
+    border-bottom: 1px solid var(--ats-divider);
+}
+
+.stApp [data-testid="stTabs"] [role="tab"] {
+    min-height: 2.45rem;
+    padding: .35rem .75rem;
+    border: 1px solid transparent;
+    border-radius: var(--ats-tile-radius);
+    background-color: transparent;
+    color: var(--ats-muted);
+    font-weight: 500;
+    outline: none;
+    box-shadow: none;
+}
+
+.stApp [data-testid="stTabs"] [role="tab"] p {
+    margin: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.stApp [data-testid="stTabs"] [role="tab"]:hover:not(:disabled) {
+    background-color: var(--ats-action-bg);
+    color: var(--ats-blue-ink);
+}
+
+.stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+    background-color: var(--ats-blue-tint);
+    color: var(--ats-blue-ink);
+    font-weight: 600;
+}
+
+.stApp [data-testid="stTabs"] [role="tab"]:focus-visible {
+    outline: 2px solid var(--ats-blue-ink);
+    outline-offset: -3px;
+}
