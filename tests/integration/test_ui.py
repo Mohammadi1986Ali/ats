@@ -123,8 +123,9 @@ def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
     assert app.get("download_button")
     next(box for box in app.checkbox if box.label == "Preview CV").check().run()
     assert not app.exception
-    assert app.number_input[0].label == "Preview page"
-    assert app.number_input[0].value == 1
+    picker = next(widget for widget in app.selectbox if widget.label == "Preview page")
+    assert picker.options == ["1 of 1"]
+    assert picker.value == 1
     next(box for box in app.checkbox if "confirm permanent" in box.label).check().run()
     next(button for button in app.button if button.label == "Remove application").click().run()
     assert not app.exception

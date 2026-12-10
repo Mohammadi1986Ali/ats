@@ -488,13 +488,18 @@ def _applications(ats, vacancy):
 def preview_cv(data, kind, document_id):
     if kind == "pdf":
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
-            number = st.number_input(
+            total = pdf.page_count
+            if not total:
+                st.info("This PDF has no pages to preview.")
+                return
+            number = st.selectbox(
                 "Preview page",
-                min_value=1,
-                max_value=pdf.page_count,
-                value=1,
-                step=1,
-                key=f"page_{document_id}",
+                range(1, total + 1),
+                format_func=lambda page: f"{page} of {total}",
+                accept_new_options=False,
+                disabled=total == 1,
+                width=180,
+                key=f"cv_preview_page_{document_id}",
             )
             page = pdf[int(number) - 1]
             scale = min(1.5, 1400 / max(page.rect.width, page.rect.height, 1))
