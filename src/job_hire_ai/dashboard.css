@@ -342,3 +342,159 @@
 @media (prefers-reduced-motion: reduce) {
     .st-key-ats_dashboard button, .st-key-ats_navigation button { transition: none; }
 }
+
+
+/* project5 visual parity override: keep ATS behavior, simplify presentation */
+.stApp {
+    --ats-bg: #ffffff;
+    --ats-surface: #ffffff;
+    --ats-track: #e7ebf0;
+    --ats-border: #d7dde5;
+    --ats-text: #1f2937;
+    --ats-muted: #667085;
+    --ats-accent: #6b7280;
+    --ats-accent-hover: #4b5563;
+    --ats-tint: #fbfcfd;
+}
+
+.stApp:has(.st-key-ats_navigation) .stMain,
+.stMain:has(.st-key-ats_dashboard),
+.stApp:has(.st-key-ats_navigation) header[data-testid="stHeader"] {
+    background: #ffffff !important;
+}
+
+.stApp:has(.st-key-ats_navigation) .stMainBlockContainer,
+.stMain:has(.st-key-ats_dashboard) .stMainBlockContainer {
+    max-width: 90rem;
+    padding: 1.4rem 1.5rem 2rem !important;
+}
+
+[data-testid="stSidebar"]:has(.st-key-ats_navigation) {
+    background: #fbfcfd !important;
+    border-right: 1px solid #d7dde5 !important;
+}
+
+.ats-brand-mark {
+    background: #6b7280 !important;
+}
+
+.st-key-ats_navigation button {
+    border-radius: 8px !important;
+    color: #1f2937 !important;
+}
+
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"],
+.st-key-ats_navigation button:hover {
+    background: #ffffff !important;
+    border: 1px solid #d7dde5 !important;
+    color: #1f2937 !important;
+}
+
+.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"],
+.st-key-ats_dashboard button[data-testid="stBaseButton-primary"] {
+    background: #ffffff !important;
+    border: 1px solid #d7dde5 !important;
+    color: #1f2937 !important;
+}
+
+.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"]:hover,
+.st-key-ats_dashboard button[data-testid="stBaseButton-primary"]:hover {
+    background: #f5f7f9 !important;
+    border-color: #c9d0d9 !important;
+    color: #1f2937 !important;
+}
+
+/* Cards now match project5: neutral surface, subtle border, 8px corners. */
+[class*="st-key-ats_metric_"],
+.st-key-ats_jobs_panel,
+.st-key-ats_overall_progress,
+.st-key-ats_overall_classes,
+.st-key-ats_overall_trend,
+.st-key-ats_detail_progress,
+.st-key-ats_detail_classes,
+.st-key-ats_detail_requirements,
+.st-key-ats_candidate_table,
+.st-key-ats_result_detail,
+.ats-panel,
+.ats-kpi,
+.ats-summary-card {
+    background: #fbfcfd !important;
+    border-color: #d7dde5 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+
+/* Remove colored KPI card fills. Keep semantic status pills only. */
+.st-key-ats_metric_blue,
+.st-key-ats_metric_violet,
+.st-key-ats_metric_green,
+.st-key-ats_metric_amber,
+.st-key-ats_metric_red {
+    background: #fbfcfd !important;
+}
+
+[class*="st-key-ats_metric_"] [data-testid="stMetricLabel"] p {
+    color: #667085 !important;
+    font-weight: 600 !important;
+}
+
+[class*="st-key-ats_metric_"] [data-testid="stMetricValue"] {
+    color: #1f2937 !important;
+    font-weight: 700 !important;
+}
+
+.ats-table-heading,
+.ats-candidate-head {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    border-radius: 8px !important;
+}
+
+[class*="st-key-ats_selected_row_"] {
+    background: #fbfcfd !important;
+    border-radius: 8px !important;
+}
+
+[class*="st-key-open_job_"] button,
+[class*="st-key-inspect_cv_"] button {
+    color: #1f2937 !important;
+}
+
+[class*="st-key-open_job_"] button:hover,
+[class*="st-key-inspect_cv_"] button:hover {
+    background: #fbfcfd !important;
+    border-color: #d7dde5 !important;
+    color: #1f2937 !important;
+}
+
+.ats-model,
+.ats-stage,
+.ats-cv-stats > div {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    border-radius: 8px !important;
+}
+
+.ats-bar span {
+    background: #7b8794 !important;
+}
+
+/* Streamlit controls inherit the same restrained project5 feel. */
+.stApp:has(.st-key-ats_navigation) [data-testid="stTextInput"] input,
+.stApp:has(.st-key-ats_navigation) [data-baseweb="select"] > div,
+.stApp:has(.st-key-ats_navigation) [data-testid="stFileUploaderDropzone"] {
+    border-color: #d7dde5 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+}
+
+.stApp:has(.st-key-ats_navigation) h1,
+.stApp:has(.st-key-ats_navigation) h2,
+.stApp:has(.st-key-ats_navigation) h3,
+.stApp:has(.st-key-ats_navigation) h4 {
+    color: #1f2937 !important;
+}
+
+.stApp:has(.st-key-ats_navigation) [data-testid="stCaptionContainer"] {
+    color: #667085 !important;
+}
