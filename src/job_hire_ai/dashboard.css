@@ -152,6 +152,40 @@ div[data-testid="stMetric"] {
     background: var(--ats-card);
 }
 
+/* Use more of the desktop work area on the dashboard overview only. */
+.stApp:has(.st-key-ats_dashboard_header) .stMainBlockContainer {
+    max-width: none;
+    padding-inline: clamp(.9rem, 1.8vw, 2rem);
+}
+
+.st-key-ats_dashboard_header h1 {
+    font-size: clamp(1.55rem, 2.45vw, 1.95rem);
+    line-height: 1.18;
+}
+
+.st-key-ats_dashboard:has(.st-key-ats_dashboard_header) h3 {
+    font-size: 1.35rem;
+    line-height: 1.25;
+}
+
+.st-key-ats_dashboard_metrics [data-testid="stMetric"] {
+    padding: .7rem .85rem;
+}
+
+.st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p {
+    font-size: .75rem;
+    line-height: 1.35;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.st-key-ats_dashboard_metrics [data-testid="stMetricValue"],
+.st-key-ats_dashboard_metrics [data-testid="stMetricValue"] p {
+    font-size: 1.55rem;
+    line-height: 1.15;
+}
+
 /* Metrics are separate cards; the outer grid remains transparent. */
 .st-key-ats_dashboard_metrics {
     border: 0 !important;
@@ -177,7 +211,7 @@ div[data-testid="stMetric"] {
 
 .ats-table-heading {
     grid-template-columns: var(--job-fields) var(--job-actions);
-    padding: .8rem 1.15rem;
+    padding: .8rem .9rem;
     background: var(--ats-tile);
     border-bottom: 1px solid var(--ats-border);
     font-size: .78rem;
@@ -186,7 +220,7 @@ div[data-testid="stMetric"] {
 
 [class*="st-key-ats_job_row_"] {
     grid-template-columns: var(--job-fields) var(--job-actions);
-    padding: .85rem 1.15rem;
+    padding: .85rem .9rem;
     border-top: 1px solid var(--ats-divider);
 }
 
