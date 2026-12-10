@@ -10,25 +10,25 @@ base = "light"
 font = "DM Sans, Segoe UI, sans-serif"
 headingFont = "DM Sans, Segoe UI, sans-serif"
 codeFont = "IBM Plex Mono, Consolas, monospace"
-primaryColor = "#8e4b20"
-backgroundColor = "#fbf0e2"
-secondaryBackgroundColor = "#f5e6d3"
-textColor = "#35251d"
-borderColor = "#e7d2bb"
-dataframeBorderColor = "#e7d2bb"
-dataframeHeaderBackgroundColor = "#f5e6d3"
-dataframeHeaderTextColor = "#694a35"
-linkColor = "#85441c"
+primaryColor = "#205e99"
+backgroundColor = "#f4f2ee"
+secondaryBackgroundColor = "#eeebe6"
+textColor = "#25211e"
+borderColor = "#e3dfd8"
+dataframeBorderColor = "#e3dfd8"
+dataframeHeaderBackgroundColor = "#eeebe6"
+dataframeHeaderTextColor = "#5e574e"
+linkColor = "#185b93"
 baseRadius = "9px"
 buttonRadius = "9px"
 showWidgetBorder = true
 showSidebarBorder = true
 metricValueFontWeight = 600
-chartCategoricalColors = ["#bd7037", "#ef9f27", "#9f8b75", "#4e967d", "#afa9ec"]
+chartCategoricalColors = ["#3584c7", "#efa126", "#8c8981", "#aaa2e2", "#2c967c"]
 
 [theme.sidebar]
-backgroundColor = "#fff7ec"
-secondaryBackgroundColor = "#f5e6d3"
+backgroundColor = "#fffdfb"
+secondaryBackgroundColor = "#eeebe6"
 
 [[theme.fontFaces]]
 family = "DM Sans"

@@ -18,10 +18,10 @@ from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import description_hash
 
 CLASSIFICATIONS = {
-    "Good": ("green", "#4e967d"),
-    "Medium": ("amber", "#ef9f27"),
-    "Weak": ("red", "#9f8b75"),
-    "Needs review": ("violet", "#afa9ec"),
+    "Good": ("green", "#3584c7"),
+    "Medium": ("amber", "#efa126"),
+    "Weak": ("red", "#8c8981"),
+    "Needs review": ("violet", "#aaa2e2"),
 }
 STATUSES = {
     "Active": ("green", "Active"),
@@ -269,8 +269,8 @@ def _trend(dates):
                             {"field": "CVs scored", "type": "quantitative"}],
             },
             "layer": [
-                {"mark": {"type": "area", "color": "#edbc87", "opacity": 0.30}},
-                {"mark": {"type": "line", "color": "#a75b2b",
+                {"mark": {"type": "area", "color": "#a8c9e6", "opacity": 0.30}},
+                {"mark": {"type": "line", "color": "#286da8",
                           "point": {"filled": True, "size": 44}}},
             ],
         },
