@@ -362,22 +362,7 @@ def _job_details(ats, job):
     summary = _summary(results)
     criteria = (approved or draft).criteria if approved or draft else []
     with st.container(border=True, key="ats_detail_progress"):
-        progress, breakdown = st.columns([1.3, 2], vertical_alignment="center")
-        with progress:
-            st.markdown("**CV processing**")
-            _progress(summary["scored"], summary["total"])
-        stages = (
-            ("Extract", sum(item.get("PROFILE_EXTRACTION") == "COMPLETED" for item in items)),
-            ("Match", sum(item.get("MATCHING") == "COMPLETED" for item in items)),
-            ("Score", summary["scored"]),
-        )
-        for column, (label, count) in zip(breakdown.columns(3), stages, strict=True):
-            done = count > 0 and count == len(items)
-            stage_class, check = (" ats-stage-done", "✓ ") if done else ("", "")
-            column.html(
-                f'<div class="ats-stage{stage_class}"><strong>{check}{label}</strong>'
-                f'<small>{count} / {len(items)}</small></div>'
-            )
+        _pipeline_chart(items, summary["scored"])
 
     candidates, jd, analytics, pipeline = st.tabs(
         [f"Candidates ({len(results)})", "JD Requirements", "Analytics", "Pipeline Logs"],
@@ -419,6 +404,30 @@ def _job_details(ats, job):
                 st.info("Pipeline activity will appear after you upload CVs.")
 
 
+def _pipeline_chart(items, scored):
+    total = len(items)
+    stages = (
+        ("Extract", sum(item.get("PROFILE_EXTRACTION") == "COMPLETED" for item in items)),
+        ("Match", sum(item.get("MATCHING") == "COMPLETED" for item in items)),
+        ("Score", scored),
+    )
+    rows = []
+    for label, count in stages:
+        width = round(100 * count / total, 1) if total else 0
+        bar = _bar(width, f"{label}: {count} of {total} CVs")
+        rows.append(
+            f'<div class="ats-pipeline-stage"><span>{label}</span>{bar}'
+            f'<span class="ats-pipeline-count">{count} / {total}</span></div>'
+        )
+    summary = f"{scored} of {total} CVs scored" if total else "No CVs uploaded yet"
+    st.html(
+        '<section class="ats-pipeline-chart" aria-label="CV processing by stage">'
+        '<div class="ats-pipeline-overview"><h3>CV processing</h3>'
+        f'<p>{summary}</p></div><div class="ats-pipeline-bars">{"".join(rows)}</div>'
+        '</section>'
+    )
+
+
 def _candidates(ats, job, results, items, snapshots):
     if not results:
         st.info("Uploaded CVs will appear here as soon as they enter the queue.")
@@ -428,10 +437,11 @@ def _candidates(ats, job, results, items, snapshots):
 
 
 def _candidate_workspace(ats, job, results, items, snapshots):
-    table, detail = st.columns([1, 1.85], gap="medium")
-    with table, st.container(border=True, key="ats_candidate_table"):
-        st.html('<h4 class="ats-section-heading">Candidate CVs</h4>')
-        search, filters = st.columns([1.45, 1], gap="small")
+    with st.container(border=True, key="ats_candidate_table"):
+        heading, search, filters = st.columns(
+            [1.15, 1.6, 1], gap="small", vertical_alignment="center",
+        )
+        heading.html('<h4 class="ats-section-heading">Candidate CVs</h4>')
         query = search.text_input(
             "Search candidates", placeholder="Search CVs…",
             label_visibility="collapsed", key=f"result_query_{job.id}",
@@ -475,6 +485,8 @@ def _candidate_workspace(ats, job, results, items, snapshots):
             list(by_id),
             format_func=option_label,
             captions=[_candidate_caption(row) for row in visible],
+            horizontal=True,
+            width="stretch",
             key=radio_key,
             label_visibility="collapsed",
             on_change=_remember_candidate,
@@ -494,7 +506,7 @@ def _candidate_workspace(ats, job, results, items, snapshots):
                 "", icon=":material/chevron_right:", help="Next page", disabled=page == page_count,
                 key=f"next_{job.id}", on_click=_set_state, args=(page_key, page + 1),
             )
-    with detail, st.container(border=True, key="ats_result_detail"):
+    with st.container(border=True, key="ats_result_detail"):
         document_id = active["CV ID"]
         item = next(item for item in items if item["CV"] == document_id)
         _result_detail(ats, active, item, snapshots.get(document_id))

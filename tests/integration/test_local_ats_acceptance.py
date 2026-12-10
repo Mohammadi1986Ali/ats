@@ -153,6 +153,12 @@ from job_hire_ai.{module} import {view}
                 ui.button(key=f"open_job_{job.id}").click().run()
                 assert not ui.exception
                 assert ui.title[0].value == job.title
+                chart = next(
+                    element.value for element in ui.get("html")
+                    if 'aria-label="CV processing by stage"' in element.value
+                )
+                for stage in ("Extract", "Match", "Score"):
+                    assert f'aria-label="{stage}: 3 of 3 CVs"' in chart
                 radio_key = f"ats_cv_radio_{job.id}"
                 assert len(ui.radio(key=radio_key).options) == 3
                 ui.radio(key=radio_key).set_value(document_id).run()

@@ -291,23 +291,39 @@ div[data-testid="stMetric"] {
 }
 
 /* Detail/candidate structure. */
-.ats-stage,
-.ats-cv-stats > div {
-    padding: .55rem;
-    background: var(--ats-tile);
-    border: 1px solid var(--ats-border);
-    border-radius: var(--ats-tile-radius);
+/* One scale for all three pipeline stages, with exact counts alongside. */
+.ats-pipeline-chart {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+    gap: .75rem 1.5rem;
+    align-items: center;
 }
 
-.ats-stage {
-    text-align: center;
+.ats-pipeline-overview h3 { margin: 0 0 .25rem; font-size: 1.02rem; }
+.ats-pipeline-overview p { margin: 0; color: var(--ats-muted); font-size: .82rem; }
+
+.ats-pipeline-bars {
+    display: grid;
+    gap: .32rem;
+}
+
+.ats-pipeline-stage {
+    display: grid;
+    grid-template-columns: 3.6rem minmax(0, 1fr) minmax(3.2rem, auto);
+    gap: .55rem;
+    align-items: center;
     font-size: .82rem;
 }
 
-.ats-stage small,
-.ats-cv-stats dt {
-    display: block;
-    opacity: .7;
+.ats-pipeline-count {
+    color: var(--ats-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.ats-pipeline-stage .ats-bar {
+    height: .42rem;
+    margin: 0;
 }
 
 .ats-chart {
@@ -360,14 +376,17 @@ div[data-testid="stMetric"] {
 
 .ats-chart li strong { font-weight: 600; color: var(--ats-ink); }
 
-/* Keep the CV picker as a native, keyboard-operable radio group. */
-.st-key-ats_cv_workspace {
-    container: ats-candidates / inline-size;
+/* Compact, responsive picker above the full-width CV detail panel. */
+.st-key-ats_candidate_table .ats-section-heading {
+    margin: 0;
 }
 
 [class*="st-key-ats_cv_radio_"] [role="radiogroup"] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     align-items: stretch;
-    gap: .35rem;
+    gap: .45rem;
 }
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"]) {
@@ -404,6 +423,13 @@ div[data-testid="stMetric"] {
 [class*="st-key-ats_cv_radio_"] label p {
     white-space: normal;
     overflow-wrap: anywhere;
+    font-size: .85rem;
+    line-height: 1.35;
+}
+
+[class*="st-key-ats_cv_radio_"] [data-testid="stRadioCaption"] p {
+    font-size: .74rem;
+    line-height: 1.35;
 }
 
 .ats-cv-title {
@@ -413,15 +439,17 @@ div[data-testid="stMetric"] {
 }
 
 .ats-cv-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-    gap: .45rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem 1.25rem;
     margin: 0;
+    padding: 0;
 }
 
-.ats-cv-stats > div { min-width: 0; padding: .5rem .65rem; }
-.ats-cv-stats dt { font-size: .68rem; }
-.ats-cv-stats dd { margin: .2rem 0 0; font-size: .84rem; }
+.ats-cv-stats > div { display: flex; align-items: center; gap: .45rem; }
+.ats-cv-stats dt { font-size: .7rem; }
+.ats-cv-stats dd { margin: 0; font-size: .84rem; }
 
 .st-key-ats_original_evidence,
 .st-key-ats_reviewed_evidence {
@@ -526,14 +554,10 @@ div[data-testid="stMetric"] {
 .job-directory-meta { color: var(--ats-muted); font-size: .8rem; overflow-wrap: anywhere; }
 .job-directory-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-@container ats-candidates (max-width: 45rem) {
-    .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] {
-        flex-direction: column;
-    }
-
-    .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
-        width: 100%;
-        flex: 1 1 auto;
+@media (max-width: 600px) {
+    .ats-pipeline-chart,
+    [class*="st-key-ats_cv_radio_"] [role="radiogroup"] {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
