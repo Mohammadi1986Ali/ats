@@ -485,6 +485,27 @@ def _applications(ats, vacancy):
             st.error(str(exc))
 
 
+def _set_pdf_preview_page(key, target, total):
+    st.session_state[key] = max(1, min(target, total))
+
+
+def _pdf_preview_page(document_id, total):
+    key = f"cv_preview_page_{document_id}"
+    number = max(1, min(st.session_state.get(key, 1), total))
+    st.caption("Preview page")
+    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+        st.button(
+            "Previous", icon=":material/chevron_left:", key=f"{key}_previous",
+            disabled=number == 1, on_click=_set_pdf_preview_page, args=(key, number - 1, total),
+        )
+        st.markdown(f"**{number} of {total}**")
+        st.button(
+            "Next", icon=":material/chevron_right:", key=f"{key}_next",
+            disabled=number == total, on_click=_set_pdf_preview_page, args=(key, number + 1, total),
+        )
+    return number
+
+
 def preview_cv(data, kind, document_id):
     if kind == "pdf":
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
@@ -492,16 +513,8 @@ def preview_cv(data, kind, document_id):
             if not total:
                 st.info("This PDF has no pages to preview.")
                 return
-            number = st.selectbox(
-                "Preview page",
-                range(1, total + 1),
-                format_func=lambda page: f"{page} of {total}",
-                accept_new_options=False,
-                disabled=total == 1,
-                width=180,
-                key=f"cv_preview_page_{document_id}",
-            )
-            page = pdf[int(number) - 1]
+            number = _pdf_preview_page(document_id, total)
+            page = pdf[number - 1]
             scale = min(1.5, 1400 / max(page.rect.width, page.rect.height, 1))
             pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
             st.image(pixmap.tobytes("png"))

@@ -2,7 +2,7 @@ import pymupdf
 from streamlit.testing.v1 import AppTest
 
 
-def test_pdf_preview_lists_only_real_pages_and_shows_total(tmp_path):
+def test_pdf_preview_steps_one_page_per_click_and_stops_at_bounds(tmp_path):
     path = tmp_path / "demo.pdf"
     with pymupdf.open() as pdf:
         for index in range(1, 4):
@@ -14,10 +14,24 @@ from job_hire_ai.ui import preview_cv
 preview_cv(Path({str(path)!r}).read_bytes(), "pdf", 17)
 """).run()
 
+    def counter():
+        return ui.markdown[0].value
+
+    def previous():
+        return ui.button(key="cv_preview_page_17_previous")
+
+    def following():
+        return ui.button(key="cv_preview_page_17_next")
+
     assert not ui.exception
-    picker = ui.selectbox(key="cv_preview_page_17")
-    assert picker.options == ["1 of 3", "2 of 3", "3 of 3"]
-    assert picker.value == 1
-    picker.select(3).run()
+    assert not ui.selectbox
+    assert counter() == "**1 of 3**"
+    assert previous().disabled
+    following().click().run()
+    assert counter() == "**2 of 3**"
+    following().click().run()
     assert not ui.exception
-    assert ui.selectbox(key="cv_preview_page_17").value == 3
+    assert counter() == "**3 of 3**"
+    assert following().disabled
+    previous().click().run()
+    assert counter() == "**2 of 3**"
