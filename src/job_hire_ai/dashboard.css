@@ -33,7 +33,9 @@
 
 div[data-testid="stMetric"],
 [data-testid="stExpander"] > details,
-[data-testid="stForm"] {
+[data-testid="stForm"],
+.st-key-create_vacancy,
+.st-key-ats_edit_job_form {
     border: 1px solid var(--ats-border);
     border-radius: var(--ats-card-radius);
     background: var(--ats-card);
@@ -199,13 +201,19 @@ div[data-testid="stMetric"] {
     padding-inline: clamp(.9rem, 1.8vw, 2rem);
 }
 
-.st-key-ats_dashboard_header h1,
-.st-key-ats_job_detail_header h1 {
+/* Keep the same title scale on every ATS page; section headings remain secondary. */
+.stApp .stMainBlockContainer [data-testid="stHeading"] h1 {
     font-size: clamp(1.55rem, 2.45vw, 1.95rem);
     line-height: 1.18;
+    font-weight: 600;
 }
 
-.st-key-ats_dashboard:has(.st-key-ats_dashboard_header) h3 {
+.stApp .stMainBlockContainer [data-testid="stHeading"] h2 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+}
+
+.stApp .stMainBlockContainer [data-testid="stHeading"] h3 {
     font-size: 1.35rem;
     line-height: 1.25;
 }

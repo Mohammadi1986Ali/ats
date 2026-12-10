@@ -52,11 +52,13 @@ def test_empty_dashboard_ui(ats):
 def test_create_and_edit_vacancy_ui(ats):
     app = page(ats, "jobs")
     app.button(key="jobs_create").click().run()
+    assert [heading.value for heading in app.title] == ["New job"]
     app.text_input(key="new_t").input("Senior Java Developer")
     app.text_area(key="new_desc").input("Develop Java applications.")
     next(button for button in app.button if button.label == "Create vacancy").click().run()
     assert not app.exception
     vacancy = ats.vacancies.list()[0]
+    assert [heading.value for heading in app.title] == ["Edit job"]
     assert vacancy.title == "Senior Java Developer"
     app.text_input(key=f"edit_{vacancy.id}_t").input("Lead Java Developer")
     next(button for button in app.button if button.label == "Save changes").click().run()
@@ -344,6 +346,6 @@ def test_dashboard_navigates_to_unfinished_job(ats, vacancy, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     next(button for button in app.button if button.key == f"configure_{vacancy.id}").click().run()
     assert not app.exception
-    assert app.title[0].value == "Jobs"
+    assert app.title[0].value == "Edit job"
     assert app.header[0].value == "AI Job Requirements"
     st.cache_resource.clear()

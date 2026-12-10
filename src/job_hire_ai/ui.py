@@ -146,11 +146,20 @@ def jobs(ats):
     detail_id = st.session_state.get("jobs_detail_id")
     vacancy = next((job for job in vacancies if job.id == detail_id), None)
     if st.session_state.get("show_create_vacancy") or vacancy is not None:
-        st.button(
-            "All jobs", icon=":material/arrow_back:", key="jobs_back",
-            on_click=open_job_page, args=("Jobs",),
-        )
-        st.title("Jobs")
+        with st.container(key="ats_job_workspace_header"):
+            heading, actions = st.columns([3, 2], vertical_alignment="center")
+            heading.title("New job" if vacancy is None else "Edit job")
+            with actions, st.container(horizontal=True, horizontal_alignment="right", gap="small"):
+                st.button(
+                    "All jobs", icon=":material/arrow_back:", key="jobs_back",
+                    on_click=open_job_page, args=("Jobs",),
+                )
+                if vacancy is not None:
+                    st.button(
+                        "View applicants", icon=":material/group:",
+                        key=f"jobs_applicants_{vacancy.id}",
+                        on_click=open_job_page, args=("Applicants", vacancy.id),
+                    )
         if vacancy is None:
             _create_job(ats)
         else:
@@ -228,7 +237,6 @@ def jobs(ats):
 
 
 def _create_job(ats):
-    st.subheader("New job")
     with st.container(border=True, key="create_vacancy"):
         title, department, description, jd_upload = vacancy_fields("new")
         default, rules = _weighting_fields("new")
@@ -261,16 +269,10 @@ def _create_job(ats):
 
 
 def _job_details(ats, vacancy):
-    title, action = st.columns([4, 1.5], vertical_alignment="center")
-    title.subheader(vacancy.title)
-    action.button(
-        "View applicants", icon=":material/group:", key=f"jobs_applicants_{vacancy.id}",
-        on_click=open_job_page, args=("Applicants", vacancy.id), width="stretch",
-    )
     st.text(vacancy.description)
     st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
     prefix = f"edit_{vacancy.id}"
-    with st.container(border=True, key=prefix):
+    with st.container(border=True, key="ats_edit_job_form"):
         title, department, description, jd_upload = vacancy_fields(prefix, vacancy)
         default, rules = _weighting_fields(prefix, vacancy)
         saved = st.button("Save changes", type="primary")
