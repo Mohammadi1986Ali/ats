@@ -291,40 +291,49 @@ div[data-testid="stMetric"] {
 }
 
 /* Detail/candidate structure. */
-/* One scale for all three pipeline stages, with exact counts alongside. */
+/* One pie slice per CV, determined by its furthest completed stage. */
 .ats-pipeline-chart {
-    display: grid;
-    grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: .75rem 1.5rem;
     align-items: center;
 }
 
+.ats-pipeline-overview { flex: 1 1 9rem; }
 .ats-pipeline-overview h3 { margin: 0 0 .25rem; font-size: 1.02rem; }
 .ats-pipeline-overview p { margin: 0; color: var(--ats-muted); font-size: .82rem; }
 
-.ats-pipeline-bars {
-    display: grid;
-    gap: .32rem;
+.ats-pipeline-pie {
+    width: clamp(5rem, 8vw, 7rem);
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 50%;
 }
 
-.ats-pipeline-stage {
+.ats-pipeline-chart ul {
+    flex: 1 1 14rem;
     display: grid;
-    grid-template-columns: 3.6rem minmax(0, 1fr) minmax(3.2rem, auto);
-    gap: .55rem;
-    align-items: center;
+    gap: .24rem;
+    max-width: 24rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.ats-pipeline-chart li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .6rem;
     font-size: .82rem;
 }
 
-.ats-pipeline-count {
-    color: var(--ats-muted);
+.ats-pipeline-chart li strong {
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    text-align: right;
 }
 
-.ats-pipeline-stage .ats-bar {
-    height: .42rem;
-    margin: 0;
-}
+.ats-pipeline-chart li small { color: var(--ats-muted); font-weight: 400; }
 
 .ats-chart {
     display: flex;
@@ -451,90 +460,52 @@ div[data-testid="stMetric"] {
 .ats-cv-stats dt { font-size: .7rem; }
 .ats-cv-stats dd { margin: 0; font-size: .84rem; }
 
-.st-key-ats_original_evidence,
-.st-key-ats_reviewed_evidence {
-    container: ats-evidence / inline-size;
-    min-width: 0;
+/* Each requirement is a stacked record, not a row of narrow table cells. */
+.ats-evidence-list {
+    display: grid;
+    gap: .7rem;
 }
 
-.st-key-ats_result_detail table {
-    width: 100%;
-    table-layout: fixed;
-    font-size: .86rem;
+.ats-requirement {
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    overflow: hidden;
 }
 
-.st-key-ats_result_detail :is(th, td) {
-    padding: .5rem .42rem;
-    vertical-align: top;
-    white-space: normal;
+.ats-requirement h4 {
+    margin: 0;
+    padding: .6rem .8rem;
+    background: var(--ats-tile);
+    font-size: .95rem;
     overflow-wrap: anywhere;
 }
 
-.st-key-ats_result_detail td :is(p, div) {
-    white-space: pre-wrap;
+.ats-requirement h4 span { font-weight: 500; color: var(--ats-muted); }
+.ats-requirement dl { margin: 0; padding: 0; }
+
+.ats-evidence-row {
+    padding: .5rem .8rem;
+    border-top: 1px solid var(--ats-divider);
+}
+
+.ats-evidence-row dt {
+    color: var(--ats-muted);
+    font-size: .73rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.ats-evidence-row dd {
+    margin: .15rem 0 0;
+    font-size: .88rem;
     overflow-wrap: anywhere;
 }
 
-.st-key-ats_original_evidence th:nth-child(1),
-.st-key-ats_reviewed_evidence th:nth-child(1) { width: 25%; }
-.st-key-ats_original_evidence th:nth-child(2),
-.st-key-ats_reviewed_evidence th:nth-child(2) { width: 19%; }
-.st-key-ats_original_evidence th:nth-child(3),
-.st-key-ats_reviewed_evidence th:nth-child(3) { width: 12%; }
-.st-key-ats_reviewed_evidence th:nth-child(5) { width: 16%; }
-
-@container ats-evidence (max-width: 30rem) {
-    .st-key-ats_result_detail table,
-    .st-key-ats_result_detail tbody {
-        display: block;
-    }
-
-    .st-key-ats_result_detail thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        clip-path: inset(50%);
-        overflow: hidden;
-    }
-
-    .st-key-ats_result_detail tbody tr {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        padding: .4rem 0;
-        border-bottom: 1px solid var(--ats-divider);
-    }
-
-    .st-key-ats_result_detail tbody td {
-        display: block;
-        border: 0;
-        min-width: 0;
-    }
-
-    .st-key-ats_result_detail tbody td:nth-child(1),
-    .st-key-ats_result_detail tbody td:nth-child(4),
-    .st-key-ats_result_detail tbody td:nth-child(5) {
-        grid-column: 1 / -1;
-    }
-
-    .st-key-ats_result_detail tbody td:nth-child(1) {
-        font-weight: 600;
-    }
-
-    .st-key-ats_result_detail tbody td:nth-child(n+2)::before {
-        display: block;
-        color: var(--ats-muted);
-        font-size: .68rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: .04em;
-    }
-
-    .st-key-ats_result_detail tbody td:nth-child(2)::before { content: "Match"; }
-    .st-key-ats_result_detail tbody td:nth-child(3)::before { content: "Points"; }
-    .st-key-ats_original_evidence tbody td:nth-child(4)::before { content: "Evidence (from CV)"; }
-    .st-key-ats_reviewed_evidence tbody td:nth-child(4)::before { content: "Review"; }
-    .st-key-ats_reviewed_evidence tbody td:nth-child(5)::before { content: "Quotes excluded"; }
-}
+.ats-quote-list { margin: .1rem 0 0; padding-inline-start: 1.1rem; }
+.ats-quote-list li + li { margin-top: .55rem; }
+.ats-quote-list p { margin: 0; white-space: pre-wrap; }
+.ats-quote-list small { color: var(--ats-muted); font-size: .75rem; }
 
 .st-key-ats_job_directory { gap: 0; }
 
@@ -555,7 +526,8 @@ div[data-testid="stMetric"] {
 .job-directory-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 600px) {
-    .ats-pipeline-chart,
+    .ats-pipeline-chart ul { flex-basis: 100%; }
+
     [class*="st-key-ats_cv_radio_"] [role="radiogroup"] {
         grid-template-columns: minmax(0, 1fr);
     }

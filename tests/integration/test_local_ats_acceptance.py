@@ -157,8 +157,9 @@ from job_hire_ai.{module} import {view}
                     element.value for element in ui.get("html")
                     if 'aria-label="CV processing by stage"' in element.value
                 )
-                for stage in ("Extract", "Match", "Score"):
-                    assert f'aria-label="{stage}: 3 of 3 CVs"' in chart
+                assert "3 of 3 CVs scored" in chart
+                assert "#378add 0.00000% 100.00000%" in chart
+                assert "<strong>3 <small>(100%)</small>" in chart
                 radio_key = f"ats_cv_radio_{job.id}"
                 assert len(ui.radio(key=radio_key).options) == 3
                 ui.radio(key=radio_key).set_value(document_id).run()
@@ -168,17 +169,26 @@ from job_hire_ai.{module} import {view}
                     "HR-reviewed score" in element.value and ">0 / 100<" in element.value
                     for element in ui.get("html")
                 )
-                evidence = ui.table[0].value.set_index("JD Requirement (Weight)")
-                assert evidence.loc["Docker (75%)", "Points"] == "0/75"
-                assert evidence.loc["Docker (75%)", "Quotes excluded"] == 1
+                evidence = next(
+                    element.value for element in ui.get("html")
+                    if "ats-reviewed-evidence" in element.value
+                )
+                assert "Docker <span>(75%)</span>" in evidence
+                assert "<dt>Points</dt><dd>0/75</dd>" in evidence
+                assert "<dt>Quotes excluded</dt><dd>1</dd>" in evidence
                 assert ui.expander[0].label == "Original automated evidence (before HR review)"
-                automated = ui.table[1].value.set_index("JD Requirement (Weight)")
-                assert automated.loc["Docker (75%)", "Points"] == "75/75"
-                assert "CV page 1" in automated.loc["Docker (75%)", "Evidence (from CV)"]
+                automated = next(
+                    element.value for element in ui.get("html")
+                    if "ats-original-evidence" in element.value
+                )
+                assert "<dt>Points</dt><dd>75/75</dd>" in automated
+                assert "CV page 1" in automated
                 ui.text_input(key=f"result_query_{job.id}").input("candidate-1").run()
                 assert not ui.exception
                 assert any("25 / 100" in element.value for element in ui.get("html"))
-                assert "25/25" in ui.table[0].value["Points"].values
+                assert any(
+                    "<dt>Points</dt><dd>25/25</dd>" in element.value for element in ui.get("html")
+                )
                 sql_cv = next(row["CV"] for row in rows if row["Filename"] == "candidate-1.pdf")
                 assert ui.radio(key=radio_key).value == sql_cv
                 ui.text_input(key=f"result_query_{job.id}").input("").run()

@@ -362,7 +362,7 @@ def _job_details(ats, job):
     summary = _summary(results)
     criteria = (approved or draft).criteria if approved or draft else []
     with st.container(border=True, key="ats_detail_progress"):
-        _pipeline_chart(items, summary["scored"])
+        _pipeline_chart(items, results)
 
     candidates, jd, analytics, pipeline = st.tabs(
         [f"Candidates ({len(results)})", "JD Requirements", "Analytics", "Pipeline Logs"],
@@ -404,27 +404,53 @@ def _job_details(ats, job):
                 st.info("Pipeline activity will appear after you upload CVs.")
 
 
-def _pipeline_chart(items, scored):
+def _pipeline_chart(items, results):
+    # A pie needs disjoint slices. Count each CV at its furthest completed stage.
+    scored = {row["CV ID"] for row in results if row["Status"] == "Scored"}
     total = len(items)
-    stages = (
-        ("Extract", sum(item.get("PROFILE_EXTRACTION") == "COMPLETED" for item in items)),
-        ("Match", sum(item.get("MATCHING") == "COMPLETED" for item in items)),
-        ("Score", scored),
+    counts = Counter()
+    for item in items:
+        if item["CV"] in scored:
+            counts["Scored"] += 1
+        elif item.get("MATCHING") == "COMPLETED":
+            counts["Matched, not scored"] += 1
+        elif item.get("PROFILE_EXTRACTION") == "COMPLETED":
+            counts["Extracted, not matched"] += 1
+        else:
+            counts["Not extracted"] += 1
+
+    palette = (
+        ("Not extracted", "#888780"),
+        ("Extracted, not matched", "#afa9ec"),
+        ("Matched, not scored", "#ef9f27"),
+        ("Scored", "#378add"),
     )
-    rows = []
-    for label, count in stages:
-        width = round(100 * count / total, 1) if total else 0
-        bar = _bar(width, f"{label}: {count} of {total} CVs")
-        rows.append(
-            f'<div class="ats-pipeline-stage"><span>{label}</span>{bar}'
-            f'<span class="ats-pipeline-count">{count} / {total}</span></div>'
+    legend, segments = [], []
+    offset = 0
+    for label, color in palette:
+        count = counts[label]
+        if count:
+            left, right = 100 * offset / total, 100 * (offset + count) / total
+            segments.append(f"{color} {left:.5f}% {right:.5f}%")
+            offset += count
+        share = count / total * 100 if total else 0
+        legend.append(
+            f'<li><span><i class="ats-dot" style="--ats-dot:{color}"></i>{label}</span>'
+            f'<strong>{count} <small>({share:.0f}%)</small></strong></li>'
         )
-    summary = f"{scored} of {total} CVs scored" if total else "No CVs uploaded yet"
+    summary = f'{counts["Scored"]} of {total} CVs scored' if total else "No CVs uploaded yet"
+    content = ""
+    if total:
+        gradient = f'conic-gradient({", ".join(segments)})'
+        content = (
+            f'<div class="ats-pipeline-pie" style="background:{gradient}" aria-hidden="true">'
+            '</div>'
+            f'<ul aria-label="CV processing breakdown">{"".join(legend)}</ul>'
+        )
     st.html(
         '<section class="ats-pipeline-chart" aria-label="CV processing by stage">'
         '<div class="ats-pipeline-overview"><h3>CV processing</h3>'
-        f'<p>{summary}</p></div><div class="ats-pipeline-bars">{"".join(rows)}</div>'
-        '</section>'
+        f'<p>{summary}</p></div>{content}</section>'
     )
 
 
@@ -581,48 +607,57 @@ def _reviewed_matches(review):
         f'{review["review_weight"]} unresolved points after HR review. '
         "Original quotes below are the pre-review record, not the reviewed result."
     )
-    rows = []
+    blocks = []
     for finding in review["breakdown"]:
         status, weight = finding["HR status"], finding["weight"]
-        rows.append({
-            "JD Requirement (Weight)": (
-                f'{_literal_markdown(finding["criterion"])} ({weight}%)'
-            ),
-            "Match": EVIDENCE_LABELS.get(status, "Unresolved"),
-            "Points": f'{weight if status == "EVIDENCED" else 0}/{weight}',
-            "Review": _literal_markdown(finding["reason"]),
-            "Quotes excluded": finding["excluded_sources"],
-        })
-    _evidence_table(rows, "ats_reviewed_evidence")
+        blocks.append(_requirement_block(finding["criterion"], weight, (
+            _evidence_row("Match", escape(EVIDENCE_LABELS.get(status, "Unresolved"))),
+            _evidence_row("Points", escape(f'{weight if status == "EVIDENCED" else 0}/{weight}')),
+            _evidence_row("Review", escape(finding["reason"])),
+            _evidence_row("Quotes excluded", escape(str(finding["excluded_sources"]))),
+        )))
+    st.html(f'<div class="ats-evidence-list ats-reviewed-evidence">{"".join(blocks)}</div>')
 
 
-def _evidence_table(rows, key):
-    with st.container(key=key):
-        st.table(rows, border="horizontal", hide_index=True, hide_header=False)
+def _evidence_row(label, content):
+    return f'<div class="ats-evidence-row"><dt>{label}</dt><dd>{content}</dd></div>'
+
+
+def _requirement_block(name, weight, rows):
+    return (
+        '<article class="ats-requirement">'
+        f'<h4>{escape(name)} <span>({escape(str(weight))}%)</span></h4>'
+        f'<dl>{"".join(rows)}</dl></article>'
+    )
+
+
+def _quote_list(quotes):
+    rows = []
+    for quote in quotes:
+        reference = (
+            f'CV page {quote["page_number"]}' if quote.get("page_number")
+            else quote.get("source_reference")
+        )
+        source = f'<small>{escape(reference)}</small>' if reference else ""
+        rows.append(f'<li><p>{escape(quote["source_excerpt"])}</p>{source}</li>')
+    return f'<ul class="ats-quote-list">{"".join(rows)}</ul>' if rows else "—"
 
 
 def _matches(ats, score):
     config = ats.criteria.get(score.configuration_id)
     if score.review_weight:
         st.caption(f"{score.review_weight} unresolved points · JD version {config.version}")
-    rows = []
+    blocks = []
     for finding in score.criterion_breakdown:
-        evidence = []
-        for quote in finding["evidence"]:
-            reference = (f'CV page {quote["page_number"]}' if quote.get("page_number")
-                         else quote.get("source_reference"))
-            evidence.append(f'{quote["source_excerpt"]} ({reference})' if reference
-                            else quote["source_excerpt"])
-        rows.append({
-            "JD Requirement (Weight)": (
-                f'{_literal_markdown(finding["name"])} ({finding["weight"]}%)'
-            ),
-            "Match": EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved"),
-            "Points": f'{finding["documented_points"]}/{finding["weight"]}',
-            "Evidence (from CV)": "\n\n".join(map(_literal_markdown, evidence)) or "—",
-        })
-    if rows:
-        _evidence_table(rows, "ats_original_evidence")
+        status = EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved")
+        points = f'{finding["documented_points"]}/{finding["weight"]}'
+        blocks.append(_requirement_block(finding["name"], finding["weight"], (
+            _evidence_row("Match", escape(status)),
+            _evidence_row("Points", escape(points)),
+            _evidence_row("Evidence from CV", _quote_list(finding["evidence"])),
+        )))
+    if blocks:
+        st.html(f'<div class="ats-evidence-list ats-original-evidence">{"".join(blocks)}</div>')
 
 
 def _original_cv(ats, document_id):
