@@ -1,6 +1,7 @@
 import logging
 import os
 import subprocess
+from datetime import timedelta
 from importlib.metadata import version
 
 import streamlit as st
@@ -12,7 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected_model_profile
 from job_hire_ai.cv_ui import cv_analysis_page
-from job_hire_ai.dashboard_ui import dashboard
+from job_hire_ai.dashboard_ui import dashboard, open_job_page
+from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.errors import ATSError
 from job_hire_ai.hr_review_ui import candidate_review
 from job_hire_ai.runtime import Runtime
@@ -75,18 +77,47 @@ except ATSError as exc:
 
 
 
-st.sidebar.title("Job Hire AI")
-st.sidebar.caption(f"Running local code: {app_revision}")
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "Dashboard", "Job Management", "Candidate Management", "HR Candidate Review",
-        "CV Analysis",
-    ],
-    key="navigation",
-)
-st.sidebar.caption("Local prototype · no authentication. Use on a trusted computer.")
-with st.sidebar.expander("Local model"):
+def candidate_workspace(ats):
+    applications, review, analysis = st.tabs(
+        ["Applications", "HR Candidate Review", "CV Analysis"],
+        key="candidate_workspace_tab", on_change="rerun",
+    )
+    if applications.open:
+        with applications:
+            candidates(ats)
+    if review.open:
+        with review:
+            candidate_review(ats)
+    if analysis.open:
+        with analysis:
+            cv_analysis_page(ats)
+
+
+@st.fragment(run_every=timedelta(seconds=4))
+def pipeline_monitor(ats):
+    st.title("Pipeline Monitor")
+    vacancies = {job.id: job.title for job in ats.vacancies.list()}
+    job_id = st.selectbox(
+        "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
+        key="pipeline_monitor_job",
+    )
+    _, items = ats.pipeline.overview(job_id)
+    if not items:
+        st.info("Pipeline activity will appear after you upload CVs.")
+        return
+    st.dataframe(
+        [
+            {"Job": item["Job"], "CV": item["Filename"], **stage}
+            for item in items
+            for stage in stage_details(item)
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
+
+def models(ats):
+    st.title("Models")
     profiles = list(MODEL_PROFILES)
     default = next(
         (name for name, tag in MODEL_PROFILES.items() if tag == ats.ollama_settings.model), None
@@ -98,7 +129,7 @@ with st.sidebar.expander("Local model"):
     st.caption(f"Active model: {ats.ollama_settings.model}")
     if st.button("Apply model profile", disabled=choice is None or choice == default):
         try:
-            save_model_profile(settings.directory, choice)
+            save_model_profile(ats.storage.directory.parent, choice)
         except OSError:
             st.error("Could not save the model profile. Check data directory permissions.")
         else:
@@ -110,16 +141,68 @@ with st.sidebar.expander("Local model"):
             st.error(str(exc))
         else:
             st.success(f"Ollama returned valid structured output in {latency:,} ms.")
+
+
+def local_settings(ats):
+    st.title("Settings")
+    st.subheader("Local installation")
+    st.text(f"Data directory: {ats.storage.directory.parent}")
+    st.text(f"Database engine: {ats.db.engine.dialect.name}")
+    st.text(f"Maximum CV file size: {ats.storage.max_bytes // 1024**2} MB")
+    st.text(f"Running local code: {app_revision}")
+    st.caption("Local prototype · no authentication. Use on a trusted computer.")
+
+
+pages = {
+    "Dashboard": (dashboard, "dashboard"),
+    "Jobs": (jobs, "work_outline"),
+    "Candidates": (candidate_workspace, "group"),
+    "Pipeline Monitor": (pipeline_monitor, "monitoring"),
+    "Models": (models, "memory"),
+    "Settings": (local_settings, "settings"),
+}
+page = st.session_state.get("navigation")
+if page not in pages:
+    page = "Dashboard"
+
+st.html("""
+<style>
+[data-testid="stSidebar"]:has(.st-key-ats_navigation) {
+    background: #edf3fc;
+    border-right: 1px solid #dce5f2;
+}
+.st-key-ats_navigation { gap: .35rem; }
+.st-key-ats_navigation button {
+    justify-content: flex-start;
+    border-radius: .6rem;
+    color: #233554;
+}
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
+    background: #075ef5;
+    border-color: #075ef5;
+    color: white;
+}
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
+    background: #084ccc;
+    border-color: #084ccc;
+}
+</style>
+""")
+st.sidebar.markdown("### :material/business_center: Job Hire AI ATS")
+with st.sidebar.container(key="ats_navigation"):
+    for label, (_, icon) in pages.items():
+        st.button(
+            label, icon=f":material/{icon}:", width="stretch",
+            key=f"nav_{label.lower().replace(' ', '_')}",
+            type="primary" if label == page else "tertiary",
+            on_click=open_job_page, args=(label,),
+        )
+
 if message := st.session_state.pop("notice", None):
     st.success(message)
 try:
-    {
-        "Dashboard": dashboard,
-        "HR Candidate Review": candidate_review,
-        "Job Management": jobs,
-        "Candidate Management": candidates,
-        "CV Analysis": cv_analysis_page,
-    }[page](ats)
+    render, _ = pages[page]
+    render(ats)
 except SQLAlchemyError:
     st.error("The database operation failed. Refresh and retry; check local database availability.")
 except OSError:

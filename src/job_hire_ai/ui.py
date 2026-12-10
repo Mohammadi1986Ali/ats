@@ -110,8 +110,11 @@ def _weighting_fields(prefix, vacancy=None):
 
 
 def jobs(ats):
-    st.title("Job Management")
-    with st.expander("Create vacancy", expanded=not ats.vacancies.list()):
+    st.title("Jobs")
+    with st.expander(
+        "Create vacancy",
+        expanded=st.session_state.get("show_create_vacancy", False) or not ats.vacancies.list(),
+    ):
         with st.form("create_vacancy", clear_on_submit=True):
             title, department, description, jd_upload = vacancy_fields("new")
             default, rules = _weighting_fields("new")
@@ -126,6 +129,7 @@ def jobs(ats):
                 vacancy = ats.vacancies.create(
                     validated_vacancy(title, department, description, default, rules)
                 )
+                st.session_state.pop("show_create_vacancy", None)
                 st.session_state.workspace_job_id = vacancy.id
                 try:
                     _configure_jd_weighting(ats, vacancy.id)
@@ -253,10 +257,10 @@ def _job_settings(ats, vacancy):
 
 
 def candidates(ats):
-    st.title("Candidate Management")
+    st.title("Candidates")
     vacancies = ats.vacancies.list()
     if not vacancies:
-        st.info("Create a vacancy in Job Management before uploading CVs.")
+        st.info("Create a vacancy in Jobs before uploading CVs.")
         return
     requested = st.session_state.get("workspace_job_id")
     index = next((i for i, job in enumerate(vacancies) if job.id == requested), 0)
@@ -380,7 +384,7 @@ def _applications(ats, vacancy):
                         key=f"download_{document.id}",
                     )
                     if st.checkbox("Preview CV", key=f"preview_{document.id}"):
-                        _preview(data, kind, document.id)
+                        preview_cv(data, kind, document.id)
                 except ATSError as exc:
                     st.error(str(exc))
                 if len(application.documents) > 1:
@@ -413,7 +417,7 @@ def _applications(ats, vacancy):
             st.error(str(exc))
 
 
-def _preview(data, kind, document_id):
+def preview_cv(data, kind, document_id):
     if kind == "pdf":
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             number = st.number_input(

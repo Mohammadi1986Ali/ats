@@ -14,6 +14,7 @@ from sqlalchemy.orm import aliased
 
 from job_hire_ai.ai.provider import TransientProviderError
 from job_hire_ai.database.models import (
+    Candidate,
     CandidateDocument,
     DocumentPipelineStage,
     DocumentTextExtraction,
@@ -785,10 +786,11 @@ class PipelineService:
         """Read-only live summary and per-document status for the dashboard."""
         with self.db.transaction() as session:
             statement = (
-                select(Vacancy, CandidateDocument, JobApplication, DocumentPipelineStage)
+                select(Vacancy, CandidateDocument, JobApplication, Candidate, DocumentPipelineStage)
                 .join(JobApplication, JobApplication.vacancy_id == Vacancy.id)
+                .join(Candidate, Candidate.id == JobApplication.candidate_id)
                 .join(CandidateDocument, CandidateDocument.application_id == JobApplication.id)
-                .join(
+                .outerjoin(
                     DocumentPipelineStage,
                     DocumentPipelineStage.document_id == CandidateDocument.id,
                 )
@@ -799,7 +801,7 @@ class PipelineService:
             entries = session.execute(statement).all()
             summary = {}
             details = {}
-            for vacancy, document, application, stage in entries:
+            for vacancy, document, application, candidate, stage in entries:
                 key = (vacancy.id, document.id)
                 if key not in details:
                     details[key] = {
@@ -808,7 +810,10 @@ class PipelineService:
                         "Application": application.id,
                         "CV": document.id,
                         "Filename": document.original_filename,
+                        "Candidate name": candidate.display_name,
                     }
+                if stage is None:
+                    continue
                 details[key][stage.stage] = stage.status
                 details[key][f"{stage.stage}_error"] = stage.error_summary
                 details[key][f"{stage.stage}_duration_ms"] = stage.duration_ms

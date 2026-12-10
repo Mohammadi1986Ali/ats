@@ -146,16 +146,36 @@ from job_hire_ai.{module} import {view}
 """, default_timeout=30).run()
             assert not ui.exception
             if view == "dashboard":
-                assert {m.label: m.value for m in ui.metric} == {
-                    "CVs uploaded": "3", "Scored": "3", "In pipeline": "0", "Failed": "0",
-                    "Evidence score": "75/100",
+                assert {m.label.split("  ", 1)[-1]: m.value for m in ui.metric} == {
+                    "Total Jobs": "1", "Total CVs": "3", "Fully Scored CVs": "3",
+                    "Processing": "0", "Failed": "0",
                 }
-                assert any("Why this score" in element.value for element in ui.markdown)
-                assert any("Docker · 75/75 pts" in expander.label for expander in ui.expander)
-                assert any("CV page 1" in caption.value for caption in ui.caption)
+                ui.button(key=f"open_job_{job.id}").click().run()
+                assert not ui.exception
+                assert ui.title[0].value == job.title
+                assert any("75 / 100" in element.value for element in ui.get("html"))
+                evidence = ui.table[0].value.set_index("JD Requirement (Weight)")
+                assert evidence.loc["Docker (75%)", "Points"] == "75/75"
+                assert "CV page 1" in evidence.loc["Docker (75%)", "Evidence (from CV)"]
                 ui.text_input(key=f"result_query_{job.id}").input("candidate-1").run()
                 assert not ui.exception
-                assert any(m.value == "25/100" for m in ui.metric)
-                assert any("SQL · 25/25 pts" in expander.label for expander in ui.expander)
+                assert any("25 / 100" in element.value for element in ui.get("html"))
+                assert "25/25" in ui.table[0].value["Points"].values
+                sql_cv = next(row["CV"] for row in rows if row["Filename"] == "candidate-1.pdf")
+                ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Extracted Info"
+                ui.run()
+                assert not ui.exception
+                assert ui.json
+                ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Original CV"
+                ui.run()
+                assert not ui.exception
+                assert any(
+                    button.proto.label == "Download original CV"
+                    for button in ui.get("download_button")
+                )
+                ui.session_state[f"ats_job_tabs_{job.id}"] = "Pipeline Logs"
+                ui.run()
+                assert not ui.exception
+                assert "Reading CV" in ui.dataframe[0].value["Stage"].values
             else:
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

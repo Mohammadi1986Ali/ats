@@ -55,10 +55,15 @@ def candidate_results(job, items, scores, criteria_ready):
         results.append({
             "CV ID": item["CV"],
             "Filename": item["Filename"],
+            "Candidate name": item.get("Candidate name") or "",
             "Application": item["Application"],
             "Status": state,
             "Stage": stage,
             "Score": score.documented_weight if score else None,
+            "Verified requirements": " ".join(
+                finding["name"] for finding in getattr(score, "criterion_breakdown", ())
+                if finding["evidence_status"] == "EVIDENCED"
+            ),
             "Classification": evidence_classification(
                 score.documented_weight, score.review_weight,
                 job.good_threshold, job.medium_threshold,
@@ -82,7 +87,9 @@ def filter_results(results, query, selection):
     return [
         row for row in results
         if (selection == "All CVs" or selection in {row["Status"], row["Classification"]})
-        and query in f'{row["Filename"]} {row["CV ID"]} {row["Application"]}'.casefold()
+        and any(query in str(row.get(field, "")).casefold() for field in (
+            "Filename", "CV ID", "Application", "Candidate name", "Verified requirements",
+        ))
     ]
 
 

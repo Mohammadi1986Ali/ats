@@ -180,7 +180,7 @@ def candidate_review(ats):
     )
     vacancies = ats.vacancies.list()
     if not vacancies:
-        st.info("Create a job in Job Management before reviewing candidates.")
+        st.info("Create a job in Jobs before reviewing candidates.")
         return
     requested = st.session_state.get("hr_review_job")
     index = next((i for i, job in enumerate(vacancies) if job.id == requested), 0)

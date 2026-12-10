@@ -43,9 +43,9 @@ ats = Runtime(Settings(data_dir=Path({str(ats.storage.directory.parent)!r})))
 def test_empty_dashboard_ui(ats):
     app = page(ats, "dashboard")
     assert not app.exception
-    assert not app.metric
+    assert [metric.value for metric in app.metric] == ["0"] * 5
     assert any("Create a job" in info.value for info in app.info)
-    assert app.button[0].label == "Create a job"
+    assert any(button.label == "Add Job" for button in app.button)
 
 
 def test_create_and_edit_vacancy_ui(ats):
@@ -121,20 +121,38 @@ def test_entrypoint_navigation(tmp_path, monkeypatch):
     assert Path(tmp_path / "ats.sqlite3").exists()
 
 
-def test_initialized_entrypoint_navigation(ats, vacancy, monkeypatch):
+def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     import streamlit as st
 
     st.cache_resource.clear()
     monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     assert not app.exception
-    assert app.title[0].value == "Dashboard"
-    app.sidebar.radio[0].set_value("Job Management").run()
+    assert app.title[0].value == "Dashboard – Overview"
+    menu = ["Dashboard", "Jobs", "Candidates", "Pipeline Monitor", "Models", "Settings"]
+    assert [button.label for button in app.sidebar.button] == menu
+    app.button(key=f"open_job_{vacancy.id}").click().run()
     assert not app.exception
-    assert app.title[0].value == "Job Management"
-    app.sidebar.radio[0].set_value("Candidate Management").run()
-    assert not app.exception
-    assert app.title[0].value == "Candidate Management"
+    assert app.title[0].value == vacancy.title
+    assert [button.label for button in app.sidebar.button] == menu
+    assert [tab.label for tab in app.tabs] == [
+        "Candidates (0)", "JD Requirements", "Analytics", "Pipeline Logs",
+    ]
+    app.sidebar.button(key="nav_dashboard").click().run()
+    assert app.title[0].value == "Dashboard – Overview"
+    assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success
+    for label in menu[1:]:
+        app.sidebar.button(key=f"nav_{label.lower().replace(' ', '_')}").click().run()
+        assert not app.exception
+        assert app.title[0].value == label
+        if label == "Candidates":
+            assert [tab.label for tab in app.tabs] == [
+                "Applications", "HR Candidate Review", "CV Analysis",
+            ]
+        if label == "Pipeline Monitor":
+            assert "sample.pdf" in app.dataframe[0].value["CV"].values
+        if label == "Models":
+            assert any(button.label == "Test Model" for button in app.button)
     st.cache_resource.clear()
 
 
@@ -263,6 +281,6 @@ def test_dashboard_navigates_to_unfinished_job(ats, vacancy, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     next(button for button in app.button if button.key == f"configure_{vacancy.id}").click().run()
     assert not app.exception
-    assert app.sidebar.radio[0].value == "Job Management"
+    assert app.title[0].value == "Jobs"
     assert app.header[0].value == "AI Job Requirements"
     st.cache_resource.clear()
