@@ -20,7 +20,7 @@ def cv_analysis_page(ats):
     )
     vacancies = ats.vacancies.list()
     if not vacancies:
-        st.info("Create a vacancy in Jobs and upload CVs in Candidates to start.")
+        st.info("Create a vacancy in Jobs and upload CVs in Applicants to start.")
         return
     vacancy = st.selectbox(
         "Vacancy",
@@ -36,7 +36,7 @@ def cv_analysis_page(ats):
     else:
         st.warning(status.message)
     if not rows:
-        st.info("No uploaded CVs for this vacancy. Upload PDF/DOCX files in Candidates.")
+        st.info("No uploaded CVs for this vacancy. Upload PDF/DOCX files in Applicants.")
     else:
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         choices = {row["Document"]: row for row in rows}

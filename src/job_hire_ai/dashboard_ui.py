@@ -4,7 +4,6 @@ import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from html import escape
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -37,6 +36,7 @@ RESULT_FILTERS = (
     "All CVs", "Scored", *CLASSIFICATIONS, "Queued", "Running", "Waiting", "Failed",
 )
 PAGE_SIZE = 5
+JOBS_PER_PAGE = 10
 
 
 def open_job_page(page, job_id=None, *, create=False):
@@ -45,14 +45,17 @@ def open_job_page(page, job_id=None, *, create=False):
         st.session_state.dashboard_job_id = job_id
     if page == "Jobs":
         st.session_state.show_create_vacancy = create
+        st.session_state.jobs_detail_id = job_id
     if job_id is not None:
         st.session_state.workspace_job_id = job_id
-        if page == "Jobs":
-            st.session_state.job_status_filter = "All"
 
 
 def dashboard(ats):
-    st.html(Path(__file__).with_name("dashboard.css"))
+    with st.container(key="ats_dashboard"):
+        _dashboard_page(ats)
+
+
+def _dashboard_page(ats):
     jobs = ats.vacancies.list()
     selected_id = st.session_state.get("dashboard_job_id")
     job = next((job for job in jobs if job.id == selected_id), None)
@@ -62,7 +65,7 @@ def dashboard(ats):
         return
 
     st.button(
-        "All jobs", icon=":material/work_outline:", key="dashboard_back",
+        "Dashboard", icon=":material/arrow_back:", key="dashboard_back", type="tertiary",
         on_click=open_job_page, args=("Dashboard",),
     )
     heading, actions = st.columns([3, 2], vertical_alignment="center")
@@ -80,28 +83,23 @@ def dashboard(ats):
     upload.button(
         "Upload CVs" if job.status == "Active" else "View CVs",
         icon=":material/upload_file:", type="primary", key=f"upload_{job.id}", width="stretch",
-        on_click=open_job_page, args=("Candidates", job.id),
+        on_click=open_job_page, args=("Applicants", job.id),
     )
     _job_details(ats, job)
 
 
 def _overview(ats, jobs):
-    heading, model, refresh = st.columns([5, 1.7, 1], vertical_alignment="center")
-    with heading:
-        st.title("Dashboard – Overview")
-        st.caption("All jobs, candidates, and processing status")
-    status = ats.provider.check()
-    color = "green" if status.available else "amber" if status.connected else "gray"
-    model_label = status.model if status.available else "Model unavailable"
-    if not status.connected:
-        model_label = "Offline"
-    model.html(
-        f'<div class="ats-model" title="{escape(status.message)}">'
-        f'<span class="ats-dot ats-{color}"></span> Local AI (Ollama)'
-        f'<small>{escape(model_label)}</small>'
-        '</div>'
-    )
-    refresh.button("Refresh", icon=":material/refresh:", key="dashboard_refresh", width="stretch")
+    with st.container(key="ats_dashboard_header"):
+        heading, actions = st.columns([5, 2], vertical_alignment="center")
+        heading.title("Dashboard")
+        refresh, add = actions.columns(2, gap="small")
+        refresh.button(
+            "Refresh", icon=":material/refresh:", key="dashboard_refresh", width="stretch",
+        )
+        add.button(
+            "New job", icon=":material/add:", type="primary", width="stretch",
+            on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
+        )
 
     _, items = ats.pipeline.overview()
     by_job = defaultdict(list)
@@ -122,45 +120,49 @@ def _overview(ats, jobs):
     scored = sum(s["scored"] for s in summaries.values())
     failed = sum(s["failed"] for s in summaries.values())
     classifications = sum((s["classes"] for s in summaries.values()), Counter())
-    metrics = (
-        ("Total Jobs", len(jobs), "blue", "work_outline"),
-        ("Total CVs", total, "violet", "description"),
-        ("Fully Scored CVs", scored, "green", "check_circle"),
-        ("Processing", total - scored - failed, "amber", "pending"),
-        ("Failed", failed, "red", "warning"),
-    )
-    for column, (label, value, color, icon) in zip(st.columns(5), metrics, strict=True):
-        with column, st.container(key=f"ats_metric_{color}", border=True):
-            st.metric(f":material/{icon}:  {label}", value)
-
-    progress, classes, trend = st.columns([1, 1.08, 1.1])
-    with progress, st.container(border=True, key="ats_overall_progress"):
-        st.markdown("#### Overall Processing Progress")
-        _progress(scored, total)
-    with classes, st.container(border=True, key="ats_overall_classes"):
-        st.markdown("#### Candidate Classification (All Jobs)")
-        _classification_chart(classifications)
-    with trend, st.container(border=True, key="ats_overall_trend"):
-        st.markdown("#### Processing Trend (Last 7 Days)")
-        _trend(dates)
-
-    with st.container(border=True, key="ats_jobs_panel"):
-        title, search, add = st.columns([3, 2, 1], vertical_alignment="center")
-        title.markdown(f"### :material/work_outline: Jobs ({len(jobs)})")
-        query = search.text_input(
-            "Search job by title", placeholder="Search job by title…",
-            label_visibility="collapsed", key="dashboard_job_search",
-        ).strip().casefold()
-        add.button(
-            "Add Job", icon=":material/add:", type="primary", width="stretch",
-            on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
+    with st.container(border=True, key="ats_dashboard_metrics"):
+        metrics = (
+            ("Total Jobs", len(jobs)),
+            ("Total CVs", total),
+            ("Fully Scored CVs", scored),
+            ("Processing", total - scored - failed),
+            ("Failed", failed),
         )
-        if not jobs:
-            st.info("Create a job and add its description to start reviewing CVs.")
-        elif matching := [job for job in jobs if query in job.title.casefold()]:
-            _jobs_table(matching, summaries)
-        else:
-            st.info("No jobs match your search.")
+        for column, (label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
+            column.metric(label, value)
+
+    st.subheader("Jobs")
+    with st.container(key="ats_dashboard_filters"):
+        tabs, search = st.columns([2, 3], vertical_alignment="center")
+        status = tabs.segmented_control(
+            "Job status", ["All jobs", "Active", "Archived"], default="All jobs",
+            label_visibility="collapsed", key="dashboard_job_status",
+            on_change=_set_state, args=("dashboard_job_page", 1),
+        )
+        query = search.text_input(
+            "Search by job title", placeholder="Search by job title", icon=":material/search:",
+            label_visibility="collapsed", key="dashboard_job_search",
+            on_change=_set_state, args=("dashboard_job_page", 1),
+        ).strip().casefold()
+    matching = [
+        job for job in jobs
+        if status in {None, "All jobs", job.status} and query in job.title.casefold()
+    ]
+    if not jobs:
+        st.info("Create a job and add its description to start reviewing CVs.")
+    elif matching:
+        _jobs_table(matching, summaries)
+    else:
+        st.info("No jobs match your filters.")
+
+    if total:
+        analytics = st.expander(
+            "Scoring analytics", icon=":material/monitoring:",
+            key="dashboard_analytics", on_change="rerun",
+        )
+        if analytics.open:
+            with analytics:
+                _analytics(scored, total, classifications, dates)
 
 
 def _summary(results):
@@ -250,8 +252,8 @@ def _trend(dates):
                             {"field": "CVs scored", "type": "quantitative"}],
             },
             "layer": [
-                {"mark": {"type": "area", "color": "#82baff", "opacity": 0.32}},
-                {"mark": {"type": "line", "color": "#065fff",
+                {"mark": {"type": "area", "color": "#8bcfc5", "opacity": 0.30}},
+                {"mark": {"type": "line", "color": "#087568",
                           "point": {"filled": True, "size": 44}}},
             ],
         },
@@ -259,48 +261,70 @@ def _trend(dates):
     )
 
 
+def _analytics(scored, total, classifications, dates):
+    results, activity = st.columns([1, 1.4])
+    with results:
+        st.markdown("#### CV classifications")
+        _classification_chart(classifications)
+        st.caption("Scoring progress")
+        _progress(scored, total)
+    with activity:
+        st.markdown("#### CVs scored in the last 7 days")
+        _trend(dates)
+
+
 def _jobs_table(jobs, summaries):
-    with st.container(key="ats_job_rows"):
-        name, values, actions = st.columns([2.5, 6.7, 0.65], vertical_alignment="center")
-        name.html('<div class="ats-table-heading">Job (Role)</div>')
-        values.html(
+    page_key = "dashboard_job_page"
+    page_count = (len(jobs) + JOBS_PER_PAGE - 1) // JOBS_PER_PAGE
+    page = min(st.session_state.get(page_key, 1), page_count)
+    start = (page - 1) * JOBS_PER_PAGE
+    visible = jobs[start:start + JOBS_PER_PAGE]
+    with st.container(key="ats_jobs_panel", border=True):
+        st.html(
             '<div class="ats-job-grid ats-table-heading">'
-            + "".join(f"<span>{label}</span>" for label in (
-                "Status", "Total CVs", "Scoring Progress", "Good", "Medium", "Weak", "Review",
-                "Last Updated",
-            ))
-            + "</div>"
+            '<span>Job title</span><span>Status</span><span>CVs</span>'
+            '<span>Scoring</span><span>Actions</span></div>'
         )
-        actions.html('<div class="ats-table-heading">Actions</div>')
-        for job in jobs:
+        for job in visible:
             with st.container(key=f"ats_job_row_{job.id}"):
-                name, values, actions = st.columns([2.5, 6.7, 0.65], vertical_alignment="center")
-                name.button(
-                    _literal_markdown(job.title), key=f"open_job_{job.id}", width="stretch",
-                    on_click=open_job_page, args=("Dashboard", job.id),
-                )
                 summary = summaries[job.id]
                 scored, total = summary["scored"], summary["total"]
                 percent = round(100 * scored / total) if total else 0
-                badges = "".join(
-                    f'<span data-label="{label}">{_pill(summary["classes"][label], color)}</span>'
-                    for label, (color, _) in CLASSIFICATIONS.items()
-                )
-                updated = job.updated_at
-                updated = (updated.replace(tzinfo=UTC) if updated.tzinfo is None else updated)
-                updated = updated.astimezone()
-                values.html(
-                    '<div class="ats-job-grid">'
+                department = f" · {job.department}" if job.department else ""
+                st.html(
+                    '<div class="ats-job-grid ats-job-data">'
+                    f'<div><div class="job-directory-title">{escape(job.title)}</div>'
+                    f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div></div>'
                     f'<span data-label="Status">{_status(job.status)}</span>'
-                    f'<strong data-label="Total CVs">{total}</strong>'
-                    f'<div data-label="Scoring progress">{percent}% ({scored}/{total})'
-                    f'{_bar(percent, "CV scoring progress")}</div>{badges}'
-                    f'<time data-label="Last updated">{updated:%b %d, %Y %H:%M}</time></div>'
+                    f'<strong data-label="CVs">{total:,}</strong>'
+                    f'<div data-label="Scoring"><span>{scored:,} of {total:,}</span>'
+                    f'{_bar(percent, "CV scoring progress")}</div></div>'
                 )
-                actions.button(
-                    "", icon=":material/edit:", help=f"Edit {job.title}",
-                    key=f"configure_{job.id}", on_click=open_job_page,
-                    args=("Jobs", job.id),
+                with st.container(key=f"ats_job_actions_{job.id}"):
+                    edit, view = st.columns([1, 1.35], gap="small")
+                    edit.button(
+                        "Edit", help=f"Edit {job.title}", key=f"configure_{job.id}",
+                        on_click=open_job_page, args=("Jobs", job.id), type="tertiary",
+                        width="stretch",
+                    )
+                    view.button(
+                        "View", help=f"View {job.title}", key=f"open_job_{job.id}",
+                        on_click=open_job_page, args=("Dashboard", job.id), width="stretch",
+                    )
+    with st.container(key="ats_jobs_footer"):
+        count, controls = st.columns([4, 2], vertical_alignment="center")
+        count.caption(f"Showing {start + 1}–{start + len(visible)} of {len(jobs)} jobs")
+        if page_count > 1:
+            previous, number, following = controls.columns(3, vertical_alignment="center")
+            previous.button(
+                "", icon=":material/chevron_left:", help="Previous jobs page", disabled=page == 1,
+                key="dashboard_jobs_previous", on_click=_set_state, args=(page_key, page - 1),
+            )
+            number.caption(f"{page} / {page_count}")
+            following.button(
+                "", icon=":material/chevron_right:", help="Next jobs page",
+                disabled=page == page_count, key="dashboard_jobs_next",
+                on_click=_set_state, args=(page_key, page + 1),
                 )
 
 
@@ -317,41 +341,23 @@ def _job_details(ats, job):
     results, snapshots = candidate_results(job, items, scores, approved is not None)
     summary = _summary(results)
     criteria = (approved or draft).criteria if approved or draft else []
-    progress, results_column, requirements = st.columns([1.3, 1.1, 1])
-    with progress, st.container(border=True, key="ats_detail_progress"):
-        st.markdown("#### CV Processing Progress")
-        _progress(summary["scored"], summary["total"])
+    with st.container(border=True, key="ats_detail_progress"):
+        progress, breakdown = st.columns([1.3, 2], vertical_alignment="center")
+        with progress:
+            st.markdown("**CV processing**")
+            _progress(summary["scored"], summary["total"])
         stages = (
             ("Extract", sum(item.get("PROFILE_EXTRACTION") == "COMPLETED" for item in items)),
             ("Match", sum(item.get("MATCHING") == "COMPLETED" for item in items)),
             ("Score", summary["scored"]),
         )
-        for column, (label, count) in zip(st.columns(3), stages, strict=True):
+        for column, (label, count) in zip(breakdown.columns(3), stages, strict=True):
             done = count > 0 and count == len(items)
             stage_class, check = (" ats-stage-done", "✓ ") if done else ("", "")
             column.html(
                 f'<div class="ats-stage{stage_class}"><strong>{check}{label}</strong>'
                 f'<small>{count} / {len(items)}</small></div>'
             )
-    with results_column, st.container(border=True, key="ats_detail_classes"):
-        st.markdown("#### CV Results")
-        _classification_chart(summary["classes"])
-    with requirements, st.container(border=True, key="ats_detail_requirements"):
-        st.markdown("#### Job Requirements (JD)")
-        st.html(
-            '<dl class="ats-requirements">'
-            f'<div><dt>Requirements</dt><dd>{len(criteria)}</dd></div>'
-            f'<div><dt>Total weight</dt><dd>{sum(c.weight or 0 for c in criteria)}%</dd></div>'
-            '<div><dt>Status</dt><dd>'
-            f'{"Approved" if approved else "Draft" if draft else "Awaiting analysis"}</dd></div>'
-            '</dl>'
-        )
-        if criteria:
-            top = sorted(criteria, key=lambda criterion: criterion.weight or 0, reverse=True)[:5]
-            st.html(f'<p class="ats-top-skills"><strong>Top requirements</strong> '
-                    f'{escape(", ".join(c.name for c in top))}</p>')
-        if not approved:
-            st.caption("Approve requirements in Edit Job to enable scoring.")
 
     candidates, jd, analytics, pipeline = st.tabs(
         [f"Candidates ({len(results)})", "JD Requirements", "Analytics", "Pipeline Logs"],
@@ -361,7 +367,15 @@ def _job_details(ats, job):
         with candidates:
             _candidates(ats, job, results, items, snapshots)
     if jd.open:
-        with jd:
+        with jd, st.container(border=True):
+            st.markdown("#### Job requirements")
+            state = "Approved" if approved else "Draft" if draft else "Awaiting analysis"
+            st.caption(
+                f'{state} · {len(criteria)} requirements · '
+                f'{sum(c.weight or 0 for c in criteria)}% total weight'
+            )
+            if not approved:
+                st.info("Approve requirements in Edit Job to enable scoring.")
             if criteria:
                 _dataframe([
                     {"Requirement": c.name, "Weight": c.weight, "Type": c.requirement_type.title(),
@@ -371,9 +385,11 @@ def _job_details(ats, job):
             st.text(job.description)
     if analytics.open:
         with analytics, st.container(border=True):
-            st.markdown("#### CVs scored per day")
-            _trend([snapshots[row["CV ID"]].created_at for row in results
-                    if row["Status"] == "Scored"])
+            _analytics(
+                summary["scored"], summary["total"], summary["classes"],
+                [snapshots[row["CV ID"]].created_at for row in results
+                 if row["Status"] == "Scored"],
+            )
     if pipeline.open:
         with pipeline:
             if items:
@@ -387,7 +403,12 @@ def _candidates(ats, job, results, items, snapshots):
     if not results:
         st.info("Uploaded CVs will appear here as soon as they enter the queue.")
         return
-    table, detail = st.columns([1, 1.32])
+    with st.container(key="ats_cv_workspace"):
+        _candidate_workspace(ats, job, results, items, snapshots)
+
+
+def _candidate_workspace(ats, job, results, items, snapshots):
+    table, detail = st.columns([1, 1.35], gap="medium")
     with table, st.container(border=True, key="ats_candidate_table"):
         search, filters = st.columns([2, 1])
         query = search.text_input(
@@ -425,8 +446,7 @@ def _candidates(ats, job, results, items, snapshots):
                     _literal_markdown(row["Filename"]), key=f"inspect_cv_{document_id}",
                     width="stretch",
                     on_click=_set_state, args=(selection_key, document_id),
-                    icon=":material/check_box:" if row is active
-                    else ":material/check_box_outline_blank:",
+                    icon=":material/chevron_right:" if row is active else ":material/description:",
                     help=row["Candidate name"] or row["Filename"],
                 )
                 classification = row["Classification"]

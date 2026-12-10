@@ -1,4 +1,5 @@
 import io
+from html import escape
 
 import pandas as pd
 import pymupdf
@@ -110,71 +111,134 @@ def _weighting_fields(prefix, vacancy=None):
 
 
 def jobs(ats):
-    st.title("Jobs")
-    with st.expander(
-        "Create vacancy",
-        expanded=st.session_state.get("show_create_vacancy", False) or not ats.vacancies.list(),
-    ):
-        with st.form("create_vacancy", clear_on_submit=True):
-            title, department, description, jd_upload = vacancy_fields("new")
-            default, rules = _weighting_fields("new")
-            submitted = st.form_submit_button("Create vacancy", type="primary")
-        if submitted:
-            try:
-                if not default:
-                    from job_hire_ai.services.criteria_service import parse_manual_weights
-
-                    parse_manual_weights(rules)
-                description = uploaded_description(ats, description, jd_upload)
-                vacancy = ats.vacancies.create(
-                    validated_vacancy(title, department, description, default, rules)
-                )
-                st.session_state.pop("show_create_vacancy", None)
-                st.session_state.workspace_job_id = vacancy.id
-                try:
-                    _configure_jd_weighting(ats, vacancy.id)
-                except ATSError as exc:
-                    st.warning(
-                        f"Job saved, but JD criteria could not be activated: {exc}. "
-                        "Use the retry control below after reviewing the draft."
-                    )
-                else:
-                    notify("Job created with JD-time weighting configuration.")
-            except ATSError as exc:
-                st.error(str(exc))
-    status = st.selectbox("Status filter", ["All", "Active", "Archived"], key="job_status_filter")
-    vacancies = ats.vacancies.list(None if status == "All" else status)
-    if not vacancies:
-        st.info("No vacancies match this filter.")
+    # Keep the list filters while its widgets are hidden on a job's detail page.
+    for key in ("job_directory_status", "job_title_search"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+    vacancies = ats.vacancies.list()
+    detail_id = st.session_state.get("jobs_detail_id")
+    vacancy = next((job for job in vacancies if job.id == detail_id), None)
+    if st.session_state.get("show_create_vacancy") or vacancy is not None:
+        st.button(
+            "All jobs", icon=":material/arrow_back:", key="jobs_back",
+            on_click=open_job_page, args=("Jobs",),
+        )
+        st.title("Jobs")
+        if vacancy is None:
+            _create_job(ats)
+        else:
+            if warning := st.session_state.pop("job_creation_warning", None):
+                st.warning(warning)
+            _job_details(ats, vacancy)
         return
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "ID": v.id,
-                    "Title": v.title,
-                    "Department": v.department,
-                    "Status": v.status,
-                    "Created": v.created_at,
-                    "Updated": v.updated_at,
-                }
-                for v in vacancies
-            ]
+
+    heading, action = st.columns([4, 1], vertical_alignment="center")
+    heading.title("Jobs")
+    action.button(
+        "New job", icon=":material/add:", type="primary", width="stretch",
+        key="jobs_create", on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
+    )
+    if not vacancies:
+        st.info("No jobs yet. Select New job to add one.")
+        return
+
+    archived = sum(job.status == "Archived" for job in vacancies)
+    filters, search = st.columns([2, 3], vertical_alignment="center")
+    status = filters.segmented_control(
+        "Job status", ["All", "Archived"], default="All", key="job_directory_status",
+        format_func=lambda value: (
+            f"All jobs ({len(vacancies)})" if value == "All" else f"Archived ({archived})"
         ),
-        hide_index=True,
-        width="stretch",
+        label_visibility="collapsed",
     )
-    requested = st.session_state.get("workspace_job_id")
-    initial = next((index for index, v in enumerate(vacancies) if v.id == requested), 0)
-    vacancy = st.selectbox(
-        "View / edit vacancy",
-        vacancies,
-        format_func=vacancy_label,
-        index=initial,
-        key=f"selected_job_{status}_{requested}",
+    query = search.text_input(
+        "Search by job title", placeholder="Search by job title", icon=":material/search:",
+        label_visibility="collapsed", key="job_title_search",
+    ).strip().casefold()
+    visible = [
+        job for job in vacancies
+        if (status != "Archived" or job.status == status) and query in job.title.casefold()
+    ]
+    if not visible:
+        st.info("No jobs match your search." if query else "No archived jobs.")
+        return
+    counts = ats.applications.applicant_counts()
+    layout = [4, 1.25, 1.25, 2.75]
+    with st.container(border=True, key="ats_job_directory"):
+        with st.container(key="job_directory_header"):
+            for column, label in zip(
+                st.columns(layout), ("Job title", "Status", "Applicants", "Actions"), strict=True,
+            ):
+                column.markdown(f"**{label}**")
+        for job in visible:
+            with st.container(key=f"job_directory_row_{job.id}"):
+                title, state, applicants, actions = st.columns(layout, vertical_alignment="center")
+                department = f" · {job.department}" if job.department else ""
+                title.html(
+                    f'<div class="job-directory-title">{escape(job.title)}</div>'
+                    f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div>'
+                )
+                active = job.status == "Active"
+                state.badge(job.status, color="green" if active else "gray")
+                count = counts.get(job.id, 0)
+                count_label = "applicant" if count == 1 else "applicants"
+                applicants.html(
+                    f'<span class="job-directory-count" data-label="{count_label}" '
+                    f'aria-label="{count} {count_label}">'
+                    f'{count:,}</span>'
+                )
+                toggle, view = actions.columns(2, gap="small")
+                if toggle.button(
+                    "Archive" if active else "Reactivate", key=f"jobs_status_{job.id}",
+                    help=f"{'Archive' if active else 'Reactivate'} {job.title}", type="tertiary",
+                ):
+                    _set_job_status(ats, job)
+                view.button(
+                    "View", key=f"jobs_view_{job.id}", help=f"View {job.title}",
+                    on_click=open_job_page, args=("Jobs", job.id), width="stretch",
+                )
+    st.caption(f"Showing {len(visible):,} of {len(vacancies):,} jobs")
+
+
+def _create_job(ats):
+    st.subheader("New job")
+    with st.form("create_vacancy", clear_on_submit=True):
+        title, department, description, jd_upload = vacancy_fields("new")
+        default, rules = _weighting_fields("new")
+        submitted = st.form_submit_button("Create vacancy", type="primary")
+    if not submitted:
+        return
+    try:
+        if not default:
+            from job_hire_ai.services.criteria_service import parse_manual_weights
+
+            parse_manual_weights(rules)
+        description = uploaded_description(ats, description, jd_upload)
+        vacancy = ats.vacancies.create(
+            validated_vacancy(title, department, description, default, rules)
+        )
+    except ATSError as exc:
+        st.error(str(exc))
+        return
+    open_job_page("Jobs", vacancy.id)
+    try:
+        _configure_jd_weighting(ats, vacancy.id)
+    except ATSError as exc:
+        st.session_state.job_creation_warning = (
+            f"Job saved, but JD criteria could not be activated: {exc}. "
+            "Use the retry control below after reviewing the draft."
+        )
+        st.rerun()
+    notify("Job created with JD-time weighting configuration.")
+
+
+def _job_details(ats, vacancy):
+    title, action = st.columns([4, 1.5], vertical_alignment="center")
+    title.subheader(vacancy.title)
+    action.button(
+        "View applicants", icon=":material/group:", key=f"jobs_applicants_{vacancy.id}",
+        on_click=open_job_page, args=("Applicants", vacancy.id), width="stretch",
     )
-    st.session_state.workspace_job_id = vacancy.id
-    st.subheader(vacancy.title)
     st.text(vacancy.description)
     st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
     with st.form(f"edit_{vacancy.id}"):
@@ -208,13 +272,8 @@ def jobs(ats):
                 notify("Vacancy updated.")
         except ATSError as exc:
             st.error(str(exc))
-    target = "Archived" if vacancy.status == "Active" else "Active"
-    if st.button("Archive vacancy" if target == "Archived" else "Reactivate vacancy"):
-        try:
-            ats.vacancies.set_status(vacancy.id, target)
-            notify(f"Vacancy is now {target.lower()}. Historical applications are retained.")
-        except ATSError as exc:
-            st.error(str(exc))
+    if st.button("Archive vacancy" if vacancy.status == "Active" else "Reactivate vacancy"):
+        _set_job_status(ats, vacancy)
     st.caption(
         "Weighting: "
         + ("System default (not HR-approved)" if vacancy.weighting_mode == "DEFAULT"
@@ -228,6 +287,15 @@ def jobs(ats):
             st.error(str(exc))
     render_ai_requirements(ats, vacancy)
     _job_settings(ats, vacancy)
+
+
+def _set_job_status(ats, vacancy):
+    target = "Archived" if vacancy.status == "Active" else "Active"
+    try:
+        ats.vacancies.set_status(vacancy.id, target)
+        notify(f"Vacancy is now {target.lower()}. Historical applications are retained.")
+    except ATSError as exc:
+        st.error(str(exc))
 
 
 def _job_settings(ats, vacancy):
@@ -251,13 +319,13 @@ def _job_settings(ats, vacancy):
             try:
                 ats.deletion.delete_vacancies([vacancy.id])
                 st.session_state.pop("workspace_job_id", None)
+                st.session_state.pop("jobs_detail_id", None)
                 notify("Job deleted.")
             except ATSError as exc:
                 st.error(str(exc))
 
 
 def candidates(ats):
-    st.title("Candidates")
     vacancies = ats.vacancies.list()
     if not vacancies:
         st.info("Create a vacancy in Jobs before uploading CVs.")

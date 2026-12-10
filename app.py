@@ -3,6 +3,7 @@ import os
 import subprocess
 from datetime import timedelta
 from importlib.metadata import version
+from pathlib import Path
 
 import streamlit as st
 from alembic.config import Config
@@ -77,7 +78,8 @@ except ATSError as exc:
 
 
 
-def candidate_workspace(ats):
+def applicant_workspace(ats):
+    st.title("Applicants")
     applications, review, analysis = st.tabs(
         ["Applications", "HR Candidate Review", "CV Analysis"],
         key="candidate_workspace_tab", on_change="rerun",
@@ -95,7 +97,7 @@ def candidate_workspace(ats):
 
 @st.fragment(run_every=timedelta(seconds=4))
 def pipeline_monitor(ats):
-    st.title("Pipeline Monitor")
+    st.subheader("Pipeline Monitor")
     vacancies = {job.id: job.title for job in ats.vacancies.list()}
     job_id = st.selectbox(
         "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
@@ -117,7 +119,13 @@ def pipeline_monitor(ats):
 
 
 def models(ats):
-    st.title("Models")
+    st.subheader("Models")
+    status = ats.provider.check()
+    st.badge(
+        "Available" if status.available else "Model unavailable" if status.connected else "Offline",
+        color="green" if status.available else "orange" if status.connected else "gray",
+    )
+    st.caption(status.message)
     profiles = list(MODEL_PROFILES)
     default = next(
         (name for name, tag in MODEL_PROFILES.items() if tag == ats.ollama_settings.model), None
@@ -144,7 +152,6 @@ def models(ats):
 
 
 def local_settings(ats):
-    st.title("Settings")
     st.subheader("Local installation")
     st.text(f"Data directory: {ats.storage.directory.parent}")
     st.text(f"Database engine: {ats.db.engine.dialect.name}")
@@ -153,42 +160,43 @@ def local_settings(ats):
     st.caption("Local prototype · no authentication. Use on a trusted computer.")
 
 
+def dashboard_workspace(ats):
+    dashboard(ats)
+    if st.session_state.get("dashboard_job_id") is not None:
+        return
+    tools = st.expander(
+        "Dashboard tools", icon=":material/settings:", key="dashboard_tools", on_change="rerun",
+    )
+    if tools.open:
+        monitor, model, settings = tools.tabs(
+            ["Pipeline Monitor", "Models", "Settings"],
+            key="dashboard_tools_tab", on_change="rerun",
+        )
+        if monitor.open:
+            with monitor:
+                pipeline_monitor(ats)
+        if model.open:
+            with model:
+                models(ats)
+        if settings.open:
+            with settings:
+                local_settings(ats)
+
+
 pages = {
-    "Dashboard": (dashboard, "dashboard"),
+    "Dashboard": (dashboard_workspace, "dashboard"),
     "Jobs": (jobs, "work_outline"),
-    "Candidates": (candidate_workspace, "group"),
-    "Pipeline Monitor": (pipeline_monitor, "monitoring"),
-    "Models": (models, "memory"),
-    "Settings": (local_settings, "settings"),
+    "Applicants": (applicant_workspace, "group"),
 }
 page = st.session_state.get("navigation")
 if page not in pages:
     page = "Dashboard"
 
-st.html("""
-<style>
-[data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-    background: #edf3fc;
-    border-right: 1px solid #dce5f2;
-}
-.st-key-ats_navigation { gap: .35rem; }
-.st-key-ats_navigation button {
-    justify-content: flex-start;
-    border-radius: .6rem;
-    color: #233554;
-}
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
-    background: #075ef5;
-    border-color: #075ef5;
-    color: white;
-}
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
-    background: #084ccc;
-    border-color: #084ccc;
-}
-</style>
-""")
-st.sidebar.markdown("### :material/business_center: Job Hire AI ATS")
+st.html(Path(__file__).parent / "src" / "job_hire_ai" / "dashboard.css")
+st.sidebar.html(
+    '<div class="ats-brand"><span class="ats-brand-mark" aria-hidden="true">J</span>'
+    '<span>Job Hire AI</span></div>'
+)
 with st.sidebar.container(key="ats_navigation"):
     for label, (_, icon) in pages.items():
         st.button(

@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 from job_hire_ai.ai.provider import ModelStatus
 from job_hire_ai.ai.schemas import CriterionInput
 from job_hire_ai.errors import ATSError
+from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.settings import ROOT
 from job_hire_ai.ui import uploaded_description
 
@@ -45,14 +46,15 @@ def test_empty_dashboard_ui(ats):
     assert not app.exception
     assert [metric.value for metric in app.metric] == ["0"] * 5
     assert any("Create a job" in info.value for info in app.info)
-    assert any(button.label == "Add Job" for button in app.button)
+    assert any(button.label == "New job" for button in app.button)
 
 
 def test_create_and_edit_vacancy_ui(ats):
     app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
     app.text_input(key="new_t").input("Senior Java Developer")
     app.text_area(key="new_desc").input("Develop Java applications.")
-    app.button[0].click().run()
+    next(button for button in app.button if button.label == "Create vacancy").click().run()
     assert not app.exception
     vacancy = ats.vacancies.list()[0]
     assert vacancy.title == "Senior Java Developer"
@@ -66,6 +68,32 @@ def test_create_and_edit_vacancy_ui(ats):
     next(button for button in app.button if button.label == "Reactivate vacancy").click().run()
     assert not app.exception
     assert ats.vacancies.list()[0].status == "Active"
+
+
+def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
+    other = ats.vacancies.create(VacancyInput(title="Data Analyst", description="Analyze data."))
+    assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success
+    app = page(ats, "jobs")
+    assert not app.exception
+    assert not app.text_area
+    assert any('aria-label="1 applicant"' in item.value for item in app.get("html"))
+    app.text_input(key="job_title_search").input("DATA").run()
+    assert [button.key for button in app.button if button.label == "View"] == [
+        f"jobs_view_{other.id}",
+    ]
+    app.button(key=f"jobs_status_{other.id}").click().run()
+    assert ats.vacancies.list("Archived")[0].id == other.id
+    app.text_input(key="job_title_search").input("").run()
+    app.segmented_control(key="job_directory_status").set_value("Archived").run()
+    assert [button.key for button in app.button if button.label == "View"] == [
+        f"jobs_view_{other.id}",
+    ]
+    app.button(key=f"jobs_view_{other.id}").click().run()
+    assert app.text_input(key=f"edit_{other.id}_t").value == other.title
+    app.button(key="jobs_back").click().run()
+    assert app.segmented_control(key="job_directory_status").value == "Archived"
+    assert not app.text_area
+    assert not app.exception
 
 
 def test_jd_file_upload_uses_source_text_and_validates_encoding(ats, pdf, docx):
@@ -128,8 +156,8 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     assert not app.exception
-    assert app.title[0].value == "Dashboard – Overview"
-    menu = ["Dashboard", "Jobs", "Candidates", "Pipeline Monitor", "Models", "Settings"]
+    assert app.title[0].value == "Dashboard"
+    menu = ["Dashboard", "Jobs", "Applicants"]
     assert [button.label for button in app.sidebar.button] == menu
     app.button(key=f"open_job_{vacancy.id}").click().run()
     assert not app.exception
@@ -139,25 +167,26 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
         "Candidates (0)", "JD Requirements", "Analytics", "Pipeline Logs",
     ]
     app.sidebar.button(key="nav_dashboard").click().run()
-    assert app.title[0].value == "Dashboard – Overview"
+    assert app.title[0].value == "Dashboard"
     assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success
-    for label in menu[1:]:
-        app.sidebar.button(key=f"nav_{label.lower().replace(' ', '_')}").click().run()
-        assert not app.exception
-        assert app.title[0].value == label
-        if label == "Candidates":
-            assert [tab.label for tab in app.tabs] == [
-                "Applications", "HR Candidate Review", "CV Analysis",
-            ]
-        if label == "Pipeline Monitor":
-            assert "sample.pdf" in app.dataframe[0].value["CV"].values
-        if label == "Models":
-            assert any(button.label == "Test Model" for button in app.button)
+    app.sidebar.button(key="nav_jobs").click().run()
+    assert not app.exception
+    assert app.title[0].value == "Jobs"
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    app.button(key=f"jobs_applicants_{vacancy.id}").click().run()
+    assert not app.exception
+    assert app.title[0].value == "Applicants"
+    assert [tab.label for tab in app.tabs] == [
+        "Applications", "HR Candidate Review", "CV Analysis",
+    ]
+    app.sidebar.button(key="nav_dashboard").click().run()
+    assert any(expander.label == "Dashboard tools" for expander in app.expander)
     st.cache_resource.clear()
 
 
 def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
     assert not app.exception
     assert any("Ollama disconnected" in warning.value for warning in app.warning)
     next(button for button in app.button if button.label == "Create New Draft").click().run()
@@ -215,6 +244,7 @@ def test_mocked_analysis_button_creates_unweighted_draft(ats, vacancy, monkeypat
         lambda self, _: AnalysisOutput(extraction, "llama3.2:1b", "test-digest", 1),
     )
     app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
     next(button for button in app.button if button.label == "Analyze Job Description").click().run()
     assert not app.exception
     draft = ats.criteria.history(vacancy.id)[0]
@@ -225,6 +255,7 @@ def test_mocked_analysis_button_creates_unweighted_draft(ats, vacancy, monkeypat
 def test_criteria_table_add_edit_delete_reorder(ats, vacancy):
     draft_id = ats.criteria.create_draft(vacancy.id)
     app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
     assert not app.exception
     key = app.data_editor[0].key
     app.session_state[key] = {
