@@ -1,50 +1,39 @@
-.stApp {
-    --ats-bg: #f3f6f7;
-    --ats-surface: #fff;
-    --ats-track: #e4eceb;
-    --ats-border: #dce5e7;
-    --ats-text: #172d35;
-    --ats-muted: #52666d;
-    --ats-accent: #087568;
-    --ats-accent-hover: #065b51;
-    --ats-tint: #e8f4f1;
-}
+/* Visual style intentionally mirrors project5-main/app.py:
+   default Streamlit typography + #d7dde5 borders + #fbfcfd metric surfaces + 8px radius. */
 
-.stApp:has(.st-key-ats_navigation) .stMain,
-.stMain:has(.st-key-ats_dashboard) {
-    background: var(--ats-bg);
-    color: var(--ats-text);
-}
-
-.stApp:has(.st-key-ats_navigation) header[data-testid="stHeader"] {
-    background: var(--ats-bg);
-}
-
+.block-container,
 .stApp:has(.st-key-ats_navigation) .stMainBlockContainer,
 .stMain:has(.st-key-ats_dashboard) .stMainBlockContainer {
-    max-width: 90rem;
-    padding: 3.75rem clamp(1.15rem, 3.2vw, 3.25rem) 2.5rem;
+    padding-top: 1.4rem !important;
 }
 
+/* Project5 metric card style — exact values from the reference app. */
+div[data-testid="stMetric"] {
+    border: 1px solid #d7dde5 !important;
+    border-radius: 8px !important;
+    padding: 12px 14px !important;
+    background: #fbfcfd !important;
+}
+
+/* Neutral application surfaces. */
+.stApp,
+.stMain,
+header[data-testid="stHeader"] {
+    background: #ffffff !important;
+}
+
+/* Sidebar is kept only because the ATS needs navigation. */
 [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-    max-width: 15rem;
-    background: var(--ats-surface);
-    border-right: 1px solid var(--ats-border);
-}
-
-[data-testid="stSidebar"]:has(.st-key-ats_navigation) [data-testid="stSidebarContent"] {
-    padding-inline: .25rem;
+    background: #ffffff !important;
+    border-right: 1px solid #d7dde5 !important;
 }
 
 .ats-brand {
     display: flex;
     align-items: center;
-    gap: .7rem;
+    gap: .6rem;
     margin: .2rem .15rem 1rem;
-    color: var(--ats-text);
-    font-size: 1.12rem;
-    font-weight: 720;
-    letter-spacing: -.025em;
+    font-weight: 600;
 }
 
 .ats-brand-mark {
@@ -52,86 +41,63 @@
     width: 2rem;
     aspect-ratio: 1;
     place-items: center;
-    border-radius: .55rem;
-    color: white;
-    background: var(--ats-accent);
+    border: 1px solid #d7dde5;
+    border-radius: 8px;
+    background: #fbfcfd;
+    color: inherit;
 }
 
 .st-key-ats_navigation button {
     justify-content: flex-start;
     text-align: left;
-    gap: .65rem;
-    border: 0;
-    border-radius: .55rem;
-    color: var(--ats-text);
-    font-weight: 560;
-    padding: .62rem .8rem;
-}
-.st-key-ats_navigation button > div {
-    justify-content: flex-start;
-    text-align: left;
+    border-radius: 8px !important;
 }
 
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"],
-.st-key-ats_navigation button:hover {
-    background: var(--ats-tint);
-    color: var(--ats-accent-hover);
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    color: inherit !important;
 }
 
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"],
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"] {
-    background: var(--ats-accent);
-    border-color: var(--ats-accent);
-    color: white;
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
+    background: #f5f7f9 !important;
+    border-color: #c9d0d9 !important;
+    color: inherit !important;
 }
 
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"]:hover,
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"]:hover {
-    background: var(--ats-accent-hover);
-    border-color: var(--ats-accent-hover);
+/* Project5-like neutral cards/panels. */
+.st-key-ats_dashboard_metrics,
+.st-key-ats_jobs_panel,
+.st-key-ats_detail_progress,
+.st-key-ats_candidate_table,
+.st-key-ats_result_detail,
+.st-key-ats_job_directory,
+.st-key-ats_overall_progress,
+.st-key-ats_overall_classes,
+.st-key-ats_overall_trend,
+.st-key-ats_detail_classes,
+.st-key-ats_detail_requirements {
+    border: 1px solid #d7dde5 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
 }
 
-.st-key-ats_dashboard button,
-.st-key-ats_navigation button {
-    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+/* Do not paint KPI containers with category colors. */
+[class*="st-key-ats_metric_"] {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 8px !important;
 }
 
-.st-key-ats_dashboard :is(h1, h2, h3) { color: var(--ats-text); letter-spacing: -.025em; }
-.st-key-ats_dashboard h1 { font-size: clamp(1.9rem, 3.4vw, 2.55rem); line-height: 1.12; }
-.st-key-ats_dashboard h2 { font-size: 1.26rem; }
-.st-key-ats_dashboard_header { padding-bottom: .65rem; }
-.st-key-ats_dashboard_header [data-testid="stHorizontalBlock"] { align-items: center; }
-
-.st-key-ats_dashboard_metrics, .st-key-ats_jobs_panel, .st-key-ats_detail_progress,
-.st-key-ats_candidate_table, .st-key-ats_result_detail, .st-key-ats_job_directory {
-    background: var(--ats-surface);
-    border: 1px solid var(--ats-border);
-    border-radius: .85rem;
+/* Tables use the same light neutral header surface. */
+.ats-table-heading,
+.ats-candidate-head,
+.st-key-job_directory_header {
+    background: #fbfcfd !important;
+    border-bottom: 1px solid #d7dde5;
+    color: inherit;
 }
-
-.st-key-ats_dashboard_metrics { padding: .95rem 1.15rem; }
-.st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] { gap: .75rem; }
-.st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p {
-    color: var(--ats-muted);
-    font-size: .83rem;
-    font-weight: 560;
-}
-.st-key-ats_dashboard_metrics [data-testid="stMetricValue"] {
-    color: var(--ats-text);
-    font-size: clamp(1.35rem, 3vw, 1.9rem);
-    font-weight: 680;
-    letter-spacing: -.04em;
-}
-
-.st-key-ats_dashboard_filters [data-baseweb="input"] { background: var(--ats-surface); }
-[data-testid="stSegmentedControl"] button:is([aria-pressed="true"], [data-testid$="Active"]) {
-    background: var(--ats-tint);
-    border-color: #b6d9d2;
-    color: var(--ats-accent-hover);
-}
-.st-key-ats_dashboard [data-baseweb="tab-highlight"] { background: var(--ats-accent); }
-.st-key-ats_dashboard [data-baseweb="tab"][aria-selected="true"] { color: var(--ats-accent-hover); }
-.st-key-ats_dashboard [data-baseweb="tab"] { padding-inline: .75rem; }
 
 .st-key-ats_jobs_panel {
     --job-fields: minmax(0, 3.3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
@@ -141,7 +107,8 @@
     overflow: hidden;
 }
 
-.ats-job-grid, [class*="st-key-ats_job_row_"] {
+.ats-job-grid,
+[class*="st-key-ats_job_row_"] {
     display: grid;
     align-items: center;
     column-gap: .85rem;
@@ -150,61 +117,46 @@
 .ats-table-heading {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .8rem 1.15rem;
-    background: #f6f9fa;
-    color: var(--ats-muted);
-    font-size: .76rem;
-    font-weight: 680;
-    letter-spacing: .035em;
-    text-transform: uppercase;
+    font-size: .78rem;
+    font-weight: 600;
 }
 
 [class*="st-key-ats_job_row_"] {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .85rem 1.15rem;
-    border-top: 1px solid #e8eff0;
+    border-top: 1px solid #eef1f4;
 }
+
 [class*="st-key-ats_job_row_"] > :first-child { grid-column: 1 / 5; }
 [class*="st-key-ats_job_row_"] > :nth-child(2) { grid-column: 5; }
-[class*="st-key-ats_job_row_"]:hover { background: #f7fbfa; }
-.ats-job-data { grid-template-columns: var(--job-fields); font-size: .88rem; }
-.ats-job-data .ats-bar { height: .28rem; max-width: 9rem; }
-[class*="st-key-ats_job_actions_"] button[data-testid="stBaseButton-secondary"] {
-    color: var(--ats-accent-hover);
-    border-color: #b6d9d2;
-    background: var(--ats-tint);
-}
-[class*="st-key-ats_job_actions_"] button:hover { border-color: var(--ats-accent); }
-.st-key-ats_jobs_footer [data-testid="stCaptionContainer"] { color: var(--ats-muted); }
+[class*="st-key-ats_job_row_"]:hover { background: #fbfcfd; }
 
-.ats-green { background: #e2f4e9; color: #17603d; --ats-dot: #2f9466; }
-.ats-amber { background: #fff4dc; color: #795615; --ats-dot: #c38a32; }
-.ats-red { background: #fbe8e8; color: #922f36; --ats-dot: #c75a62; }
-.ats-violet { background: #f1eafa; color: #5c3c91; --ats-dot: #8d71b5; }
-.ats-gray { background: #edf1f3; color: #465e67; --ats-dot: #8398a0; }
-.ats-blue { background: #e7f0fa; color: #25528a; --ats-dot: #5783b7; }
+.ats-job-data {
+    grid-template-columns: var(--job-fields);
+    font-size: .88rem;
+}
+
+.ats-job-data .ats-bar {
+    height: .3rem;
+    max-width: 9rem;
+}
+
+/* Only semantic statuses keep color. */
+.ats-green { background: #eef8f1; color: #25643a; --ats-dot: #49a766; }
+.ats-amber { background: #fff8e8; color: #7a5a18; --ats-dot: #d5a12b; }
+.ats-red { background: #fff1f2; color: #9b3440; --ats-dot: #d65b67; }
+.ats-violet { background: #f5f2f8; color: #655474; --ats-dot: #9a8aa8; }
+.ats-gray { background: #f2f4f7; color: #475467; --ats-dot: #98a2b3; }
+.ats-blue { background: #f0f4f8; color: #475467; --ats-dot: #7b8794; }
 
 .ats-pill {
     display: inline-block;
-    border-radius: 2rem;
-    padding: .18rem .58rem;
-    font-size: .76rem;
-    font-weight: 660;
+    border-radius: 8px;
+    padding: .18rem .48rem;
+    font-size: .79rem;
+    font-weight: 600;
     white-space: nowrap;
 }
-.ats-job-meta { margin-left: .6rem; color: var(--ats-muted); font-size: .85rem; }
-.ats-progress-label { color: var(--ats-muted); font-weight: 630; font-size: .86rem; }
-.ats-bar { height: .42rem; margin-top: .35rem; border-radius: 1rem; background: var(--ats-track); }
-.ats-bar span { display: block; height: 100%; background: var(--ats-accent); border-radius: inherit; }
-
-.ats-stage {
-    padding: .55rem;
-    background: #f3f7f7;
-    border-radius: .55rem;
-    text-align: center;
-    font-size: .82rem;
-}
-.ats-stage small { display: block; color: var(--ats-muted); }
-.ats-stage-done strong { color: var(--ats-accent-hover); }
 
 .ats-dot {
     display: inline-block;
@@ -214,7 +166,62 @@
     background: var(--ats-dot);
     margin-inline-end: .38rem;
 }
-.ats-chart { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; }
+
+.ats-job-meta {
+    margin-left: .6rem;
+    color: #667085;
+    font-size: .85rem;
+}
+
+.ats-progress-label {
+    color: #667085;
+    font-weight: 600;
+    font-size: .86rem;
+}
+
+.ats-bar {
+    height: .42rem;
+    margin-top: .35rem;
+    border-radius: 1rem;
+    background: #e7ebf0;
+    overflow: hidden;
+}
+
+.ats-bar span {
+    display: block;
+    height: 100%;
+    background: #7b8794;
+    border-radius: inherit;
+}
+
+.ats-stage,
+.ats-cv-stats > div {
+    padding: .55rem;
+    background: #fbfcfd;
+    border: 1px solid #d7dde5;
+    border-radius: 8px;
+}
+
+.ats-stage {
+    text-align: center;
+    font-size: .82rem;
+}
+
+.ats-stage small,
+.ats-cv-stats dt {
+    display: block;
+    color: #667085;
+}
+
+.ats-stage-done strong { color: #25643a; }
+
+.ats-chart {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .9rem;
+}
+
 .ats-donut {
     display: grid;
     width: clamp(5.5rem, 8vw, 7.5rem);
@@ -223,6 +230,7 @@
     place-items: center;
     border-radius: 50%;
 }
+
 .ats-donut > div {
     display: grid;
     place-content: center;
@@ -230,75 +238,101 @@
     width: 72%;
     height: 72%;
     border-radius: 50%;
-    background: var(--ats-surface);
+    background: #ffffff;
 }
+
 .ats-donut strong { font-size: 1.35rem; line-height: 1.05; }
-.ats-donut small { color: var(--ats-muted); font-size: .68rem; }
+.ats-donut small { color: #667085; font-size: .68rem; }
 .ats-chart ul { flex: 1 1 8rem; list-style: none; padding: 0; margin: 0; }
+
 .ats-chart li {
     display: flex;
     justify-content: space-between;
     padding: .24rem 0;
-    border-bottom: 1px solid var(--ats-border);
+    border-bottom: 1px solid #eef1f4;
     font-size: .83rem;
 }
-.ats-chart li:last-child { border-bottom: 0; }
-.ats-chart li small { color: var(--ats-muted); }
 
-.ats-candidate-head, .ats-candidate-data {
+.ats-chart li:last-child { border-bottom: 0; }
+.ats-chart li small { color: #667085; }
+
+.ats-candidate-head,
+.ats-candidate-data {
     display: grid;
     grid-template-columns: .65fr 1.15fr 1.2fr;
     align-items: center;
     gap: .4rem;
 }
+
 .ats-candidate-head {
     grid-template-columns: 2.1fr .65fr 1.15fr 1.2fr;
     padding: .55rem;
-    background: #f3f7f7;
-    border-radius: .4rem;
-    color: var(--ats-muted);
-    font-size: .76rem;
-    font-weight: 660;
+    border-radius: 8px;
+    font-size: .78rem;
+    font-weight: 600;
 }
-[class*="st-key-ats_candidate_row_"], [class*="st-key-ats_selected_row_"] {
-    border-bottom: 1px solid #e8eff0;
+
+[class*="st-key-ats_candidate_row_"],
+[class*="st-key-ats_selected_row_"] {
+    border-bottom: 1px solid #eef1f4;
     padding-block: .12rem;
 }
-[class*="st-key-ats_selected_row_"] { background: var(--ats-tint); border-radius: .45rem; }
+
+[class*="st-key-ats_selected_row_"] {
+    background: #fbfcfd;
+    border-radius: 8px;
+}
+
 [class*="st-key-inspect_cv_"] button {
     justify-content: flex-start;
     text-align: left;
     overflow-wrap: anywhere;
     border-color: transparent;
     background: transparent;
-    color: var(--ats-text);
+    color: inherit;
 }
-[class*="st-key-inspect_cv_"] button:hover { background: var(--ats-tint); color: var(--ats-accent); }
-.ats-cv-title { overflow-wrap: anywhere; font-size: 1.1rem; margin: 0; }
-.ats-cv-stats { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
-.ats-cv-stats > div { flex: 1 1 auto; background: #f3f7f7; border-radius: .5rem; padding: .4rem; }
-.ats-cv-stats dt { font-size: .72rem; color: var(--ats-muted); }
+
+[class*="st-key-inspect_cv_"] button:hover {
+    background: #fbfcfd;
+    color: inherit;
+}
+
+.ats-cv-title {
+    overflow-wrap: anywhere;
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+.ats-cv-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin: 0;
+}
+
+.ats-cv-stats > div { flex: 1 1 auto; padding: .4rem; }
+.ats-cv-stats dt { font-size: .72rem; }
 .ats-cv-stats dd { margin: 0; font-size: .85rem; }
+
 .st-key-ats_result_detail [data-testid="stTable"] { overflow-x: auto; }
 .st-key-ats_result_detail td { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .st-key-ats_job_directory { gap: 0; }
 .st-key-job_directory_header {
-    background: #f3f7f7;
-    color: var(--ats-muted);
-    border-radius: .45rem;
+    border-radius: 8px 8px 0 0;
     padding: .65rem .75rem;
 }
 .st-key-job_directory_header p { font-size: .78rem; }
-[class*="st-key-job_directory_row_"] { padding: .75rem; border-top: 1px solid #e8eff0; }
-.job-directory-title { font-weight: 680; color: var(--ats-text); overflow-wrap: anywhere; }
-.job-directory-meta { color: var(--ats-muted); font-size: .8rem; overflow-wrap: anywhere; }
-.job-directory-count { font-weight: 650; font-variant-numeric: tabular-nums; }
+[class*="st-key-job_directory_row_"] {
+    padding: .75rem;
+    border-top: 1px solid #eef1f4;
+}
+.job-directory-title { font-weight: 600; overflow-wrap: anywhere; }
+.job-directory-meta { color: #667085; font-size: .8rem; overflow-wrap: anywhere; }
+.job-directory-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 980px) {
-    .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] {
-        flex-direction: column;
-    }
+    .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] { flex-direction: column; }
     .st-key-ats_cv_workspace > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         width: 100%;
         flex: 1 1 auto;
@@ -306,195 +340,30 @@
 }
 
 @media (max-width: 730px) {
-    .st-key-ats_dashboard_header > [data-testid="stHorizontalBlock"],
-    .st-key-ats_dashboard_filters > [data-testid="stHorizontalBlock"] {
-        flex-wrap: wrap;
+    .ats-table-heading,
+    .ats-candidate-head,
+    .st-key-job_directory_header { display: none; }
+
+    [class*="st-key-ats_job_row_"] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .55rem;
     }
-    .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
-    .st-key-ats_dashboard_metrics [data-testid="stColumn"] { flex: 1 1 28%; min-width: 6rem; }
-    .ats-table-heading, .ats-candidate-head, .st-key-job_directory_header { display: none; }
-    [class*="st-key-ats_job_row_"] { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+
     [class*="st-key-ats_job_row_"] > :nth-child(n) { grid-column: 1; }
-    [class*="st-key-ats_job_actions_"] [data-testid="stHorizontalBlock"] {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .ats-job-data {
+        grid-template-columns: 1fr 1fr 1.35fr;
+        gap: .55rem;
     }
-    [class*="st-key-ats_job_actions_"] [data-testid="stColumn"] {
-        width: 100%;
-        min-width: 0;
-    }
-    .ats-job-data { grid-template-columns: 1fr 1fr 1.35fr; gap: .55rem; }
+
     .ats-job-data > :first-child { grid-column: 1 / -1; }
-    .ats-job-data [data-label]::before, .ats-candidate-data [data-label]::before {
+
+    .ats-job-data [data-label]::before,
+    .ats-candidate-data [data-label]::before {
         display: block;
         content: attr(data-label);
-        color: var(--ats-muted);
+        color: #667085;
         font-size: .72rem;
         font-weight: 500;
     }
-    .job-directory-count::after {
-        content: " " attr(data-label);
-        color: var(--ats-muted);
-        font-weight: 400;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .st-key-ats_dashboard button, .st-key-ats_navigation button { transition: none; }
-}
-
-
-/* project5 visual parity override: keep ATS behavior, simplify presentation */
-.stApp {
-    --ats-bg: #ffffff;
-    --ats-surface: #ffffff;
-    --ats-track: #e7ebf0;
-    --ats-border: #d7dde5;
-    --ats-text: #1f2937;
-    --ats-muted: #667085;
-    --ats-accent: #6b7280;
-    --ats-accent-hover: #4b5563;
-    --ats-tint: #fbfcfd;
-}
-
-.stApp:has(.st-key-ats_navigation) .stMain,
-.stMain:has(.st-key-ats_dashboard),
-.stApp:has(.st-key-ats_navigation) header[data-testid="stHeader"] {
-    background: #ffffff !important;
-}
-
-.stApp:has(.st-key-ats_navigation) .stMainBlockContainer,
-.stMain:has(.st-key-ats_dashboard) .stMainBlockContainer {
-    max-width: 90rem;
-    padding: 1.4rem 1.5rem 2rem !important;
-}
-
-[data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-    background: #fbfcfd !important;
-    border-right: 1px solid #d7dde5 !important;
-}
-
-.ats-brand-mark {
-    background: #6b7280 !important;
-}
-
-.st-key-ats_navigation button {
-    border-radius: 8px !important;
-    color: #1f2937 !important;
-}
-
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"],
-.st-key-ats_navigation button:hover {
-    background: #ffffff !important;
-    border: 1px solid #d7dde5 !important;
-    color: #1f2937 !important;
-}
-
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"],
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"] {
-    background: #ffffff !important;
-    border: 1px solid #d7dde5 !important;
-    color: #1f2937 !important;
-}
-
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"]:hover,
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"]:hover {
-    background: #f5f7f9 !important;
-    border-color: #c9d0d9 !important;
-    color: #1f2937 !important;
-}
-
-/* Cards now match project5: neutral surface, subtle border, 8px corners. */
-[class*="st-key-ats_metric_"],
-.st-key-ats_jobs_panel,
-.st-key-ats_overall_progress,
-.st-key-ats_overall_classes,
-.st-key-ats_overall_trend,
-.st-key-ats_detail_progress,
-.st-key-ats_detail_classes,
-.st-key-ats_detail_requirements,
-.st-key-ats_candidate_table,
-.st-key-ats_result_detail,
-.ats-panel,
-.ats-kpi,
-.ats-summary-card {
-    background: #fbfcfd !important;
-    border-color: #d7dde5 !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-}
-
-/* Remove colored KPI card fills. Keep semantic status pills only. */
-.st-key-ats_metric_blue,
-.st-key-ats_metric_violet,
-.st-key-ats_metric_green,
-.st-key-ats_metric_amber,
-.st-key-ats_metric_red {
-    background: #fbfcfd !important;
-}
-
-[class*="st-key-ats_metric_"] [data-testid="stMetricLabel"] p {
-    color: #667085 !important;
-    font-weight: 600 !important;
-}
-
-[class*="st-key-ats_metric_"] [data-testid="stMetricValue"] {
-    color: #1f2937 !important;
-    font-weight: 700 !important;
-}
-
-.ats-table-heading,
-.ats-candidate-head {
-    background: #fbfcfd !important;
-    border: 1px solid #d7dde5 !important;
-    border-radius: 8px !important;
-}
-
-[class*="st-key-ats_selected_row_"] {
-    background: #fbfcfd !important;
-    border-radius: 8px !important;
-}
-
-[class*="st-key-open_job_"] button,
-[class*="st-key-inspect_cv_"] button {
-    color: #1f2937 !important;
-}
-
-[class*="st-key-open_job_"] button:hover,
-[class*="st-key-inspect_cv_"] button:hover {
-    background: #fbfcfd !important;
-    border-color: #d7dde5 !important;
-    color: #1f2937 !important;
-}
-
-.ats-model,
-.ats-stage,
-.ats-cv-stats > div {
-    background: #fbfcfd !important;
-    border: 1px solid #d7dde5 !important;
-    border-radius: 8px !important;
-}
-
-.ats-bar span {
-    background: #7b8794 !important;
-}
-
-/* Streamlit controls inherit the same restrained project5 feel. */
-.stApp:has(.st-key-ats_navigation) [data-testid="stTextInput"] input,
-.stApp:has(.st-key-ats_navigation) [data-baseweb="select"] > div,
-.stApp:has(.st-key-ats_navigation) [data-testid="stFileUploaderDropzone"] {
-    border-color: #d7dde5 !important;
-    border-radius: 8px !important;
-    background: #ffffff !important;
-}
-
-.stApp:has(.st-key-ats_navigation) h1,
-.stApp:has(.st-key-ats_navigation) h2,
-.stApp:has(.st-key-ats_navigation) h3,
-.stApp:has(.st-key-ats_navigation) h4 {
-    color: #1f2937 !important;
-}
-
-.stApp:has(.st-key-ats_navigation) [data-testid="stCaptionContainer"] {
-    color: #667085 !important;
 }
