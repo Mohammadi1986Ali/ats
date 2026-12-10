@@ -51,3 +51,25 @@ def test_dashboard_explains_waits_and_failures_without_counting_hr_review():
     stale = item(1, 3, SCORING="COMPLETED", HR_REVIEW="WAITING")
     assert processing_state(stale, False, True) == ("Waiting", "Current score pending")
     assert processing_state(stale, True, True) == ("Scored", "Score ready")
+
+
+def test_unresolved_requirements_follow_the_same_evidence_as_classification():
+    job = SimpleNamespace(id=1, good_threshold=75, medium_threshold=45)
+    uploaded = [item(1, 1, SCORING="COMPLETED")]
+    score = SimpleNamespace(
+        document_id=1, vacancy_id=1, documented_weight=50, review_weight=30,
+        criterion_breakdown=[
+            {"name": "Kafka", "weight": 30, "evidence_status": "REVIEW_REQUIRED"},
+            {"name": "Docker", "weight": 20, "evidence_status": "NOT_EVIDENCED"},
+        ],
+    )
+    rows, _ = candidate_results(job, uploaded, [score], criteria_ready=True)
+    assert rows[0]["Classification"] == "Needs review"
+    assert rows[0]["Unresolved requirements"] == [("Kafka", 30)]
+    review = {1: {"score": 50, "review_weight": 20, "breakdown": [
+        {"criterion": "Kafka", "weight": 30, "HR status": "NOT_EVIDENCED"},
+        {"criterion": "Docker", "weight": 20, "HR status": "REVIEW_REQUIRED"},
+    ]}}
+    rows, _ = candidate_results(job, uploaded, [score], criteria_ready=True, reviewed=review)
+    assert rows[0]["Classification"] == "Medium"
+    assert rows[0]["Unresolved requirements"] == [("Docker", 20)]

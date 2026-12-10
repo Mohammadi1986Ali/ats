@@ -759,3 +759,19 @@ div[data-testid="stMetric"] {
         white-space: nowrap;
     }
 }
+
+.stApp .st-key-dashboard_review_queue_toggle button[data-testid="stBaseButton-secondary"]:not(:disabled) {
+    background: var(--ats-amber-tint);
+    color: var(--ats-amber-ink);
+    border-color: var(--ats-alert-tint);
+    font-weight: 600;
+}
+.stApp .st-key-dashboard_review_queue_toggle button[data-testid="stBaseButton-secondary"]:not(:disabled):hover {
+    background: var(--ats-alert-tint);
+    color: var(--ats-amber-ink);
+}
+.ats-review-filename, .ats-review-job, .ats-review-requirements { overflow-wrap: anywhere; }
+.ats-review-filename { margin: 0 0 .2rem; padding: 0; font-size: .95rem; }
+.ats-review-job { margin: 0 0 .35rem; color: var(--ats-muted); }
+.ats-review-requirements { margin: 0; }
+.st-key-ats_result_detail { scroll-margin-block-start: 4rem; }

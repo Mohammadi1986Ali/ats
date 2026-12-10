@@ -57,18 +57,20 @@ def candidate_results(job, items, scores, criteria_ready, reviewed=None):
         if review is not None:
             effective_score = review["score"]
             unresolved = review["review_weight"]
-            verified = [
-                r["criterion"] for r in review["breakdown"] if r["HR status"] == "EVIDENCED"
-            ]
+            findings = review["breakdown"]
+            name_key, status_key = "criterion", "HR status"
         elif score is not None:
             effective_score = score.documented_weight
             unresolved = score.review_weight
-            verified = [
-                r["name"] for r in getattr(score, "criterion_breakdown", ())
-                if r["evidence_status"] == "EVIDENCED"
-            ]
+            findings = getattr(score, "criterion_breakdown", ())
+            name_key, status_key = "name", "evidence_status"
         else:
-            effective_score, unresolved, verified = None, 0, []
+            effective_score, unresolved, findings = None, 0, ()
+            name_key, status_key = "name", "evidence_status"
+        verified = [r[name_key] for r in findings if r[status_key] == "EVIDENCED"]
+        needs_review = [
+            (r[name_key], r["weight"]) for r in findings if r[status_key] == "REVIEW_REQUIRED"
+        ]
         results.append({
             "CV ID": item["CV"],
             "Filename": item["Filename"],
@@ -79,6 +81,7 @@ def candidate_results(job, items, scores, criteria_ready, reviewed=None):
             "Score": effective_score,
             "HR review": review,
             "Verified requirements": " ".join(verified),
+            "Unresolved requirements": needs_review,
             "Classification": evidence_classification(
                 effective_score, unresolved, job.good_threshold, job.medium_threshold,
             ) if effective_score is not None else None,
