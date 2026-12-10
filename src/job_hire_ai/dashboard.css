@@ -1,15 +1,15 @@
 /* Warm neutral surfaces and restrained status colors, shared across ATS pages. */
 .stApp {
-    --ats-canvas: #f4f2ee;
+    --ats-canvas: #f5f4f0;
     --ats-card: #fff;
-    --ats-tile: #eeebe6;
-    --ats-border: #e3dfd8;
-    --ats-divider: #ebe8e3;
-    --ats-ink: #25211e;
-    --ats-muted: #645e56;
-    --ats-blue-tint: #e3eff9;
-    --ats-blue-ink: #194f80;
-    --ats-track: #e7e2da;
+    --ats-tile: #f0ede8;
+    --ats-border: #d8d6d0;
+    --ats-divider: #e7e5df;
+    --ats-ink: #191c20;
+    --ats-muted: #50565b;
+    --ats-blue-tint: #dfecf9;
+    --ats-blue-ink: #0c447c;
+    --ats-track: #e5e3dd;
     --ats-card-radius: 15px;
     --ats-tile-radius: 9px;
     --ats-mono: "IBM Plex Mono", Consolas, monospace;
@@ -47,7 +47,7 @@ div[data-testid="stMetric"] {
     margin: 0 0 .45rem;
 }
 
-[data-testid="stCaptionContainer"] {
+[data-testid="stCaptionContainer"] p {
     color: var(--ats-muted);
 }
 
@@ -117,13 +117,13 @@ div[data-testid="stMetric"] {
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
     background: var(--ats-blue-tint) !important;
-    border: 1px solid #c0d8ec !important;
+    border: 1px solid #b9cddd !important;
     color: var(--ats-blue-ink) !important;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
     background: var(--ats-blue-tint) !important;
-    border-color: #c0d8ec !important;
+    border-color: #b9cddd !important;
     color: inherit !important;
 }
 
@@ -131,7 +131,7 @@ div[data-testid="stMetric"] {
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"],
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[data-testid$="Active"] {
     background: var(--ats-blue-tint) !important;
-    border-color: #c0d8ec !important;
+    border-color: #b9cddd !important;
     color: var(--ats-blue-ink) !important;
 }
 
@@ -252,12 +252,12 @@ div[data-testid="stMetric"] {
 }
 
 /* Semantic result colors only. */
-.ats-green  { background: #dff2e9; color: #155e4b; }
-.ats-amber  { background: #f8ecd5; color: #6d4205; }
+.ats-green  { background: #e1f5ee; color: #085041; }
+.ats-amber  { background: #faeeda; color: #633806; }
 .ats-red    { background: #f7e8e4; color: #872e24; }
 .ats-violet { background: #efebf9; color: #524583; }
-.ats-gray   { background: #eeebe6; color: #59534a; }
-.ats-blue   { background: #e3eff9; color: #194f80; }
+.ats-gray   { background: #f0ede8; color: #59534a; }
+.ats-blue   { background: #e6f1fb; color: #0c447c; }
 
 .ats-dot {
     display: inline-block;
@@ -286,7 +286,7 @@ div[data-testid="stMetric"] {
 .ats-bar span {
     display: block;
     height: 100%;
-    background: #3584c7;
+    background: #0c447c;
     border-radius: inherit;
 }
 
@@ -381,7 +381,8 @@ div[data-testid="stMetric"] {
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"][data-selected]) {
     background: var(--ats-blue-tint);
-    border-color: #c0d8ec;
+    border-color: #b9cddd;
+    box-shadow: inset 3px 0 0 var(--ats-blue-ink);
 }
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"] input:focus-visible) {
