@@ -1,6 +1,7 @@
 """Exercise the normal automatic queue with real documents and deterministic inference."""
 
 from unittest.mock import Mock
+from urllib.parse import unquote
 
 import pytest
 from sqlalchemy import func, select
@@ -161,8 +162,10 @@ from job_hire_ai.{module} import {view}
                     element.value for element in ui.get("html")
                     if 'aria-label="CV processing by stage"' in element.value
                 )
-                assert "3 of 3 CVs scored" in chart
-                assert "#378add 0.00000% 100.00000%" in chart
+                svg = unquote(chart)
+                assert "3 of 3 CVs scored" in svg
+                assert 'stroke="#378add"' in svg
+                assert "<title>Scored: 100% (3 of 3 CVs)</title>" in svg
                 assert "<strong>3 <small>(100%)</small>" in chart
                 radio_key = f"ats_cv_radio_{job.id}"
                 assert len(ui.radio(key=radio_key).options) == 3

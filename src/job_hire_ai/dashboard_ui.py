@@ -9,7 +9,7 @@ import streamlit as st
 
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_charts import (
-    classification_ring,
+    donut_ring,
     inline_chart,
     scoring_days,
     scoring_period_details,
@@ -247,7 +247,7 @@ def _classification_chart(counts):
         )
     st.html(
         '<div class="ats-chart">'
-        + inline_chart(classification_ring(counts, palette), "ats-classification-ring")
+        + inline_chart(donut_ring(counts, palette), "ats-classification-ring")
         + f'<ul aria-label="Classification of {total} scored CVs">{"".join(legend)}</ul></div>',
         unsafe_allow_javascript=True,
     )
@@ -507,32 +507,33 @@ def _pipeline_chart(items, results):
         ("Matched, not scored", CHART_AMBER),
         ("Scored", CHART_BLUE),
     )
-    legend, segments = [], []
-    offset = 0
+    legend = []
     for label, color in palette:
         count = counts[label]
-        if count:
-            left, right = 100 * offset / total, 100 * (offset + count) / total
-            segments.append(f"{color} {left:.5f}% {right:.5f}%")
-            offset += count
-        share = count / total * 100 if total else 0
+        share = count / total if total else 0
         legend.append(
             f'<li><span><i class="ats-dot" style="--ats-dot:{color}"></i>{label}</span>'
-            f'<strong>{count} <small>({share:.0f}%)</small></strong></li>'
+            f'<strong>{count} <small>({share:.0%})</small></strong></li>'
         )
-    summary = f'{counts["Scored"]} of {total} CVs scored' if total else "No CVs uploaded yet"
+    summary = "Each CV is counted once, at its latest completed stage."
     content = ""
     if total:
-        gradient = f'conic-gradient({", ".join(segments)})'
-        content = (
-            f'<div class="ats-pipeline-pie" style="background:{gradient}" aria-hidden="true">'
-            '</div>'
-            f'<ul aria-label="CV processing breakdown">{"".join(legend)}</ul>'
+        ring = donut_ring(
+            counts, palette, center_value=f'{counts["Scored"]} of {total}',
+            center_caption="scored",
+            aria_label=f'CV processing: {counts["Scored"]} of {total} CVs scored',
         )
+        content = (
+            inline_chart(ring, "ats-processing-ring")
+            + f'<ul aria-label="CV processing breakdown">{"".join(legend)}</ul>'
+        )
+    else:
+        summary = "No CVs uploaded yet"
     st.html(
         '<section class="ats-pipeline-chart" aria-label="CV processing by stage">'
         '<div class="ats-pipeline-overview"><h3>CV processing</h3>'
-        f'<p>{summary}</p></div>{content}</section>'
+        f'<p>{summary}</p></div>{content}</section>',
+        unsafe_allow_javascript=True,
     )
 
 

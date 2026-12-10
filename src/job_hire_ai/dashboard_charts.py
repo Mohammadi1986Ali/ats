@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import escape
 from math import cos, radians, sin
+from textwrap import wrap
 from urllib.parse import quote
 
 
@@ -26,8 +27,13 @@ def _ring_point(degrees):
     return f"{60 + 44 * cos(angle):.3f} {60 + 44 * sin(angle):.3f}"
 
 
-def classification_ring(counts, palette):
+def donut_ring(
+    counts, palette, *, center_value=None, center_caption="scored CVs",
+    aria_label="CV classification breakdown",
+):
     total = sum(counts.values())
+    value = str(total if center_value is None else center_value)
+    value_size = min(19, 140 / max(1, len(value)))
     start = 0.0
     slices = []
     for label, color in palette:
@@ -37,7 +43,9 @@ def classification_ring(counts, palette):
         share = count / total
         angle = 360 * share
         name = escape(label)
-        tooltip = f"{name}: {share:.0%} ({count} of {total} CVs)"
+        total_noun = "CV" if total == 1 else "CVs"
+        count_noun = "CV" if count == 1 else "CVs"
+        tooltip = f"{name}: {share:.0%} ({count} of {total} {total_noun})"
         inner = f"<title>{tooltip}</title>"
         attrs = (
             f'class="ats-ring-slice" stroke="{color}" tabindex="0" '
@@ -51,19 +59,26 @@ def classification_ring(counts, palette):
             arc = f"M {first} A 44 44 0 {int(angle - 2 * gap > 180)} 1 {last}"
             shape = f'<path {attrs} d="{arc}">{inner}</path>'
         start += angle
+        lines = wrap(label, width=15, break_long_words=False)
+        y_start = 58 if len(lines) == 1 else 51
+        title_lines = "".join(
+            f'<text class="ats-ring-tip-name" x="60" y="{y_start + i * 10}">{escape(line)}</text>'
+            for i, line in enumerate(lines)
+        )
         slices.append(
-            shape + '<g class="ats-ring-tip" aria-hidden="true">'
-            f'<text class="ats-ring-tip-name" x="60" y="58">{name}</text>'
-            f'<text class="ats-ring-tip-share" x="60" y="72">{share:.0%} · {count} CVs</text></g>'
+            shape + '<g class="ats-ring-tip" aria-hidden="true">' + title_lines
+            + f'<text class="ats-ring-tip-share" x="60" y="74">'
+            f'{share:.0%} · {count} {count_noun}</text></g>'
         )
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" class="ats-ring-svg" viewBox="0 0 120 120" '
-        'aria-label="CV classification breakdown">'
+        f'aria-label="{escape(aria_label)}">'
         '<circle class="ats-ring-track" cx="60" cy="60" r="44" fill="none" stroke-width="14"/>'
         f'{"".join(slices)}'
         '<g class="ats-ring-default" aria-hidden="true">'
-        f'<text class="ats-ring-count" x="60" y="59">{total}</text>'
-        '<text class="ats-ring-caption" x="60" y="73">scored CVs</text></g></svg>'
+        f'<text class="ats-ring-count" x="60" y="59" font-size="{value_size:.1f}">'
+        f'{escape(value)}</text><text class="ats-ring-caption" x="60" y="73">'
+        f'{escape(center_caption)}</text></g></svg>'
     )
 
 

@@ -355,11 +355,9 @@ div[data-testid="stMetric"] {
 .ats-pipeline-overview h3 { margin: 0 0 .25rem; font-size: 1.02rem; }
 .ats-pipeline-overview p { margin: 0; color: var(--ats-muted); font-size: .82rem; }
 
-.ats-pipeline-pie {
-    width: clamp(5rem, 8vw, 7rem);
-    aspect-ratio: 1;
+.ats-pipeline-chart .ats-svg-host {
+    width: clamp(6.5rem, 10vw, 8.25rem);
     flex: none;
-    border-radius: 50%;
 }
 
 .ats-pipeline-chart ul {
@@ -404,7 +402,7 @@ div[data-testid="stMetric"] {
 .ats-ring-svg:has(.ats-ring-slice:is(:hover, :focus-visible)) .ats-ring-default {
     visibility: hidden;
 }
-.ats-ring-count { fill: var(--ats-ink); font-size: 19px; font-weight: 650; }
+.ats-ring-count { fill: var(--ats-ink); font-weight: 650; }
 .ats-ring-caption, .ats-ring-tip-share { fill: var(--ats-muted); font-size: 8.5px; }
 .ats-ring-tip-name { fill: var(--ats-ink); font-size: 10px; font-weight: 650; }
 
