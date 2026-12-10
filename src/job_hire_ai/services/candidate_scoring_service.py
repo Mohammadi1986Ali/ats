@@ -8,7 +8,7 @@ not evidence that a candidate lacks the qualification.
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from job_hire_ai.database.models import (
     CandidateDocument,
@@ -192,12 +192,26 @@ class CandidateScoringService:
             return result
 
     def list_for_vacancy(self, vacancy_id: int) -> list[CandidateScoreSnapshot]:
+        return self.list_for_vacancies((vacancy_id,))
+
+    def list_for_vacancies(self, vacancy_ids) -> list[CandidateScoreSnapshot]:
+        """Read current scoring snapshots for a batch of jobs, without per-job queries."""
+        ids = sorted(set(vacancy_ids))
+        if not ids:
+            return []
+        rows = []
         with self.db.transaction() as session:
-            vacancy = session.get(Vacancy, vacancy_id)
-            if vacancy is None:
-                return []
-            return list(
-                session.scalars(
+            for start in range(0, len(ids), 200):
+                matches = [
+                    (vacancy_id, description_hash(description))
+                    for vacancy_id, description in session.execute(
+                        select(Vacancy.id, Vacancy.description)
+                        .where(Vacancy.id.in_(ids[start:start + 200]))
+                    )
+                ]
+                if not matches:
+                    continue
+                rows.extend(session.scalars(
                     select(CandidateScoreSnapshot)
                     .join(
                         JobMatchResult, CandidateScoreSnapshot.match_result_id == JobMatchResult.id,
@@ -212,7 +226,10 @@ class CandidateScoringService:
                         CandidateScoreSnapshot.configuration_id == CriteriaConfiguration.id,
                     )
                     .where(
-                        CandidateScoreSnapshot.vacancy_id == vacancy_id,
+                        tuple_(
+                            CandidateScoreSnapshot.vacancy_id,
+                            CriteriaConfiguration.job_description_hash,
+                        ).in_(matches),
                         JobMatchResult.method_version == MATCH_VERSION,
                         CandidateScoreSnapshot.method_version == METHOD_VERSION,
                         CandidateScoreSnapshot.profile_id == latest_profile_id(
@@ -220,9 +237,10 @@ class CandidateScoringService:
                         ),
                         JobApplication.status == "Uploaded",
                         CriteriaConfiguration.status == "APPROVED",
-                        CriteriaConfiguration.job_description_hash
-                        == description_hash(vacancy.description),
                     )
-                    .order_by(CandidateScoreSnapshot.document_id, CandidateScoreSnapshot.id.desc())
-                )
-            )
+                    .order_by(
+                        CandidateScoreSnapshot.vacancy_id, CandidateScoreSnapshot.document_id,
+                        CandidateScoreSnapshot.id.desc(),
+                    )
+                ))
+        return rows

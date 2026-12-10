@@ -2,13 +2,19 @@
 
 import re
 from collections import Counter, defaultdict
-from datetime import UTC, datetime, timedelta
 from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
+from job_hire_ai.dashboard_charts import (
+    classification_ring,
+    inline_chart,
+    scoring_days,
+    scoring_period_details,
+    scoring_trend,
+)
 from job_hire_ai.dashboard_view import (
     EVIDENCE_LABELS,
     candidate_results,
@@ -128,15 +134,18 @@ def _overview(ats, jobs):
     for item in items:
         by_job[item["Job ID"]].append(item)
 
+    scores = ats.candidate_scoring.list_for_vacancies(job.id for job in jobs if by_job[job.id])
+    reviewed = ats.hr_scores.current_for_evidence_scores(scores)
+    scores_by_job = defaultdict(list)
+    for score in scores:
+        scores_by_job[score.vacancy_id].append(score)
+
     summaries = {}
     review_rows = []
     dates = []
     for job in jobs:
-        current = by_job[job.id]
-        scores = ats.candidate_scoring.list_for_vacancy(job.id) if current else []
         results, snapshots = candidate_results(
-            job, current, scores, criteria_ready=True,
-            reviewed=ats.hr_scores.current_for_evidence_scores(scores),
+            job, by_job[job.id], scores_by_job[job.id], criteria_ready=True, reviewed=reviewed,
         )
         summaries[job.id] = _summary(results)
         review_rows.extend(
@@ -217,14 +226,6 @@ def _status(status):
     return _pill(STATUSES[status][1], STATUSES[status][0])
 
 
-def _progress(scored, total):
-    percentage = round(100 * scored / total) if total else 0
-    st.html(
-        f'<div class="ats-progress-label">{scored} / {total} ({percentage}%)</div>'
-        + _bar(percentage, "CV scoring progress")
-    )
-
-
 def _bar(percentage, label):
     return (
         f'<div class="ats-bar" role="progressbar" aria-label="{label}" aria-valuemin="0" '
@@ -233,63 +234,22 @@ def _bar(percentage, label):
     )
 
 
-def _classification_chart(counts, *, actionable=False):
+def _classification_chart(counts):
     total = sum(counts.values())
-    start = 0
-    stops = []
+    palette = [(label, color) for label, (_, color) in CLASSIFICATIONS.items()]
     legend = []
-    for label, (_, hex_color) in CLASSIFICATIONS.items():
+    for label, color in palette:
         count = counts[label]
-        share = count / total * 100 if total else 0
-        if share:
-            stops.append(f"{hex_color} {start:.5f}% {start + share:.5f}%")
-        start += share
-        if actionable and label == "Needs review":
-            continue
+        share = count / total if total else 0
         legend.append(
-            f'<li><span><i class="ats-dot" style="--ats-dot:{hex_color}"></i>{label}</span>'
-            f'<strong>{count} <small>({share:.0f}%)</small></strong></li>'
+            f'<li><span><i class="ats-dot" style="--ats-dot:{color}"></i>{label}</span>'
+            f'<strong>{count} <small>({share:.0%})</small></strong></li>'
         )
-    ring = f'conic-gradient({", ".join(stops)})' if stops else "var(--ats-track)"
     st.html(
         '<div class="ats-chart">'
-        f'<div class="ats-donut" style="background:{ring}" aria-hidden="true">'
-        f'<div><strong>{total}</strong><small>scored CVs</small></div></div>'
-        f'<ul aria-label="Classification of {total} scored CVs">{"".join(legend)}</ul></div>'
-    )
-
-
-def _trend(dates):
-    today = datetime.now(UTC).astimezone().date()
-    counts = Counter(
-        (stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp).astimezone().date()
-        for stamp in dates
-    )
-    days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
-    labels = [day.strftime("%b %d") for day in days]
-    data = pd.DataFrame({"Day": labels,
-                         "CVs scored": [counts[day] for day in days]})
-    ceiling = max(1, max(counts[day] for day in days))
-    st.vega_lite_chart(
-        data,
-        spec={
-            "height": 124,
-            "encoding": {
-                "x": {"field": "Day", "type": "ordinal", "sort": labels,
-                      "axis": {"title": None, "labelAngle": 0}},
-                "y": {"field": "CVs scored", "type": "quantitative",
-                      "scale": {"domainMin": 0, "domainMax": ceiling},
-                      "axis": {"title": None, "tickMinStep": 1}},
-                "tooltip": [{"field": "Day", "type": "ordinal"},
-                            {"field": "CVs scored", "type": "quantitative"}],
-            },
-            "layer": [
-                {"mark": {"type": "area", "color": CHART_BLUE, "opacity": 0.18}},
-                {"mark": {"type": "line", "color": CHART_BLUE,
-                          "point": {"filled": True, "size": 44}}},
-            ],
-        },
-        width="stretch",
+        + inline_chart(classification_ring(counts, palette), "ats-classification-ring")
+        + f'<ul aria-label="Classification of {total} scored CVs">{"".join(legend)}</ul></div>',
+        unsafe_allow_javascript=True,
     )
 
 
@@ -297,7 +257,7 @@ def _analytics(scored, total, classifications, dates, *, review_rows=None):
     results, activity = st.columns([1, 1.4])
     with results, st.container(border=True, key="ats_detail_classes"):
         st.html('<h4 class="ats-section-heading">CV classifications</h4>')
-        _classification_chart(classifications, actionable=bool(review_rows))
+        _classification_chart(classifications)
         if review_rows:
             count = len(review_rows)
             share = 100 * count / scored if scored else 0
@@ -306,11 +266,18 @@ def _analytics(scored, total, classifications, dates, *, review_rows=None):
                 key="dashboard_review_queue_toggle", on_click=_toggle_review_queue,
                 help="Show or hide the CVs whose score classification could change after review.",
             )
-        st.caption("Scoring progress")
-        _progress(scored, total)
+        st.html(
+            '<div class="ats-analytics-progress">'
+            f'<span>Scoring progress</span><strong>{scored} of {total}</strong></div>'
+            + _bar(round(100 * scored / total) if total else 0, "CV scoring progress")
+        )
     with activity, st.container(border=True, key="ats_overall_trend"):
         st.html('<h4 class="ats-section-heading">CVs scored in the last 7 days</h4>')
-        _trend(dates)
+        days = scoring_days(dates)
+        st.html(
+            inline_chart(scoring_trend(days), "ats-scoring-trend") + scoring_period_details(days),
+            unsafe_allow_javascript=True,
+        )
 
     if review_rows is not None and st.session_state.get("dashboard_review_queue_open"):
         _review_queue(review_rows)

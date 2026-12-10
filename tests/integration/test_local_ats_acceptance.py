@@ -94,6 +94,10 @@ def test_upload_runs_through_jd_evidence_scoring(ats, count):
     assert all(row["SCORING"] == "COMPLETED" for row in rows), rows
     profiles = {profile.document_id: profile for profile in ats.profiles.list()}
     scores = {score.document_id: score for score in ats.candidate_scoring.list_for_vacancy(job.id)}
+    batched = ats.candidate_scoring.list_for_vacancies([job.id, job.id + 100_000, job.id])
+    assert {row.document_id: row.id for row in batched} == {
+        document: row.id for document, row in scores.items()
+    }
     assert len(profiles) == len(scores) == count
     with ats.db.transaction() as session:
         assert session.scalar(select(func.count(CandidateScoreSnapshot.id))) == count

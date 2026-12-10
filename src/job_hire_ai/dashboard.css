@@ -388,54 +388,87 @@ div[data-testid="stMetric"] {
 .ats-pipeline-chart li small { color: var(--ats-muted); font-weight: 400; }
 
 .ats-chart {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    gap: 1rem;
-    padding-block: .4rem;
-}
-
-.ats-donut {
     display: grid;
-    width: min(100%, clamp(8.5rem, 14vw, 13rem));
-    aspect-ratio: 1;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 50%;
-}
-
-.ats-donut > div {
-    display: grid;
-    place-content: center;
     justify-items: center;
-    width: 64%;
-    height: 64%;
-    border-radius: 50%;
-    background: var(--ats-card);
+    width: 100%;
+    gap: .55rem;
 }
+.ats-ring-svg { width: min(100%, 10rem); height: auto; overflow: visible; }
+.ats-ring-svg text { text-anchor: middle; pointer-events: none; }
+.ats-ring-track { stroke: var(--ats-track); }
+.ats-ring-slice { pointer-events: stroke; }
+.ats-ring-slice:is(:hover, :focus-visible) { stroke-width: 17; }
+.ats-ring-slice:focus-visible { outline: 2px solid var(--ats-blue-ink); outline-offset: 3px; }
+.ats-ring-tip { visibility: hidden; }
+.ats-ring-slice:is(:hover, :focus-visible) + .ats-ring-tip { visibility: visible; }
+.ats-ring-svg:has(.ats-ring-slice:is(:hover, :focus-visible)) .ats-ring-default {
+    visibility: hidden;
+}
+.ats-ring-count { fill: var(--ats-ink); font-size: 19px; font-weight: 650; }
+.ats-ring-caption, .ats-ring-tip-share { fill: var(--ats-muted); font-size: 8.5px; }
+.ats-ring-tip-name { fill: var(--ats-ink); font-size: 10px; font-weight: 650; }
 
-.ats-donut strong { font-size: 1.45rem; line-height: 1.08; }
-.ats-donut small { color: var(--ats-muted); font-size: .72rem; }
 .ats-chart ul {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: .45rem 1rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem .7rem;
+    width: 100%;
     list-style: none;
     padding: 0;
     margin: 0;
 }
-
 .ats-chart li {
     display: flex;
-    align-items: center;
-    gap: .3rem;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .28rem;
     color: var(--ats-muted);
-    font-size: .82rem;
+    font-size: .79rem;
+}
+.ats-chart li strong {
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--ats-ink);
+}
+@media (max-width: 340px) {
+    .ats-chart ul { grid-template-columns: 1fr; }
 }
 
-.ats-chart li strong { font-weight: 600; color: var(--ats-ink); }
+.ats-analytics-progress {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--ats-muted);
+    font-size: .8rem;
+}
+.ats-analytics-progress strong { color: var(--ats-ink); }
+.ats-trend-svg { width: 100%; height: auto; overflow: visible; }
+.ats-trend-grid line { stroke: var(--ats-divider); }
+.ats-trend-grid text, .ats-trend-date { fill: var(--ats-muted); font-size: 11px; }
+.ats-trend-date { text-anchor: middle; }
+.ats-trend-area { fill: var(--ats-blue-tint); }
+.ats-trend-line {
+    stroke: var(--ats-blue);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.ats-trend-dot { fill: var(--ats-blue); stroke: var(--ats-card); stroke-width: 1.5; }
+.ats-trend-dot:is(:hover, :focus-visible) { r: 6; fill: var(--ats-blue-ink); }
+.ats-trend-insights {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .45rem;
+    margin: .55rem 0 0;
+    padding: 0;
+}
+.ats-trend-insights div {
+    padding: .55rem;
+    border-radius: var(--ats-tile-radius);
+    background: var(--ats-action-bg);
+}
+.ats-trend-insights dt { font-size: .73rem; color: var(--ats-muted); }
+.ats-trend-insights dd { margin: .12rem 0 0; font-size: .96rem; font-weight: 650; }
 
 /* Compact, responsive picker above the full-width CV detail panel. */
 .st-key-ats_candidate_table .ats-section-heading {
@@ -761,13 +794,13 @@ div[data-testid="stMetric"] {
 }
 
 .stApp .st-key-dashboard_review_queue_toggle button[data-testid="stBaseButton-secondary"]:not(:disabled) {
-    background: var(--ats-amber-tint);
+    background: var(--ats-amber-tint) !important;
     color: var(--ats-amber-ink);
-    border-color: var(--ats-alert-tint);
+    border-color: var(--ats-alert-tint) !important;
     font-weight: 600;
 }
 .stApp .st-key-dashboard_review_queue_toggle button[data-testid="stBaseButton-secondary"]:not(:disabled):hover {
-    background: var(--ats-alert-tint);
+    background: var(--ats-alert-tint) !important;
     color: var(--ats-amber-ink);
 }
 .ats-review-filename, .ats-review-job, .ats-review-requirements { overflow-wrap: anywhere; }
@@ -775,3 +808,6 @@ div[data-testid="stMetric"] {
 .ats-review-job { margin: 0 0 .35rem; color: var(--ats-muted); }
 .ats-review-requirements { margin: 0; }
 .st-key-ats_result_detail { scroll-margin-block-start: 4rem; }
+
+.ats-svg-host { width: 100%; }
+.ats-chart .ats-svg-host { display: grid; justify-items: center; }
