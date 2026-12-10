@@ -1,15 +1,16 @@
-/* Warm neutral surfaces and restrained status colors, shared across ATS pages. */
+/* Cream and amber surfaces; reserve the reference’s cooler colors for status. */
 .stApp {
-    --ats-canvas: #f4f2ee;
-    --ats-card: #fff;
-    --ats-tile: #eeebe6;
-    --ats-border: #e3dfd8;
-    --ats-divider: #ebe8e3;
-    --ats-ink: #25211e;
-    --ats-muted: #645e56;
-    --ats-blue-tint: #e3eff9;
-    --ats-blue-ink: #194f80;
-    --ats-track: #e7e2da;
+    --ats-card: #fffcf6;
+    --ats-tile: #f5e6d3;
+    --ats-border: #e7d2bb;
+    --ats-divider: #efe0cf;
+    --ats-ink: #35251d;
+    --ats-muted: #694a35;
+    --ats-selected: #f8e1c4;
+    --ats-selected-border: #dcb78f;
+    --ats-accent-ink: #764018;
+    --ats-track: #eddbc6;
+    --ats-progress: #bd7037;
     --ats-card-radius: 15px;
     --ats-tile-radius: 9px;
     --ats-mono: "IBM Plex Mono", Consolas, monospace;
@@ -47,7 +48,7 @@ div[data-testid="stMetric"] {
     margin: 0 0 .45rem;
 }
 
-[data-testid="stCaptionContainer"] {
+[data-testid="stCaptionContainer"] p {
     color: var(--ats-muted);
 }
 
@@ -95,7 +96,7 @@ div[data-testid="stMetric"] {
     background: var(--ats-tile);
 }
 
-/* Selected navigation and filters use the reference’s powder blue. */
+/* Selected navigation and filters use the warm amber. */
 .st-key-ats_navigation button {
     justify-content: flex-start;
     direction: ltr;
@@ -116,23 +117,23 @@ div[data-testid="stMetric"] {
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
-    background: var(--ats-blue-tint) !important;
-    border: 1px solid #c0d8ec !important;
-    color: var(--ats-blue-ink) !important;
+    background: var(--ats-selected) !important;
+    border: 1px solid var(--ats-selected-border) !important;
+    color: var(--ats-accent-ink) !important;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
-    background: var(--ats-blue-tint) !important;
-    border-color: #c0d8ec !important;
+    background: var(--ats-selected) !important;
+    border-color: var(--ats-selected-border) !important;
     color: inherit !important;
 }
 
 
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"],
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[data-testid$="Active"] {
-    background: var(--ats-blue-tint) !important;
-    border-color: #c0d8ec !important;
-    color: var(--ats-blue-ink) !important;
+    background: var(--ats-selected) !important;
+    border-color: var(--ats-selected-border) !important;
+    color: var(--ats-accent-ink) !important;
 }
 
 /* White cards sit above the warm canvas. */
@@ -252,12 +253,12 @@ div[data-testid="stMetric"] {
 }
 
 /* Semantic result colors only. */
-.ats-green  { background: #dff2e9; color: #155e4b; }
-.ats-amber  { background: #f8ecd5; color: #6d4205; }
+.ats-green  { background: #e1f5ee; color: #085041; }
+.ats-amber  { background: #faeeda; color: #633806; }
 .ats-red    { background: #f7e8e4; color: #872e24; }
-.ats-violet { background: #efebf9; color: #524583; }
-.ats-gray   { background: #eeebe6; color: #59534a; }
-.ats-blue   { background: #e3eff9; color: #194f80; }
+.ats-violet { background: #f1ebfa; color: #544187; }
+.ats-gray   { background: #f0e4d8; color: #634d3e; }
+.ats-blue   { background: #e6f1fb; color: #0c447c; }
 
 .ats-dot {
     display: inline-block;
@@ -286,7 +287,7 @@ div[data-testid="stMetric"] {
 .ats-bar span {
     display: block;
     height: 100%;
-    background: #3584c7;
+    background: var(--ats-progress);
     border-radius: inherit;
 }
 
@@ -304,10 +305,16 @@ div[data-testid="stMetric"] {
     font-size: .82rem;
 }
 
+.ats-stage-done {
+    background: #faeeda;
+    border-color: var(--ats-selected-border);
+    color: #633806;
+}
+
 .ats-stage small,
 .ats-cv-stats dt {
     display: block;
-    opacity: .7;
+    color: var(--ats-muted);
 }
 
 .ats-chart {
@@ -380,12 +387,12 @@ div[data-testid="stMetric"] {
 }
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"][data-selected]) {
-    background: var(--ats-blue-tint);
-    border-color: #c0d8ec;
+    background: var(--ats-selected);
+    border-color: var(--ats-selected-border);
 }
 
 [class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"] input:focus-visible) {
-    outline: 2px solid var(--ats-blue-ink);
+    outline: 2px solid var(--ats-accent-ink);
     outline-offset: 1px;
 }
 
