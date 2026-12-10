@@ -353,3 +353,40 @@ div[data-testid="stMetric"] {
         font-weight: 500;
     }
 }
+
+
+/* ATS navigation/action controls: neutralize Streamlit's default red primary color.
+   project5 has no sidebar navigation, so do not import the red primary state into ATS chrome. */
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    color: inherit !important;
+}
+
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
+    background: #f3f4f6 !important;
+    border-color: #c9d0d9 !important;
+    color: inherit !important;
+}
+
+/* Keep ATS action buttons visually consistent with project5 cards instead of Streamlit red. */
+.st-key-ats_dashboard button[data-testid="stBaseButton-primary"],
+.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"] {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    color: inherit !important;
+}
+
+.st-key-ats_dashboard button[data-testid="stBaseButton-primary"]:hover,
+.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"]:hover {
+    background: #f3f4f6 !important;
+    border-color: #c9d0d9 !important;
+    color: inherit !important;
+}
+
+/* Segmented controls should stay neutral as well. */
+.st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+    background: #fbfcfd !important;
+    border-color: #d7dde5 !important;
+    color: inherit !important;
+}
