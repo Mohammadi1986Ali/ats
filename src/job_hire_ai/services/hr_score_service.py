@@ -5,8 +5,9 @@ cannot invent qualifications; positive changes require literal JD technology
 coverage in an explicitly reviewed original-source quotation.
 """
 import re
+from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from job_hire_ai.database.models import (
     CandidateDocument,
@@ -162,6 +163,24 @@ def reviewed_breakdown(criteria, original, evidence, decisions, jd_reviews=None)
     return {"score": documented, "review_weight": review, "breakdown": rows}
 
 
+def _event_prefixes(*prefixes):
+    return or_(*(ProfileReviewEvent.field_path.startswith(prefix, autoescape=True)
+                 for prefix in prefixes))
+
+
+def _matches_review_inputs(snapshot, configuration_id, score, source_event_ids):
+    data = snapshot.corrected_value
+    return isinstance(data, dict) and (
+        data.get("configuration_id") == configuration_id
+        and data.get("ai_score_id") == score.id
+        and data.get("score_source", "llama") == (
+            "evidence" if isinstance(score, EvidenceAssessment) else "llama"
+        )
+        and data.get("ai_score_completed_at") == str(score.completed_at)
+        and data.get("source_event_ids") == sorted(source_event_ids)
+    )
+
+
 class HRScoreService:
     def __init__(self, db, model_name=None):
         self.db = db
@@ -212,27 +231,48 @@ class HRScoreService:
             config, profile, score = self._context(session, document_id)
             if snapshot.profile_id != profile.id:
                 return False
-            latest = {}
-            for event in session.scalars(select(ProfileReviewEvent).where(
-                ProfileReviewEvent.profile_id == profile.id,
-                ProfileReviewEvent.field_path.like(REVIEW_PREFIX + "%"),
-            ).order_by(ProfileReviewEvent.id)):
-                latest[event.field_path] = event.id
-            for event in session.scalars(select(ProfileReviewEvent).where(
-                ProfileReviewEvent.profile_id == profile.id,
-                ProfileReviewEvent.field_path.like(JD_PREFIX + "%"),
-            ).order_by(ProfileReviewEvent.id)):
-                latest[event.field_path] = event.id
-            data = snapshot.corrected_value or {}
-            return (
-                data.get("configuration_id") == config.id
-                and data.get("ai_score_id") == score.id
-                and data.get("score_source", "llama") == (
-                    "evidence" if isinstance(score, EvidenceAssessment) else "llama"
+            latest = {
+                event.field_path: event.id
+                for event in session.scalars(select(ProfileReviewEvent).where(
+                    ProfileReviewEvent.profile_id == profile.id,
+                    _event_prefixes(REVIEW_PREFIX, JD_PREFIX),
+                ).order_by(ProfileReviewEvent.id))
+            }
+            return _matches_review_inputs(snapshot, config.id, score, latest.values())
+
+    def current_for_evidence_scores(self, scores):
+        """Load current HR results in batches for already-current dashboard baselines."""
+        if not scores:
+            return {}
+        sources = defaultdict(dict)
+        reviewed = {}
+        profiles = sorted({score.profile_id for score in scores})
+        with self.db.transaction() as session:
+            for start in range(0, len(profiles), 500):
+                events = session.scalars(select(ProfileReviewEvent).where(
+                    ProfileReviewEvent.profile_id.in_(profiles[start:start + 500]),
+                    _event_prefixes(REVIEW_PREFIX, JD_PREFIX, SCORE_PREFIX),
+                ).order_by(ProfileReviewEvent.id))
+                for event in events:
+                    if event.field_path.startswith(SCORE_PREFIX):
+                        reviewed[event.profile_id, event.field_path] = event
+                    else:
+                        sources[event.profile_id][event.field_path] = event.id
+
+        result = {}
+        for score in scores:
+            key = score.profile_id, SCORE_PREFIX + str(score.configuration_id)
+            snapshot = reviewed.get(key)
+            if (
+                snapshot is not None
+                and _matches_review_inputs(
+                    snapshot, score.configuration_id, as_assessment(score),
+                    sources[score.profile_id].values(),
                 )
-                and data.get("ai_score_completed_at") == str(score.completed_at)
-                and data.get("source_event_ids") == sorted(latest.values())
-            )
+                and snapshot.corrected_value.get("document_id") == score.document_id
+            ):
+                result[score.document_id] = snapshot.corrected_value
+        return result
 
     def calculate(self, document_id, reviewer, note):
         if not 1 <= len(reviewer.strip()) <= 200 or not 1 <= len(note.strip()) <= 2000:

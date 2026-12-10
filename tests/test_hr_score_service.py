@@ -312,3 +312,27 @@ def test_jd_literal_correction_without_technology_reduces_coverage():
     )
     assert result["score"] == 0
     assert result["review_weight"] == 100
+
+
+def test_dashboard_only_uses_current_review_for_original_score(ats, vacancy, pdf):
+    from tests.test_job_matching import approve_criteria, make_data
+
+    doc_id, _ = make_data(ats, vacancy, pdf)
+    approve_criteria(ats, vacancy, names=("Java",))
+    ats.job_matching.match_document(doc_id)
+    ats.candidate_scoring.score_document(doc_id)
+    baseline = ats.candidate_scoring.list_for_vacancy(vacancy.id)[0]
+    finding = baseline.criterion_breakdown[0]
+    assert not ats.hr_scores.current_for_evidence_scores([baseline])
+
+    criterion_id, quote = finding["criterion_id"], finding["evidence"][0]
+    review = ats.jd_reviews.record
+    event_id = review(doc_id, criterion_id, quote, "REJECT", "Test", "Insufficient evidence")
+    ats.hr_scores.calculate(doc_id, "Test", "Recalculate after rejection")
+    assert ats.hr_scores.current_for_evidence_scores([baseline])[doc_id]["score"] == 0
+
+    review(doc_id, criterion_id, quote, "APPROVE", "Test", "Reviewed again",
+           expected_last_event_id=event_id)
+    assert not ats.hr_scores.current_for_evidence_scores([baseline])
+    ats.hr_scores.calculate(doc_id, "Test", "Recalculate after approval")
+    assert ats.hr_scores.current_for_evidence_scores([baseline])[doc_id]["score"] == 100

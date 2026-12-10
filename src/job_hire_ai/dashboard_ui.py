@@ -111,7 +111,10 @@ def _overview(ats, jobs):
     for job in jobs:
         current = by_job[job.id]
         scores = ats.candidate_scoring.list_for_vacancy(job.id) if current else []
-        results, snapshots = candidate_results(job, current, scores, criteria_ready=True)
+        results, snapshots = candidate_results(
+            job, current, scores, criteria_ready=True,
+            reviewed=ats.hr_scores.current_for_evidence_scores(scores),
+        )
         summaries[job.id] = _summary(results)
         dates.extend(snapshots[row["CV ID"]].created_at for row in results
                      if row["Status"] == "Scored")
@@ -338,7 +341,10 @@ def _job_details(ats, job):
                      and c.job_description_hash == current_hash), None)
     draft = next((c for c in configs if c.status == "DRAFT"
                   and c.job_description_hash == current_hash), None)
-    results, snapshots = candidate_results(job, items, scores, approved is not None)
+    results, snapshots = candidate_results(
+        job, items, scores, approved is not None,
+        reviewed=ats.hr_scores.current_for_evidence_scores(scores),
+    )
     summary = _summary(results)
     criteria = (approved or draft).criteria if approved or draft else []
     with st.container(border=True, key="ats_detail_progress"):
@@ -452,6 +458,8 @@ def _candidate_workspace(ats, job, results, items, snapshots):
                 classification = row["Classification"]
                 color = CLASSIFICATIONS[classification][0] if classification else "gray"
                 score = _pill(row["Score"], color) if row["Score"] is not None else "—"
+                if row["HR review"] is not None:
+                    score += '<small title="HR-reviewed evidence score"> HR</small>'
                 badge = _pill(classification, color) if classification else "—"
                 data.html(
                     f'<div class="ats-candidate-data"><span data-label="Score">{score}</span>'
@@ -490,11 +498,13 @@ def _result_detail(ats, row, item, score):
     title, stats = st.columns([3, 4], vertical_alignment="center")
     title.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
     score_label = f"{row['Score']} / 100" if score is not None else "—"
+    review = row["HR review"]
+    score_title = "HR-reviewed score" if review is not None else "Automated score"
     classification = row["Classification"]
     badge = _pill(classification, CLASSIFICATIONS[classification][0]) if classification else "—"
     stats.html(
         '<dl class="ats-cv-stats">'
-        f'<div><dt>Score</dt><dd><strong>{score_label}</strong></dd></div>'
+        f'<div><dt>{score_title}</dt><dd><strong>{score_label}</strong></dd></div>'
         f'<div><dt>Classification</dt><dd>{badge}</dd></div>'
         f'<div><dt>Status</dt><dd>{_status(row["Status"])}</dd></div></dl>'
     )
@@ -511,8 +521,12 @@ def _result_detail(ats, row, item, score):
                         st.error(stage["Details"])
             if score is None:
                 st.info("Match details will appear after scoring.")
-            else:
+            elif review is None:
                 _matches(ats, score)
+            else:
+                _reviewed_matches(review)
+                with st.expander("Original automated evidence (before HR review)"):
+                    _matches(ats, score)
     if extracted.open:
         with extracted:
             profiles = ats.profiles.list(document_id=document_id)
@@ -523,6 +537,26 @@ def _result_detail(ats, row, item, score):
     if original.open:
         with original:
             _original_cv(ats, document_id)
+
+
+def _reviewed_matches(review):
+    st.caption(
+        f'{review["review_weight"]} unresolved points after HR review. '
+        "Original quotes below are the pre-review record, not the reviewed result."
+    )
+    rows = []
+    for finding in review["breakdown"]:
+        status, weight = finding["HR status"], finding["weight"]
+        rows.append({
+            "JD Requirement (Weight)": (
+                f'{_literal_markdown(finding["criterion"])} ({weight}%)'
+            ),
+            "Match": EVIDENCE_LABELS.get(status, "Unresolved"),
+            "Points": f'{weight if status == "EVIDENCED" else 0}/{weight}',
+            "Review": _literal_markdown(finding["reason"]),
+            "Quotes excluded": finding["excluded_sources"],
+        })
+    st.table(rows, border="horizontal", hide_index=True, hide_header=False)
 
 
 def _matches(ats, score):

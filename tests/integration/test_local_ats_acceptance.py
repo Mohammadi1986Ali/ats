@@ -153,10 +153,19 @@ from job_hire_ai.{module} import {view}
                 ui.button(key=f"open_job_{job.id}").click().run()
                 assert not ui.exception
                 assert ui.title[0].value == job.title
-                assert any("75 / 100" in element.value for element in ui.get("html"))
+                ui.button(key=f"inspect_cv_{document_id}").click().run()
+                assert not ui.exception
+                assert any(
+                    "HR-reviewed score" in element.value and ">0 / 100<" in element.value
+                    for element in ui.get("html")
+                )
                 evidence = ui.table[0].value.set_index("JD Requirement (Weight)")
-                assert evidence.loc["Docker (75%)", "Points"] == "75/75"
-                assert "CV page 1" in evidence.loc["Docker (75%)", "Evidence (from CV)"]
+                assert evidence.loc["Docker (75%)", "Points"] == "0/75"
+                assert evidence.loc["Docker (75%)", "Quotes excluded"] == 1
+                assert ui.expander[0].label == "Original automated evidence (before HR review)"
+                automated = ui.table[1].value.set_index("JD Requirement (Weight)")
+                assert automated.loc["Docker (75%)", "Points"] == "75/75"
+                assert "CV page 1" in automated.loc["Docker (75%)", "Evidence (from CV)"]
                 ui.text_input(key=f"result_query_{job.id}").input("candidate-1").run()
                 assert not ui.exception
                 assert any("25 / 100" in element.value for element in ui.get("html"))

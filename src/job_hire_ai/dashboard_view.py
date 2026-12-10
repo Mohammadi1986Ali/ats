@@ -40,7 +40,8 @@ def processing_state(item, has_score, criteria_ready):
     return "Waiting", "Current score pending" if criteria_ready else "JD requirements need approval"
 
 
-def candidate_results(job, items, scores, criteria_ready):
+def candidate_results(job, items, scores, criteria_ready, reviewed=None):
+    reviewed = reviewed or {}
     by_document = {}
     # The service returns newest scores first within each document.
     for score in scores:
@@ -52,6 +53,22 @@ def candidate_results(job, items, scores, criteria_ready):
             continue
         score = by_document.get(item["CV"])
         state, stage = processing_state(item, score is not None, criteria_ready)
+        review = reviewed.get(item["CV"]) if score else None
+        if review is not None:
+            effective_score = review["score"]
+            unresolved = review["review_weight"]
+            verified = [
+                r["criterion"] for r in review["breakdown"] if r["HR status"] == "EVIDENCED"
+            ]
+        elif score is not None:
+            effective_score = score.documented_weight
+            unresolved = score.review_weight
+            verified = [
+                r["name"] for r in getattr(score, "criterion_breakdown", ())
+                if r["evidence_status"] == "EVIDENCED"
+            ]
+        else:
+            effective_score, unresolved, verified = None, 0, []
         results.append({
             "CV ID": item["CV"],
             "Filename": item["Filename"],
@@ -59,15 +76,12 @@ def candidate_results(job, items, scores, criteria_ready):
             "Application": item["Application"],
             "Status": state,
             "Stage": stage,
-            "Score": score.documented_weight if score else None,
-            "Verified requirements": " ".join(
-                finding["name"] for finding in getattr(score, "criterion_breakdown", ())
-                if finding["evidence_status"] == "EVIDENCED"
-            ),
+            "Score": effective_score,
+            "HR review": review,
+            "Verified requirements": " ".join(verified),
             "Classification": evidence_classification(
-                score.documented_weight, score.review_weight,
-                job.good_threshold, job.medium_threshold,
-            ) if score else None,
+                effective_score, unresolved, job.good_threshold, job.medium_threshold,
+            ) if effective_score is not None else None,
         })
     return results, by_document
 
