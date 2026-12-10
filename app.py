@@ -167,24 +167,26 @@ if page not in pages:
 
 st.html("""
 <style>
+/* Keep navigation visually aligned with the simple neutral dashboard style. */
 [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-    background: #edf3fc;
-    border-right: 1px solid #dce5f2;
+    background: #fbfcfd;
+    border-right: 1px solid #d7dde5;
 }
-.st-key-ats_navigation { gap: .35rem; }
+.st-key-ats_navigation { gap: .25rem; }
 .st-key-ats_navigation button {
     justify-content: flex-start;
-    border-radius: .6rem;
-    color: #233554;
+    border-radius: 8px;
 }
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
-    background: #075ef5;
-    border-color: #075ef5;
-    color: white;
+    background: #ffffff;
+    border: 1px solid #d7dde5;
+    color: inherit;
+    font-weight: 600;
 }
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
-    background: #084ccc;
-    border-color: #084ccc;
+    background: #f5f7f9;
+    border-color: #c9d0d9;
+    color: inherit;
 }
 </style>
 """)
