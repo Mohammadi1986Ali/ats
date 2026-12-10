@@ -13,6 +13,7 @@ from job_hire_ai.database.models import (
     CandidateDocument,
     CandidateScoreSnapshot,
     DocumentTextExtraction,
+    JobMatchResult,
     ProfileReviewEvent,
     Vacancy,
 )
@@ -102,8 +103,8 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
         assert local.deletion.delete_vacancies([persisted.id]) == 1
         assert local.vacancies.list() == []
 
-        # Seed history on the previous production revision, then upgrade in place.
-        command.downgrade(config, "a9017c40b215")
+        # Current ORM requires the latest schema. Seed with it, then use the
+        # previous schema to verify the upgrade preserves existing records.
         existing_job = local.vacancies.create(VacancyInput(
             title="Existing Java job", description="Java experience is required.",
         ))
@@ -117,6 +118,7 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
             doc_id, finding["criterion_id"], finding["evidence"][0], "REJECT", "Fixture reviewer",
             "Verify the review event persists across migration.",
         )
+        command.downgrade(config, "a9017c40b215")
         command.upgrade(config, "head")
         assert local.documents.download(doc_id)[1] == original_cv
         assert local.criteria.get(criteria_id).status == "APPROVED"
@@ -124,5 +126,11 @@ def test_sqlite_data_copies_to_fresh_postgres_without_deleting_source(tmp_path):
         with local.db.transaction() as session:
             assert session.get(CandidateScoreSnapshot, score.id).documented_weight == 100
             assert session.get(ProfileReviewEvent, event_id).reviewer == "Fixture reviewer"
+            assert session.get(JobMatchResult, score.match_result_id).method_version == "legacy"
+        assert not local.candidate_scoring.list_for_vacancy(existing_job.id)
+        local.job_matching.match_document(doc_id)
+        refreshed = local.candidate_scoring.score_document(doc_id)
+        assert refreshed.id != score.id
+        assert refreshed.documented_weight == 100
     finally:
         local.db.engine.dispose()
