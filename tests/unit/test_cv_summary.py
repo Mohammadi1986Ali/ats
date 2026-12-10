@@ -1,4 +1,4 @@
-from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
+from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 
 
 def test_quick_scan_keeps_warnings_out_of_the_default_summary():
@@ -39,3 +39,24 @@ def test_mixed_section_flags_only_uncertain_entries_and_escapes_text():
 
 def test_empty_summary_points_to_original_cv_without_claiming_absence():
     assert "No CV details were extracted. Check the original CV." in cv_summary_html({})
+
+def test_plain_diagnostics_count_distinct_records_not_duplicate_warnings():
+    warnings = [
+        "PARTIAL DETERMINISTIC EXTRACTION (FAST 1B MODE): example diagnostic.",
+        "technical_skills.0: uncertain source information.",
+        "technical_skills.0: ambiguous evidence.",
+        "technical_skills.1.name: ambiguous evidence.",
+        "employment_history.2: uncertain source information.",
+    ]
+    assert cv_diagnostic_notes(warnings) == [
+        "A quick scan was used, so some jobs, dates, or skills may be missing.",
+        "1 work entry needs checking against the original CV.",
+        "2 skills need checking. A mention alone doesn’t confirm proficiency.",
+    ]
+
+
+def test_plain_diagnostics_handle_no_warnings_and_unclassified_warnings():
+    assert cv_diagnostic_notes([]) == ["No extraction warnings were recorded."]
+    assert cv_diagnostic_notes(["Parser note"]) == [
+        "The scan flagged details to check against the original CV."
+    ]

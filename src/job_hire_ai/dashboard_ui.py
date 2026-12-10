@@ -8,7 +8,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
+from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_view import (
     EVIDENCE_LABELS,
     candidate_results,
@@ -610,11 +610,16 @@ def _result_detail(ats, row, item, score):
                 )
                 if technical.open:
                     with technical:
-                        if warnings:
-                            items = "".join(f"<li>{escape(warning)}</li>" for warning in warnings)
-                            st.html(f"<h4>Extraction diagnostics</h4><ul>{items}</ul>")
-                        st.caption("Raw CV profile")
-                        st.json(payload, expanded=1)
+                        notes = "".join(
+                            f"<li>{escape(note)}</li>" for note in cv_diagnostic_notes(warnings)
+                        )
+                        st.html(f"<h4>What to check</h4><ul>{notes}</ul>")
+                        if st.toggle("Show raw diagnostics", key=f"ats_cv_raw_{document_id}"):
+                            if warnings:
+                                raw = "".join(f"<li>{escape(warning)}</li>" for warning in warnings)
+                                st.html(f"<h4>Extraction diagnostics</h4><ul>{raw}</ul>")
+                            st.caption("Raw CV profile")
+                            st.json(payload, expanded=1)
             else:
                 st.info("No extracted profile is available yet.")
     if original.open:

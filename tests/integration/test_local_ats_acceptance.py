@@ -206,6 +206,10 @@ from job_hire_ai.{module} import {view}
                 ui.session_state[f"ats_cv_technical_{sql_cv}"] = True
                 ui.run()
                 assert not ui.exception
+                assert not ui.json
+                assert any("What to check" in element.value for element in ui.get("html"))
+                ui.toggle(key=f"ats_cv_raw_{sql_cv}").set_value(True).run()
+                assert not ui.exception
                 assert ui.json
                 ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Original CV"
                 ui.run()

@@ -1,5 +1,7 @@
 """Readable projection of the effective CV profile, not a match decision."""
 
+import re
+from collections import defaultdict
 from html import escape
 
 # Display only named, reviewer-facing fields. The full profile remains available as JSON.
@@ -59,10 +61,14 @@ def cv_summary_warnings(payload, stored_warnings=()):
     ))
 
 
+def _is_partial(warning):
+    return warning.upper().startswith("PARTIAL DETERMINISTIC EXTRACTION")
+
+
 def cv_summary_html(payload, warnings=()):
     blocks = []
     if warnings:
-        partial = any(w.upper().startswith("PARTIAL DETERMINISTIC EXTRACTION") for w in warnings)
+        partial = any(_is_partial(warning) for warning in warnings)
         title = "Quick scan only" if partial else "Some details need checking"
         message = (
             "This summary may miss jobs, dates, or other details. Check the original CV."
@@ -101,3 +107,51 @@ def cv_summary_html(payload, warnings=()):
     if not sections:
         sections.append("<p>No CV details were extracted. Check the original CV.</p>")
     return f'<div class="ats-cv-summary">{"".join(blocks + sections)}</div>'
+
+
+DIAGNOSTIC_LABELS = {
+    "employment_history": ("work entry", "work entries"),
+    "technical_skills": ("skill", "skills"),
+    "education": ("education entry", "education entries"),
+    "certifications": ("certification", "certifications"),
+    "projects": ("project", "projects"),
+    "language_skills": ("language entry", "language entries"),
+    "relevant_domain_experience": ("domain experience entry", "domain experience entries"),
+    "availability": ("availability entry", "availability entries"),
+    "location_information": ("location entry", "location entries"),
+    "additional_job_relevant_information": ("other entry", "other entries"),
+}
+
+
+def cv_diagnostic_notes(warnings):
+    """Explain extraction flags without treating them as match or scoring results."""
+    if not warnings:
+        return ["No extraction warnings were recorded."]
+
+    flagged = defaultdict(set)
+    partial = False
+    for warning in warnings:
+        if _is_partial(warning):
+            partial = True
+        match = re.match(r"^([a-z_]+)\.(\d+)(?:\.[^:]*)?:", warning)
+        if match and match[1] in DIAGNOSTIC_LABELS:
+            flagged[match[1]].add(int(match[2]))
+
+    notes = []
+    if partial:
+        notes.append("A quick scan was used, so some jobs, dates, or skills may be missing.")
+    for field, (singular, plural) in DIAGNOSTIC_LABELS.items():
+        count = len(flagged[field])
+        if not count:
+            continue
+        if field == "technical_skills":
+            noun, verb = (singular, "needs") if count == 1 else (plural, "need")
+            notes.append(
+                f"{count} {noun} {verb} checking. A mention alone doesn’t confirm proficiency."
+            )
+        else:
+            noun, verb = (singular, "needs") if count == 1 else (plural, "need")
+            notes.append(f"{count} {noun} {verb} checking against the original CV.")
+    if not notes:
+        notes.append("The scan flagged details to check against the original CV.")
+    return notes
