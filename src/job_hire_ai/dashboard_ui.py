@@ -453,34 +453,34 @@ def _candidate_workspace(ats, job, results, items, snapshots):
         page = min(st.session_state.get(page_key, 1), page_count)
         start = (page - 1) * PAGE_SIZE
         visible = filtered[start:start + PAGE_SIZE]
+        by_id = {row["CV ID"]: row for row in visible}
         selection_key = f"result_document_{job.id}"
+        radio_key = f"ats_cv_radio_{job.id}"
         selected_id = st.session_state.get(selection_key)
-        active = next((row for row in visible if row["CV ID"] == selected_id), visible[0])
-        for row in visible:
-            document_id = row["CV ID"]
-            state = "selected" if row is active else "candidate"
-            with st.container(key=f"ats_{state}_row_{document_id}"):
-                st.button(
-                    _literal_markdown(row["Filename"]), key=f"inspect_cv_{document_id}",
-                    width="stretch",
-                    on_click=_set_state, args=(selection_key, document_id),
-                    icon=":material/chevron_right:" if row is active else ":material/description:",
-                    help=row["Candidate name"] or row["Filename"],
-                )
-                classification = row["Classification"]
-                color = CLASSIFICATIONS[classification][0] if classification else "gray"
-                score_text = f'{row["Score"]} / 100' if row["Score"] is not None else "—"
-                if row["HR review"] is not None:
-                    score_text += " HR"
-                score = _pill(score_text, color)
-                badge = (
-                    f'<span data-label="Classification">{_pill(classification, color)}</span>'
-                    if classification else ""
-                )
-                st.html(
-                    f'<div class="ats-candidate-data"><span data-label="Score">{score}</span>'
-                    f'{badge}<span data-label="Status">{_status(row["Status"])}</span></div>'
-                )
+        if selected_id not in by_id:
+            selected_id = visible[0]["CV ID"]
+        if st.session_state.get(radio_key) != selected_id:
+            st.session_state[radio_key] = selected_id
+
+        filenames = Counter(row["Filename"] for row in results)
+
+        def option_label(document_id):
+            filename = by_id[document_id]["Filename"]
+            if filenames[filename] > 1:
+                return f"{_literal_markdown(filename)} · CV {document_id}"
+            return _literal_markdown(filename)
+
+        active_id = st.radio(
+            "Select a CV",
+            list(by_id),
+            format_func=option_label,
+            captions=[_candidate_caption(row) for row in visible],
+            key=radio_key,
+            label_visibility="collapsed",
+            on_change=_remember_candidate,
+            args=(selection_key, radio_key),
+        )
+        active = by_id[active_id]
         count, controls = st.columns([2, 1], vertical_alignment="center")
         count.caption(f"Showing {start + 1}–{start + len(visible)} of {len(filtered)} candidates")
         if page_count > 1:
@@ -498,6 +498,17 @@ def _candidate_workspace(ats, job, results, items, snapshots):
         document_id = active["CV ID"]
         item = next(item for item in items if item["CV"] == document_id)
         _result_detail(ats, active, item, snapshots.get(document_id))
+
+
+def _candidate_caption(row):
+    score = row["Score"]
+    source = " · HR reviewed" if row["HR review"] is not None else ""
+    caption = f"{score} / 100{source}" if score is not None else "Not scored"
+    return " · ".join(filter(None, (caption, row["Classification"], STATUSES[row["Status"]][1])))
+
+
+def _remember_candidate(selection_key, radio_key):
+    st.session_state[selection_key] = st.session_state[radio_key]
 
 
 def _set_state(key, value):

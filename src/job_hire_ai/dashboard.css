@@ -360,46 +360,49 @@ div[data-testid="stMetric"] {
 
 .ats-chart li strong { font-weight: 600; color: var(--ats-ink); }
 
-/* Keep filenames and result badges on separate lines so neither is clipped. */
+/* Keep the CV picker as a native, keyboard-operable radio group. */
 .st-key-ats_cv_workspace {
     container: ats-candidates / inline-size;
 }
 
-.ats-candidate-data {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .3rem;
-    padding: 0 .45rem .45rem;
+[class*="st-key-ats_cv_radio_"] [role="radiogroup"] {
+    align-items: stretch;
+    gap: .35rem;
 }
 
-[class*="st-key-ats_candidate_row_"],
-[class*="st-key-ats_selected_row_"] {
-    border-bottom: 1px solid var(--ats-divider);
-    gap: .2rem;
+[class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"]) {
+    box-sizing: border-box;
     min-width: 0;
-}
-
-[class*="st-key-ats_selected_row_"] {
-    background: var(--ats-blue-tint);
+    width: 100%;
+    padding: .38rem .55rem;
+    border: 1px solid var(--ats-border);
     border-radius: var(--ats-tile-radius);
 }
 
-[class*="st-key-inspect_cv_"] button,
-[class*="st-key-inspect_cv_"] button > div,
-[class*="st-key-inspect_cv_"] button [data-has-shortcut] {
-    justify-content: flex-start;
-    min-width: 0;
-    text-align: left;
+[class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"][data-selected]) {
+    background: var(--ats-blue-tint);
+    border-color: #c0d8ec;
 }
 
-[class*="st-key-inspect_cv_"] button [data-testid="stMarkdownContainer"],
-[class*="st-key-inspect_cv_"] button p {
+[class*="st-key-ats_cv_radio_"] div:has(> [data-testid="stRadioOption"] input:focus-visible) {
+    outline: 2px solid var(--ats-blue-ink);
+    outline-offset: 1px;
+}
+
+[class*="st-key-ats_cv_radio_"] label {
     min-width: 0;
-    white-space: normal;
-    overflow: visible;
+    width: 100%;
+    margin: 0;
+}
+
+[class*="st-key-ats_cv_radio_"] label [data-testid="stMarkdownContainer"] {
+    min-width: 0;
     overflow-wrap: anywhere;
-    text-overflow: clip;
+}
+
+[class*="st-key-ats_cv_radio_"] label p {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .ats-cv-title {

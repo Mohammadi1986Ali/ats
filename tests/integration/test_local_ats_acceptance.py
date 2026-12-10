@@ -153,7 +153,10 @@ from job_hire_ai.{module} import {view}
                 ui.button(key=f"open_job_{job.id}").click().run()
                 assert not ui.exception
                 assert ui.title[0].value == job.title
-                ui.button(key=f"inspect_cv_{document_id}").click().run()
+                radio_key = f"ats_cv_radio_{job.id}"
+                assert len(ui.radio(key=radio_key).options) == 3
+                ui.radio(key=radio_key).set_value(document_id).run()
+                assert ui.radio(key=radio_key).value == document_id
                 assert not ui.exception
                 assert any(
                     "HR-reviewed score" in element.value and ">0 / 100<" in element.value
@@ -171,6 +174,11 @@ from job_hire_ai.{module} import {view}
                 assert any("25 / 100" in element.value for element in ui.get("html"))
                 assert "25/25" in ui.table[0].value["Points"].values
                 sql_cv = next(row["CV"] for row in rows if row["Filename"] == "candidate-1.pdf")
+                assert ui.radio(key=radio_key).value == sql_cv
+                ui.text_input(key=f"result_query_{job.id}").input("").run()
+                assert not ui.exception
+                assert ui.radio(key=radio_key).value == document_id
+                ui.radio(key=radio_key).set_value(sql_cv).run()
                 ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Extracted Info"
                 ui.run()
                 assert not ui.exception
