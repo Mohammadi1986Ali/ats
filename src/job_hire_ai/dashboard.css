@@ -506,6 +506,20 @@ div[data-testid="stMetric"] {
 .ats-quote-list li + li { margin-top: .55rem; }
 .ats-quote-list p { margin: 0; white-space: pre-wrap; }
 .ats-quote-list small { color: var(--ats-muted); font-size: .75rem; }
+.ats-more-evidence { margin-top: .5rem; }
+.ats-more-evidence summary {
+    color: var(--ats-blue-ink);
+    cursor: pointer;
+    width: fit-content;
+    min-height: 1.5rem;
+    font-weight: 600;
+}
+.ats-more-evidence summary:hover { text-decoration: underline; }
+.ats-more-evidence summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.ats-more-evidence:not([open]) .ats-evidence-open,
+.ats-more-evidence[open] .ats-evidence-closed { display: none; }
+.ats-more-evidence .ats-quote-list { margin-top: .45rem; }
+
 
 .st-key-ats_job_directory { gap: 0; }
 

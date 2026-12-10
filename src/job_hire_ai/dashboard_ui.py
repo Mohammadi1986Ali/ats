@@ -631,7 +631,28 @@ def _requirement_block(name, weight, rows):
     )
 
 
+def _preview_quote_indices(quotes):
+    # All quotes are already verified matches. Prefer self-contained excerpts
+    # over short mentions or long blocks, without changing the saved evidence.
+    excerpts = [" ".join(quote["source_excerpt"].casefold().split()) for quote in quotes]
+    ranked = sorted(
+        range(len(quotes)),
+        key=lambda index: not 8 <= len(excerpts[index].split()) <= 45,
+    )
+    first = ranked[0]
+    second = next(
+        (
+            index for index in ranked[1:]
+            if excerpts[index] not in excerpts[first] and excerpts[first] not in excerpts[index]
+        ),
+        ranked[1],
+    )
+    return {first, second}
+
+
 def _quote_list(quotes):
+    if not quotes:
+        return "—"
     rows = []
     for quote in quotes:
         reference = (
@@ -640,7 +661,23 @@ def _quote_list(quotes):
         )
         source = f'<small>{escape(reference)}</small>' if reference else ""
         rows.append(f'<li><p>{escape(quote["source_excerpt"])}</p>{source}</li>')
-    return f'<ul class="ats-quote-list">{"".join(rows)}</ul>' if rows else "—"
+
+    def list_html(items):
+        return f'<ul class="ats-quote-list">{"".join(items)}</ul>'
+
+    if len(rows) <= 2:
+        return list_html(rows)
+    preview = _preview_quote_indices(quotes)
+    visible = list_html(row for index, row in enumerate(rows) if index in preview)
+    additional = list_html(row for index, row in enumerate(rows) if index not in preview)
+    count = len(rows) - len(preview)
+    noun = "excerpt" if count == 1 else "excerpts"
+    return (
+        f'{visible}<details class="ats-more-evidence"><summary>'
+        f'<span class="ats-evidence-closed">Show {count} more {noun}</span>'
+        f'<span class="ats-evidence-open">Hide {count} {noun}</span>'
+        f'</summary>{additional}</details>'
+    )
 
 
 def _matches(ats, score):
