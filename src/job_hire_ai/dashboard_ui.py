@@ -170,9 +170,9 @@ def _overview(ats, jobs):
         for column, (label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
             column.metric(label, value)
 
-    st.subheader("Jobs")
     with st.container(key="ats_dashboard_filters"):
-        tabs, search = st.columns([2, 3], vertical_alignment="center")
+        label, tabs, search = st.columns([.78, 2.45, 3.2], gap="small", vertical_alignment="center")
+        label.subheader("Jobs", anchor=False)
         status = tabs.segmented_control(
             "Job status", ["All jobs", "Active", "Archived"], default="All jobs",
             label_visibility="collapsed", key="dashboard_job_status",

@@ -23,7 +23,7 @@ baseRadius = "9px"
 buttonRadius = "9px"
 showWidgetBorder = true
 showSidebarBorder = true
-metricValueFontWeight = 600
+metricValueFontWeight = 500
 # Warnings and errors have explicit labels/icons; distinguish them with amber depth.
 blueColor = "#378add"
 blueBackgroundColor = "#e3effb"
