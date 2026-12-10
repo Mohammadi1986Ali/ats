@@ -1,6 +1,5 @@
-/* project5-main visual style
-   Keep Streamlit's default font, colors, buttons, headings and page background.
-   Only the rules actually used by project5 are applied globally. */
+/* Match project5-main exactly for visual styling:
+   default Streamlit typography/theme, plus the same spacing and card treatment. */
 
 .block-container {
     padding-top: 1.4rem;
@@ -20,8 +19,12 @@ div[data-testid="stMetric"] {
     background: #ffffff;
 }
 
-/* ATS-only structure.
-   These rules preserve the existing ATS layout without introducing a new theme. */
+/* ATS-only layout rules. These do not redefine the global font or page theme. */
+
+/* The ATS has a fixed Streamlit header plus action buttons, so give it safe headroom. */
+.stApp:has(.st-key-ats_navigation) .stMainBlockContainer {
+    padding-top: 3.25rem !important;
+}
 
 [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
     border-right: 1px solid #d7dde5;
@@ -45,12 +48,34 @@ div[data-testid="stMetric"] {
     background: #fbfcfd;
 }
 
+/* Sidebar remains neutral; no red/green custom theme. */
 .st-key-ats_navigation button {
     justify-content: flex-start;
     text-align: left;
+    border-radius: 8px !important;
 }
 
-.st-key-ats_dashboard_metrics,
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
+    background: #fbfcfd !important;
+    border: 1px solid #d7dde5 !important;
+    color: inherit !important;
+}
+
+.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
+    background: #f5f7f9 !important;
+    border-color: #c9d0d9 !important;
+    color: inherit !important;
+}
+
+/* Make the ATS segmented filter neutral instead of inheriting Streamlit's red primary color. */
+.st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"],
+.st-key-ats_dashboard [data-testid="stSegmentedControl"] button[data-testid$="Active"] {
+    background: #fbfcfd !important;
+    border-color: #d7dde5 !important;
+    color: inherit !important;
+}
+
+/* White content panels with the same project5 border language. */
 .st-key-ats_jobs_panel,
 .st-key-ats_detail_progress,
 .st-key-ats_candidate_table,
@@ -66,17 +91,14 @@ div[data-testid="stMetric"] {
     background: #ffffff;
 }
 
+/* Metrics are already project5 cards; do not wrap them in another styled card. */
 .st-key-ats_dashboard_metrics {
-    padding: 12px 14px;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
 }
 
-/* Avoid double borders around metrics because each stMetric already has the project5 card. */
-.st-key-ats_dashboard_metrics {
-    border: 0;
-    padding: 0;
-    background: transparent;
-}
-
+/* Job table structure only. */
 .st-key-ats_jobs_panel {
     --job-fields: minmax(0, 3.3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
     --job-actions: minmax(8.8rem, 1.35fr);
@@ -104,7 +126,7 @@ div[data-testid="stMetric"] {
 [class*="st-key-ats_job_row_"] {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .85rem 1.15rem;
-    border-top: 1px solid #d7dde5;
+    border-top: 1px solid #eef1f4;
 }
 
 [class*="st-key-ats_job_row_"] > :first-child { grid-column: 1 / 5; }
@@ -120,16 +142,22 @@ div[data-testid="stMetric"] {
     max-width: 9rem;
 }
 
+.ats-job-meta {
+    margin-left: .6rem;
+    opacity: .7;
+    font-size: .85rem;
+}
+
 .ats-pill {
     display: inline-block;
-    border-radius: 8px;
-    padding: .18rem .48rem;
-    font-size: .79rem;
+    border-radius: 999px;
+    padding: .18rem .52rem;
+    font-size: .78rem;
     font-weight: 600;
     white-space: nowrap;
 }
 
-/* Semantic status colors are ATS data, not the dashboard theme. */
+/* Semantic result colors only. */
 .ats-green { background: #e8f5e9; color: #2e7d32; --ats-dot: #2e7d32; }
 .ats-amber { background: #fff8e1; color: #8d6e00; --ats-dot: #f9a825; }
 .ats-red { background: #ffebee; color: #c62828; --ats-dot: #c62828; }
@@ -146,12 +174,6 @@ div[data-testid="stMetric"] {
     margin-inline-end: .38rem;
 }
 
-.ats-job-meta {
-    margin-left: .6rem;
-    opacity: .7;
-    font-size: .85rem;
-}
-
 .ats-progress-label {
     text-align: right;
     font-weight: 600;
@@ -161,7 +183,7 @@ div[data-testid="stMetric"] {
 .ats-bar {
     height: .42rem;
     margin-top: .35rem;
-    border-radius: 1rem;
+    border-radius: 999px;
     background: #e9ecef;
     overflow: hidden;
 }
@@ -173,6 +195,7 @@ div[data-testid="stMetric"] {
     border-radius: inherit;
 }
 
+/* Detail/candidate structure. */
 .ats-stage,
 .ats-cv-stats > div {
     padding: .55rem;
@@ -226,12 +249,11 @@ div[data-testid="stMetric"] {
     display: flex;
     justify-content: space-between;
     padding: .24rem 0;
-    border-bottom: 1px solid #d7dde5;
+    border-bottom: 1px solid #eef1f4;
     font-size: .83rem;
 }
 
 .ats-chart li:last-child { border-bottom: 0; }
-.ats-chart li small { opacity: .7; }
 
 .ats-candidate-head,
 .ats-candidate-data {
@@ -253,7 +275,7 @@ div[data-testid="stMetric"] {
 
 [class*="st-key-ats_candidate_row_"],
 [class*="st-key-ats_selected_row_"] {
-    border-bottom: 1px solid #d7dde5;
+    border-bottom: 1px solid #eef1f4;
     padding-block: .12rem;
 }
 
@@ -297,11 +319,9 @@ div[data-testid="stMetric"] {
     padding: .65rem .75rem;
 }
 
-.st-key-job_directory_header p { font-size: .78rem; }
-
 [class*="st-key-job_directory_row_"] {
     padding: .75rem;
-    border-top: 1px solid #d7dde5;
+    border-top: 1px solid #eef1f4;
 }
 
 .job-directory-title { font-weight: 600; overflow-wrap: anywhere; }
@@ -352,41 +372,4 @@ div[data-testid="stMetric"] {
         font-size: .72rem;
         font-weight: 500;
     }
-}
-
-
-/* ATS navigation/action controls: neutralize Streamlit's default red primary color.
-   project5 has no sidebar navigation, so do not import the red primary state into ATS chrome. */
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
-    background: #fbfcfd !important;
-    border: 1px solid #d7dde5 !important;
-    color: inherit !important;
-}
-
-.st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
-    background: #f3f4f6 !important;
-    border-color: #c9d0d9 !important;
-    color: inherit !important;
-}
-
-/* Keep ATS action buttons visually consistent with project5 cards instead of Streamlit red. */
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"],
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"] {
-    background: #fbfcfd !important;
-    border: 1px solid #d7dde5 !important;
-    color: inherit !important;
-}
-
-.st-key-ats_dashboard button[data-testid="stBaseButton-primary"]:hover,
-.stApp:has(.st-key-ats_navigation) .stMain button[data-testid="stBaseButton-primary"]:hover {
-    background: #f3f4f6 !important;
-    border-color: #c9d0d9 !important;
-    color: inherit !important;
-}
-
-/* Segmented controls should stay neutral as well. */
-.st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"] {
-    background: #fbfcfd !important;
-    border-color: #d7dde5 !important;
-    color: inherit !important;
 }
