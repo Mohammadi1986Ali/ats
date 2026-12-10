@@ -18,10 +18,10 @@ from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import description_hash
 
 CLASSIFICATIONS = {
-    "Good": ("green", "#15bf3b"),
-    "Medium": ("amber", "#ffba13"),
-    "Weak": ("red", "#fc4042"),
-    "Needs review": ("violet", "#a79abe"),
+    "Good": ("green", "#3584c7"),
+    "Medium": ("amber", "#efa126"),
+    "Weak": ("red", "#8c8981"),
+    "Needs review": ("violet", "#aaa2e2"),
 }
 STATUSES = {
     "Active": ("green", "Active"),
@@ -211,14 +211,14 @@ def _classification_chart(counts):
     start = 0
     stops = []
     legend = []
-    for label, (color, hex_color) in CLASSIFICATIONS.items():
+    for label, (_, hex_color) in CLASSIFICATIONS.items():
         count = counts[label]
         share = count / total * 100 if total else 0
         if share:
             stops.append(f"{hex_color} {start:.5f}% {start + share:.5f}%")
         start += share
         legend.append(
-            f'<li><span><i class="ats-dot ats-{color}"></i>{label}</span>'
+            f'<li><span><i class="ats-dot" style="--ats-dot:{hex_color}"></i>{label}</span>'
             f'<strong>{count} <small>({share:.0f}%)</small></strong></li>'
         )
     ring = f'conic-gradient({", ".join(stops)})' if stops else "var(--ats-track)"
@@ -255,8 +255,8 @@ def _trend(dates):
                             {"field": "CVs scored", "type": "quantitative"}],
             },
             "layer": [
-                {"mark": {"type": "area", "color": "#8bcfc5", "opacity": 0.30}},
-                {"mark": {"type": "line", "color": "#087568",
+                {"mark": {"type": "area", "color": "#a8c9e6", "opacity": 0.30}},
+                {"mark": {"type": "line", "color": "#286da8",
                           "point": {"filled": True, "size": 44}}},
             ],
         },
@@ -266,13 +266,13 @@ def _trend(dates):
 
 def _analytics(scored, total, classifications, dates):
     results, activity = st.columns([1, 1.4])
-    with results:
-        st.markdown("#### CV classifications")
+    with results, st.container(border=True, key="ats_detail_classes"):
+        st.html('<h4 class="ats-section-heading">CV classifications</h4>')
         _classification_chart(classifications)
         st.caption("Scoring progress")
         _progress(scored, total)
-    with activity:
-        st.markdown("#### CVs scored in the last 7 days")
+    with activity, st.container(border=True, key="ats_overall_trend"):
+        st.html('<h4 class="ats-section-heading">CVs scored in the last 7 days</h4>')
         _trend(dates)
 
 

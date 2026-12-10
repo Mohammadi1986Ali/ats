@@ -1,25 +1,65 @@
-/* Match project5-main exactly for visual styling:
-   default Streamlit typography/theme, plus the same spacing and card treatment. */
+/* Warm neutral surfaces and restrained status colors, shared across ATS pages. */
+.stApp {
+    --ats-canvas: #f4f2ee;
+    --ats-card: #fff;
+    --ats-tile: #eeebe6;
+    --ats-border: #e3dfd8;
+    --ats-divider: #ebe8e3;
+    --ats-ink: #25211e;
+    --ats-muted: #645e56;
+    --ats-blue-tint: #e3eff9;
+    --ats-blue-ink: #194f80;
+    --ats-track: #e7e2da;
+    --ats-card-radius: 15px;
+    --ats-tile-radius: 9px;
+    --ats-mono: "IBM Plex Mono", Consolas, monospace;
+}
 
 .block-container {
     padding-top: 1.4rem;
 }
 
+div[data-testid="stMetric"],
+[data-testid="stExpander"] > details,
+[data-testid="stForm"] {
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    background: var(--ats-card);
+}
+
 div[data-testid="stMetric"] {
-    border: 1px solid #d7dde5;
-    border-radius: 8px;
-    padding: 12px 14px;
-    background: #fbfcfd;
+    padding: .95rem 1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-testid="stMetricLabel"],
+.ats-section-heading,
+.ats-table-heading,
+.ats-candidate-head,
+.ats-cv-stats dt {
+    color: var(--ats-muted);
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .065em;
+    text-transform: uppercase;
+}
+
+.ats-section-heading {
+    margin: 0 0 .45rem;
+}
+
+[data-testid="stCaptionContainer"] {
+    color: var(--ats-muted);
 }
 
 .status-row {
-    border: 1px solid #d7dde5;
-    border-radius: 8px;
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
     padding: 14px 16px;
-    background: #ffffff;
+    background: var(--ats-card);
 }
 
-/* ATS-only layout rules. These do not redefine the global font or page theme. */
+
 
 /* The ATS has a fixed Streamlit header plus action buttons, so give it safe headroom. */
 .stApp:has(.st-key-ats_navigation) .stMainBlockContainer {
@@ -27,7 +67,7 @@ div[data-testid="stMetric"] {
 }
 
 [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-    border-right: 1px solid #d7dde5;
+    border-right: 1px solid var(--ats-border);
 }
 
 .ats-brand {
@@ -43,39 +83,39 @@ div[data-testid="stMetric"] {
     width: 2rem;
     aspect-ratio: 1;
     place-items: center;
-    border: 1px solid #d7dde5;
-    border-radius: 8px;
-    background: #fbfcfd;
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    background: var(--ats-tile);
 }
 
-/* Sidebar remains neutral; no red/green custom theme. */
+/* Selected navigation and filters use the reference’s powder blue. */
 .st-key-ats_navigation button {
     justify-content: flex-start;
     text-align: left;
-    border-radius: 8px !important;
+    border-radius: var(--ats-tile-radius) !important;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"] {
-    background: #fbfcfd !important;
-    border: 1px solid #d7dde5 !important;
-    color: inherit !important;
+    background: var(--ats-blue-tint) !important;
+    border: 1px solid #c0d8ec !important;
+    color: var(--ats-blue-ink) !important;
 }
 
 .st-key-ats_navigation button[data-testid="stBaseButton-primary"]:hover {
-    background: #f5f7f9 !important;
-    border-color: #c9d0d9 !important;
+    background: var(--ats-blue-tint) !important;
+    border-color: #c0d8ec !important;
     color: inherit !important;
 }
 
-/* Make the ATS segmented filter neutral instead of inheriting Streamlit's red primary color. */
+
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[aria-pressed="true"],
 .st-key-ats_dashboard [data-testid="stSegmentedControl"] button[data-testid$="Active"] {
-    background: #fbfcfd !important;
-    border-color: #d7dde5 !important;
-    color: inherit !important;
+    background: var(--ats-blue-tint) !important;
+    border-color: #c0d8ec !important;
+    color: var(--ats-blue-ink) !important;
 }
 
-/* White content panels with the same project5 border language. */
+/* White cards sit above the warm canvas. */
 .st-key-ats_jobs_panel,
 .st-key-ats_detail_progress,
 .st-key-ats_candidate_table,
@@ -86,12 +126,12 @@ div[data-testid="stMetric"] {
 .st-key-ats_overall_trend,
 .st-key-ats_detail_classes,
 .st-key-ats_detail_requirements {
-    border: 1px solid #d7dde5;
-    border-radius: 8px;
-    background: #ffffff;
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    background: var(--ats-card);
 }
 
-/* Metrics are already project5 cards; do not wrap them in another styled card. */
+/* Metrics are separate cards; the outer grid remains transparent. */
 .st-key-ats_dashboard_metrics {
     border: 0 !important;
     background: transparent !important;
@@ -117,8 +157,8 @@ div[data-testid="stMetric"] {
 .ats-table-heading {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .8rem 1.15rem;
-    background: #fbfcfd;
-    border-bottom: 1px solid #d7dde5;
+    background: var(--ats-tile);
+    border-bottom: 1px solid var(--ats-border);
     font-size: .78rem;
     font-weight: 600;
 }
@@ -126,7 +166,7 @@ div[data-testid="stMetric"] {
 [class*="st-key-ats_job_row_"] {
     grid-template-columns: var(--job-fields) var(--job-actions);
     padding: .85rem 1.15rem;
-    border-top: 1px solid #eef1f4;
+    border-top: 1px solid var(--ats-divider);
 }
 
 [class*="st-key-ats_job_row_"] > :first-child { grid-column: 1 / 5; }
@@ -144,35 +184,35 @@ div[data-testid="stMetric"] {
 
 .ats-job-meta {
     margin-left: .6rem;
-    opacity: .7;
-    font-size: .85rem;
+    color: var(--ats-muted);
+    font: 500 .78rem var(--ats-mono);
 }
 
 .ats-pill {
     display: inline-block;
     border-radius: 999px;
-    padding: .18rem .52rem;
-    font-size: .78rem;
-    font-weight: 600;
+    padding: .24rem .65rem;
+    font: 500 .76rem / 1.25 var(--ats-mono);
     white-space: nowrap;
 }
 
 /* Semantic result colors only. */
-.ats-green { background: #e8f5e9; color: #2e7d32; --ats-dot: #2e7d32; }
-.ats-amber { background: #fff8e1; color: #8d6e00; --ats-dot: #f9a825; }
-.ats-red { background: #ffebee; color: #c62828; --ats-dot: #c62828; }
-.ats-violet { background: #f3e5f5; color: #6a1b9a; --ats-dot: #8e24aa; }
-.ats-gray { background: #f5f5f5; color: #616161; --ats-dot: #757575; }
-.ats-blue { background: #e3f2fd; color: #1565c0; --ats-dot: #1976d2; }
+.ats-green  { background: #dff2e9; color: #155e4b; }
+.ats-amber  { background: #f8ecd5; color: #6d4205; }
+.ats-red    { background: #f7e8e4; color: #872e24; }
+.ats-violet { background: #efebf9; color: #524583; }
+.ats-gray   { background: #eeebe6; color: #59534a; }
+.ats-blue   { background: #e3eff9; color: #194f80; }
 
 .ats-dot {
     display: inline-block;
-    width: .55rem;
-    height: .55rem;
-    border-radius: 50%;
+    width: .68rem;
+    height: .68rem;
+    border-radius: 3px;
     background: var(--ats-dot);
     margin-inline-end: .38rem;
 }
+
 
 .ats-progress-label {
     text-align: right;
@@ -184,14 +224,14 @@ div[data-testid="stMetric"] {
     height: .42rem;
     margin-top: .35rem;
     border-radius: 999px;
-    background: #e9ecef;
+    background: var(--ats-track);
     overflow: hidden;
 }
 
 .ats-bar span {
     display: block;
     height: 100%;
-    background: #636EFA;
+    background: #3584c7;
     border-radius: inherit;
 }
 
@@ -199,9 +239,9 @@ div[data-testid="stMetric"] {
 .ats-stage,
 .ats-cv-stats > div {
     padding: .55rem;
-    background: #fbfcfd;
-    border: 1px solid #d7dde5;
-    border-radius: 8px;
+    background: var(--ats-tile);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
 }
 
 .ats-stage {
@@ -217,14 +257,16 @@ div[data-testid="stMetric"] {
 
 .ats-chart {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: center;
-    gap: .9rem;
+    width: 100%;
+    gap: 1rem;
+    padding-block: .4rem;
 }
 
 .ats-donut {
     display: grid;
-    width: clamp(5.5rem, 8vw, 7.5rem);
+    width: min(100%, clamp(8.5rem, 14vw, 13rem));
     aspect-ratio: 1;
     flex: 0 0 auto;
     place-items: center;
@@ -235,25 +277,33 @@ div[data-testid="stMetric"] {
     display: grid;
     place-content: center;
     justify-items: center;
-    width: 72%;
-    height: 72%;
+    width: 64%;
+    height: 64%;
     border-radius: 50%;
-    background: #ffffff;
+    background: var(--ats-card);
 }
 
-.ats-donut strong { font-size: 1.35rem; line-height: 1.05; }
-.ats-donut small { opacity: .7; font-size: .68rem; }
-.ats-chart ul { flex: 1 1 8rem; list-style: none; padding: 0; margin: 0; }
+.ats-donut strong { font-size: 1.45rem; line-height: 1.08; }
+.ats-donut small { color: var(--ats-muted); font-size: .72rem; }
+.ats-chart ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .45rem 1rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
 
 .ats-chart li {
     display: flex;
-    justify-content: space-between;
-    padding: .24rem 0;
-    border-bottom: 1px solid #eef1f4;
-    font-size: .83rem;
+    align-items: center;
+    gap: .3rem;
+    color: var(--ats-muted);
+    font-size: .82rem;
 }
 
-.ats-chart li:last-child { border-bottom: 0; }
+.ats-chart li strong { font-weight: 600; color: var(--ats-ink); }
 
 .ats-candidate-head,
 .ats-candidate-data {
@@ -266,22 +316,22 @@ div[data-testid="stMetric"] {
 .ats-candidate-head {
     grid-template-columns: 2.1fr .65fr 1.15fr 1.2fr;
     padding: .55rem;
-    background: #fbfcfd;
-    border-bottom: 1px solid #d7dde5;
-    border-radius: 8px;
+    background: var(--ats-tile);
+    border-bottom: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
     font-size: .78rem;
     font-weight: 600;
 }
 
 [class*="st-key-ats_candidate_row_"],
 [class*="st-key-ats_selected_row_"] {
-    border-bottom: 1px solid #eef1f4;
+    border-bottom: 1px solid var(--ats-divider);
     padding-block: .12rem;
 }
 
 [class*="st-key-ats_selected_row_"] {
-    background: #fbfcfd;
-    border-radius: 8px;
+    background: var(--ats-blue-tint);
+    border-radius: var(--ats-tile-radius);
 }
 
 [class*="st-key-inspect_cv_"] button {
@@ -313,19 +363,19 @@ div[data-testid="stMetric"] {
 .st-key-ats_job_directory { gap: 0; }
 
 .st-key-job_directory_header {
-    background: #fbfcfd;
-    border-bottom: 1px solid #d7dde5;
-    border-radius: 8px 8px 0 0;
+    background: var(--ats-tile);
+    border-bottom: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius) 8px 0 0;
     padding: .65rem .75rem;
 }
 
 [class*="st-key-job_directory_row_"] {
     padding: .75rem;
-    border-top: 1px solid #eef1f4;
+    border-top: 1px solid var(--ats-divider);
 }
 
 .job-directory-title { font-weight: 600; overflow-wrap: anywhere; }
-.job-directory-meta { opacity: .7; font-size: .8rem; overflow-wrap: anywhere; }
+.job-directory-meta { color: var(--ats-muted); font-size: .8rem; overflow-wrap: anywhere; }
 .job-directory-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 980px) {

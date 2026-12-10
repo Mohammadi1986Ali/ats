@@ -1,0 +1,43 @@
+[browser]
+gatherUsageStats = false
+
+[server]
+address = "127.0.0.1"
+enableStaticServing = true
+
+[theme]
+base = "light"
+font = "DM Sans, Segoe UI, sans-serif"
+headingFont = "DM Sans, Segoe UI, sans-serif"
+codeFont = "IBM Plex Mono, Consolas, monospace"
+primaryColor = "#205e99"
+backgroundColor = "#f4f2ee"
+secondaryBackgroundColor = "#eeebe6"
+textColor = "#25211e"
+borderColor = "#e3dfd8"
+dataframeBorderColor = "#e3dfd8"
+dataframeHeaderBackgroundColor = "#eeebe6"
+dataframeHeaderTextColor = "#5e574e"
+linkColor = "#185b93"
+baseRadius = "9px"
+buttonRadius = "9px"
+showWidgetBorder = true
+showSidebarBorder = true
+metricValueFontWeight = 600
+chartCategoricalColors = ["#3584c7", "#efa126", "#8c8981", "#aaa2e2", "#2c967c"]
+
+[theme.sidebar]
+backgroundColor = "#fffdfb"
+secondaryBackgroundColor = "#eeebe6"
+
+[[theme.fontFaces]]
+family = "DM Sans"
+url = "app/static/fonts/dm-sans-latin.woff2"
+style = "normal"
+weight = "400 700"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/ibm-plex-mono-medium-latin.woff2"
+style = "normal"
+weight = 500
