@@ -70,6 +70,37 @@ def test_create_and_edit_vacancy_ui(ats):
     assert ats.vacancies.list()[0].status == "Active"
 
 
+def test_weighting_modes_only_show_manual_fields_when_needed(ats):
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    mode_key = "new_weighting_mode"
+    rules_key = "new_weight_rules"
+    assert app.radio(key=mode_key).value == "Automatic (recommended)"
+    assert not any(field.key == rules_key for field in app.text_area)
+
+    app.text_input(key="new_t").input("Screening demo").run()
+    app.text_area(key="new_desc").input("Write Java applications.").run()
+    app.radio(key=mode_key).set_value("Manual").run()
+    assert app.text_input(key="new_t").value == "Screening demo"
+    assert app.text_area(key=rules_key).value == ""
+    app.text_area(key=rules_key).input("Java = 80").run()
+    next(button for button in app.button if button.label == "Create vacancy").click().run()
+    assert not ats.vacancies.list()
+    assert any("totaling exactly 100%" in error.value for error in app.error)
+
+    app.radio(key=mode_key).set_value("Automatic (recommended)").run()
+    assert not any(field.key == rules_key for field in app.text_area)
+    app.radio(key=mode_key).set_value("Manual").run()
+    assert app.text_area(key=rules_key).value == "Java = 80"
+    app.text_area(key=rules_key).input("Java = 100").run()
+    next(button for button in app.button if button.label == "Create vacancy").click().run()
+    assert not app.exception
+    vacancy = ats.vacancies.list()[0]
+    assert vacancy.weighting_mode == "MANUAL"
+    assert vacancy.weighting_rules == "Java = 100"
+    assert app.text_area(key=f"edit_{vacancy.id}_weight_rules").value == "Java = 100"
+
+
 def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
     other = ats.vacancies.create(VacancyInput(title="Data Analyst", description="Analyze data."))
     assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success

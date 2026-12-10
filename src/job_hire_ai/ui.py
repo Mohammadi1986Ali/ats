@@ -94,20 +94,47 @@ def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
         )
 
 
+def _remember_weight_draft(draft_key, field_key):
+    st.session_state[draft_key] = st.session_state[field_key]
+
+
 def _weighting_fields(prefix, vacancy=None):
-    default = st.checkbox(
-        "Use default weighting (based on model-extracted JD requirements)",
-        value=vacancy.weighting_mode == "DEFAULT" if vacancy else True,
-        key=f"{prefix}_default_weights",
+    automatic = "Automatic (recommended)"
+    manual = "Manual"
+    mode = st.radio(
+        "Scoring weights",
+        (automatic, manual),
+        index=1 if vacancy and vacancy.weighting_mode == "MANUAL" else 0,
+        horizontal=True,
+        key=f"{prefix}_weighting_mode",
     )
+    if mode == automatic:
+        st.caption(
+            "The app gives required items more weight than preferred or unclear items. "
+            "No manual weights are needed."
+        )
+        return True, ""
+
+    st.caption(
+        "Enter one line per extracted job requirement, using its exact name and a whole-number "
+        "percentage. The weights must total 100%."
+    )
+    if vacancy is None:
+        st.caption(
+            "Not sure of the requirement names? Start with Automatic, then review the extracted "
+            "requirements before switching to Manual."
+        )
+    field_key, draft_key = f"{prefix}_weight_rules", f"{prefix}_weight_draft"
     rules = st.text_area(
-        "Manual criteria weights (only when default is unchecked)",
-        value=vacancy.weighting_rules if vacancy else "",
-        placeholder="Java = 40\nSpring Boot = 35\nKafka = 25",
-        key=f"{prefix}_weight_rules",
-        help="One model-extracted criterion name = integer weight per line; total 100%.",
+        "Requirement weights",
+        value=st.session_state.get(draft_key, vacancy.weighting_rules if vacancy else ""),
+        key=field_key,
+        on_change=_remember_weight_draft,
+        args=(draft_key, field_key),
     )
-    return default, rules
+    with st.expander("See a formatting example"):
+        st.code("Requirement A = 60\nRequirement B = 40", language="text")
+    return False, rules
 
 
 def jobs(ats):
@@ -202,10 +229,10 @@ def jobs(ats):
 
 def _create_job(ats):
     st.subheader("New job")
-    with st.form("create_vacancy", clear_on_submit=True):
+    with st.container(border=True, key="create_vacancy"):
         title, department, description, jd_upload = vacancy_fields("new")
         default, rules = _weighting_fields("new")
-        submitted = st.form_submit_button("Create vacancy", type="primary")
+        submitted = st.button("Create vacancy", type="primary")
     if not submitted:
         return
     try:
@@ -220,6 +247,7 @@ def _create_job(ats):
     except ATSError as exc:
         st.error(str(exc))
         return
+    st.session_state.pop("new_weight_draft", None)
     open_job_page("Jobs", vacancy.id)
     try:
         _configure_jd_weighting(ats, vacancy.id)
@@ -241,10 +269,11 @@ def _job_details(ats, vacancy):
     )
     st.text(vacancy.description)
     st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
-    with st.form(f"edit_{vacancy.id}"):
-        title, department, description, jd_upload = vacancy_fields(f"edit_{vacancy.id}", vacancy)
-        default, rules = _weighting_fields(f"edit_{vacancy.id}", vacancy)
-        saved = st.form_submit_button("Save changes", type="primary")
+    prefix = f"edit_{vacancy.id}"
+    with st.container(border=True, key=prefix):
+        title, department, description, jd_upload = vacancy_fields(prefix, vacancy)
+        default, rules = _weighting_fields(prefix, vacancy)
+        saved = st.button("Save changes", type="primary")
     if saved:
         try:
             if not default:
@@ -259,6 +288,7 @@ def _job_details(ats, vacancy):
                 or values.weighting_rules != vacancy.weighting_rules
             )
             ats.vacancies.edit(vacancy.id, values)
+            st.session_state.pop(f"{prefix}_weight_draft", None)
             if changed:
                 try:
                     _configure_jd_weighting(
