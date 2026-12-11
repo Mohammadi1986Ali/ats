@@ -861,17 +861,17 @@ div[data-testid="stMetric"] {
 @media (max-width: 730px) {
     .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .st-key-ats_dashboard_metrics [data-testid="stColumn"] {
         width: auto !important;
         min-width: 0 !important;
-        grid-column: span 2;
     }
-    .st-key-ats_dashboard_metrics [data-testid="stColumn"]:nth-child(n+4) {
-        grid-column: span 3;
+    .st-key-ats_dashboard_metrics [data-testid="stColumn"]:last-child {
+        grid-column: 1 / -1;
     }
 }
+
 .stApp:has(.st-key-ats_dashboard_header) .stMainBlockContainer { padding-top: 4rem !important; }
 
 
@@ -887,4 +887,68 @@ div[data-testid="stMetric"] {
     font-size: .95rem;
     vertical-align: middle;
     margin-inline-end: .15rem;
+}
+
+.st-key-ats_dashboard_status_strip {
+    background: var(--ats-card);
+    border-color: var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    min-height: 4.55rem;
+    padding: .48rem .7rem;
+    justify-content: center;
+}
+.ats-cv-status-caption {
+    color: var(--ats-muted);
+    font-size: .75rem;
+    font-weight: 400;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+.ats-cv-status-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: .55rem;
+    margin: .22rem 0 0;
+    padding: 0;
+}
+.ats-cv-status-counts > div {
+    display: flex;
+    align-items: baseline;
+    gap: .3rem;
+}
+.ats-cv-status-counts dt {
+    color: var(--ats-muted);
+    font-size: .79rem;
+    overflow-wrap: anywhere;
+}
+.ats-cv-status-counts dd {
+    order: -1;
+    margin: 0;
+    color: var(--ats-ink);
+    font-size: 1rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.ats-cv-status-bar {
+    display: flex;
+    gap: 2px;
+    height: .27rem;
+    margin-top: .35rem;
+    overflow: hidden;
+    border-radius: 999px;
+}
+.ats-cv-status-bar span { flex-basis: 0; }
+.ats-cv-status-scored { --ats-cv-status-color: var(--ats-blue); }
+.ats-cv-status-processing { --ats-cv-status-color: #ef9f27; }
+.ats-cv-status-failed { --ats-cv-status-color: #9c570d; }
+.ats-cv-status-bar span { background: var(--ats-cv-status-color); }
+.ats-cv-status-counts dt::before {
+    content: "";
+    display: inline-block;
+    width: .43rem;
+    height: .43rem;
+    margin-inline-end: .23rem;
+    border-radius: 2px;
+    background: var(--ats-cv-status-color);
+    vertical-align: .08em;
 }

@@ -56,6 +56,27 @@ def inline_chart(svg, chart_id, *, ring_tooltip=False):
     )
 
 
+def cv_status_strip(scored, processing, failed):
+    states = (("scored", "Scored", scored), ("processing", "Processing", processing),
+              ("failed", "Failed", failed))
+    counts = "".join(
+        f'<div class="ats-cv-status-{key}"><dt>{label}</dt><dd>{count:,}</dd></div>'
+        for key, label, count in states
+    )
+    present = [(key, count) for key, _, count in states if count > 0]
+    bar = ""
+    if len(present) > 1:
+        segments = "".join(
+            f'<span class="ats-cv-status-{key}" style="flex-grow:{count}"></span>'
+            for key, count in present
+        )
+        bar = f'<div class="ats-cv-status-bar" aria-hidden="true">{segments}</div>'
+    return (
+        '<div class="ats-cv-status-caption">CV status</div>'
+        f'<dl class="ats-cv-status-counts" aria-label="CV status counts">{counts}</dl>{bar}'
+    )
+
+
 def _ring_point(degrees):
     angle = radians(degrees - 90)
     return f"{60 + 44 * cos(angle):.3f} {60 + 44 * sin(angle):.3f}"

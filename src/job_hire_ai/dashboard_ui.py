@@ -9,6 +9,7 @@ import streamlit as st
 
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_charts import (
+    cv_status_strip,
     donut_ring,
     inline_chart,
     scoring_days,
@@ -160,15 +161,11 @@ def _overview(ats, jobs):
     failed = sum(s["failed"] for s in summaries.values())
     classifications = sum((s["classes"] for s in summaries.values()), Counter())
     with st.container(border=True, key="ats_dashboard_metrics"):
-        metrics = (
-            ("work_outline", "Total Jobs", len(jobs)),
-            ("description", "Total CVs", total),
-            ("task_alt", "Fully Scored CVs", scored),
-            ("hourglass_empty", "Processing", total - scored - failed),
-            ("error_outline", "Failed", failed),
-        )
-        for column, (icon, label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
-            column.metric(label, value, icon=f":material/{icon}:")
+        jobs_card, cvs_card, status_card = st.columns([1, 1, 2.4])
+        jobs_card.metric("Total Jobs", len(jobs), icon=":material/work_outline:")
+        cvs_card.metric("Total CVs", total, icon=":material/description:")
+        with status_card, st.container(border=True, key="ats_dashboard_status_strip"):
+            st.html(cv_status_strip(scored, total - scored - failed, failed))
 
     with st.container(
         key="ats_dashboard_filters", horizontal=True, vertical_alignment="center", gap="small",

@@ -2,6 +2,7 @@ from collections import Counter
 from datetime import datetime
 
 from job_hire_ai.dashboard_charts import (
+    cv_status_strip,
     donut_ring,
     scoring_days,
     scoring_period_details,
@@ -45,3 +46,15 @@ def test_processing_donut_has_adjacent_slices_and_keeps_clear_center():
     assert "M 104.000 60.000 A 44 44 0 1 1 60.000 16.000" in ring
     assert "<text" not in ring
     assert 'data-tip="Extracted, not matched: 25% · 1 CV"' in ring
+
+def test_cv_status_bar_only_appears_when_statuses_are_mixed():
+    completed = cv_status_strip(10, 0, 0)
+    assert "<dt>Scored</dt><dd>10</dd>" in completed
+    assert "<dt>Failed</dt><dd>0</dd>" in completed
+    assert 'class="ats-cv-status-bar"' not in completed
+    assert 'class="ats-cv-status-bar"' not in cv_status_strip(0, 0, 0)
+
+    mixed = cv_status_strip(7, 2, 1)
+    for count in (7, 2, 1):
+        assert f'flex-grow:{count}' in mixed
+    assert 'class="ats-cv-status-bar" aria-hidden="true"' in mixed

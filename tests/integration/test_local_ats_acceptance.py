@@ -151,10 +151,17 @@ from job_hire_ai.{module} import {view}
 """, default_timeout=30).run()
             assert not ui.exception
             if view == "dashboard":
-                assert {m.label.split("  ", 1)[-1]: m.value for m in ui.metric} == {
-                    "Total Jobs": "1", "Total CVs": "3", "Fully Scored CVs": "3",
-                    "Processing": "0", "Failed": "0",
+                assert {m.label: m.value for m in ui.metric} == {
+                    "Total Jobs": "1", "Total CVs": "3",
                 }
+                strip = next(
+                    element.value for element in ui.get("html")
+                    if 'aria-label="CV status counts"' in element.value
+                )
+                assert "<dt>Scored</dt><dd>3</dd>" in strip
+                assert "<dt>Processing</dt><dd>0</dd>" in strip
+                assert "<dt>Failed</dt><dd>0</dd>" in strip
+                assert "ats-cv-status-bar" not in strip
                 ui.button(key=f"open_job_{job.id}").click().run()
                 assert not ui.exception
                 assert ui.title[0].value == job.title
