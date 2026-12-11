@@ -25,7 +25,7 @@ def _notice(message):
     st.rerun()
 
 
-def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
+def render_ai_requirements(ats, vacancy):
     st.header("Scoring criteria", anchor="scoring-criteria")
     history = ats.criteria.history(vacancy.id)
     draft = next((c for c in history if c.status == "DRAFT"), None)
@@ -44,7 +44,8 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
     ))
     failed = bool(runs and runs[0].status == "FAILED"
                   and runs[0].input_description_hash == current_hash)
-    retry_needed = (failed or retry_needed) and not no_requirements
+    retry_key = f"criteria_retry_{vacancy.id}"
+    retry_needed = (failed or st.session_state.get(retry_key, False)) and not no_requirements
     feedback = st.session_state.pop(f"criteria_feedback_{vacancy.id}", None)
 
     if active:
@@ -52,7 +53,7 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
     elif no_requirements or (draft and not stale and not draft.criteria and not retry_needed):
         st.info("Scoring is off. Add clear requirements to the job description.")
     elif not retry_needed:
-        st.caption("Scoring is off until criteria for this job description are approved.")
+        st.caption("Scoring needs review. CV scoring is off until you approve the criteria.")
 
     if retry_needed:
         st.warning("Criteria extraction couldn’t finish. Retry, or edit the job description.")
@@ -63,7 +64,7 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
         st.info("The job description changed. Refresh criteria to review the new version.")
     elif duplicates:
         st.info("This draft has duplicates from an older extraction. Refresh it before reviewing.")
-    if not no_requirements and (retry_needed or stale or duplicates or draft is None):
+    if not no_requirements and (retry_needed or stale or duplicates or (not active and not draft)):
         label = ("Retry extraction" if retry_needed else "Refresh criteria" if draft
                  else "Suggest scoring criteria")
         button_key = f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}"
@@ -84,14 +85,13 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
                     st.session_state.pop(refresh_key, None)
                     st.rerun()
         if confirmed:
-            if retry_needed and retry is not None:
-                retry()
             try:
                 with st.spinner("Reading the job description…"):
                     ats.job_analysis.analyze(vacancy.id, replace_draft=bool(draft))
+                st.session_state.pop(retry_key, None)
                 st.rerun()
             except ATSError:
-                st.session_state[f"criteria_retry_{vacancy.id}"] = True
+                st.session_state[retry_key] = True
                 st.rerun()
 
     can_edit = draft is not None and not stale and not no_requirements
@@ -106,6 +106,8 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
         _checklist(ats, vacancy, draft)
     elif active:
         _active_summary(approved)
+        if not draft and st.button("Edit scoring criteria", key=f"edit_criteria_{vacancy.id}"):
+            _create_draft(ats, vacancy.id)
 
     with st.expander("Advanced scoring details"):
         if can_edit and not manual_editor and st.button(
@@ -117,14 +119,10 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
             }
             st.session_state[editor_key] = True
             st.rerun()
-        if not draft and not no_requirements and st.button(
+        if not draft and not no_requirements and not active and st.button(
             "Create New Draft", key=f"new_draft_{vacancy.id}",
         ):
-            try:
-                ats.criteria.create_draft(vacancy.id)
-                st.rerun()
-            except ATSError as exc:
-                st.error(str(exc))
+            _create_draft(ats, vacancy.id)
         st.caption(f"Local model: {ats.ollama_settings.model}")
         if st.button("Check Ollama connection", key=f"check_model_{vacancy.id}"):
             status = ats.provider.check()
@@ -147,6 +145,14 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
             )
 
 
+def _create_draft(ats, vacancy_id):
+    try:
+        ats.criteria.create_draft(vacancy_id)
+        st.rerun()
+    except ATSError as exc:
+        st.error(str(exc))
+
+
 def _literal(text):
     return re.sub(r"([\\\`*_{}\[\]()#+\-.!|<>$~:])", r"\\\1", str(text))
 
@@ -159,7 +165,11 @@ def _checklist(ats, vacancy, draft):
         for key, value in st.session_state.pop(f"restore_checklist_{draft.id}").items():
             if key.startswith(prefix):
                 st.session_state[key] = value
-    manual = vacancy.weighting_mode == "MANUAL" and bool(vacancy.weighting_rules.strip())
+    saved_manual = vacancy.weighting_mode == "MANUAL" and bool(vacancy.weighting_rules.strip())
+    manual = st.checkbox(
+        "Set weights manually", value=saved_manual,
+        key=f"quick_criterion_{draft.id}_{draft.revision}_manual",
+    )
     try:
         manual_weights = parse_manual_weights(vacancy.weighting_rules) if manual else {}
     except ATSError:
@@ -252,7 +262,8 @@ def _checklist(ats, vacancy, draft):
             item.requirement_type == old.requirement_type
             for item, old in zip(kept, original, strict=True)
         )
-        if total != 100 or not same_priorities or any(item.weight is None for item in kept):
+        if (saved_manual or total != 100 or not same_priorities
+                or any(item.weight is None for item in kept)):
             weights = default_weights(kept)
             for item, weight in zip(kept, weights, strict=True):
                 item.weight = weight

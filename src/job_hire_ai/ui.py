@@ -8,12 +8,12 @@ from docx import Document
 from pydantic import ValidationError
 
 from job_hire_ai.ai.requirement_text import declares_no_requirements
-from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
-from job_hire_ai.dashboard_ui import job_status_badge, open_job_page
+from job_hire_ai.dashboard_ui import job_status_badge, open_job_page, render_job_details
 from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
+from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
 
 
@@ -110,19 +110,14 @@ def _setup_scoring(ats, vacancy_id, *, reextract=True):
         return "failed"
 
 
-def _job_feedback(verb, outcome, *, edit_page=False):
-    first = f"Job {verb}."
+def _job_feedback(outcome):
+    first = "Job created."
     if outcome == "review":
-        link = (
-            "[Review the draft](#scoring-criteria)" if edit_page
-            else "Open the job to review the draft"
-        )
-        st.warning(f"{first} {link} before using the new scoring criteria.")
+        st.warning(f"{first} Open JD Requirements to review the draft.")
     elif outcome == "empty":
         st.info(f"{first} No scoring criteria found. Add clear requirements to turn on scoring.")
     elif outcome == "failed":
-        link = "[Retry extraction](#scoring-criteria)" if edit_page else "Open the job to retry"
-        st.warning(f"{first} Criteria extraction couldn’t finish. {link}.")
+        st.warning(f"{first} Criteria extraction couldn’t finish. Retry in JD Requirements.")
     elif outcome == "active":
         st.success(f"{first} New scoring criteria are active.")
     else:
@@ -180,29 +175,30 @@ def jobs(ats):
     vacancies = ats.vacancies.list()
     detail_id = st.session_state.get("jobs_detail_id")
     vacancy = next((job for job in vacancies if job.id == detail_id), None)
-    if st.session_state.get("show_create_vacancy") or vacancy is not None:
+    if vacancy is not None:
+        if st.session_state.get("jobs_editing"):
+            _edit_job(ats, vacancy)
+        else:
+            render_job_details(ats, vacancy, source="Jobs")
+            with st.expander("Job settings"):
+                if st.button("Archive vacancy" if vacancy.status == "Active"
+                             else "Reactivate vacancy"):
+                    _set_job_status(ats, vacancy)
+                _job_settings(ats, vacancy)
+        return
+    if st.session_state.get("show_create_vacancy"):
         with st.container(key="ats_job_workspace_header"):
             heading, actions = st.columns([3, 2], vertical_alignment="center")
-            heading.title("New job" if vacancy is None else "Edit job")
-            with actions, st.container(horizontal=True, horizontal_alignment="right", gap="small"):
-                st.button(
-                    "All jobs", icon=":material/arrow_back:", key="jobs_back",
-                    on_click=open_job_page, args=("Jobs",),
-                )
-                if vacancy is not None:
-                    st.button(
-                        "View applicants", icon=":material/group:",
-                        key=f"jobs_applicants_{vacancy.id}",
-                        on_click=open_job_page, args=("Applicants", vacancy.id),
-                    )
-        if vacancy is None:
-            _create_job(ats)
-        else:
-            _job_details(ats, vacancy)
+            heading.title("New job")
+            actions.button(
+                "All jobs", icon=":material/arrow_back:", key="jobs_back",
+                on_click=open_job_page, args=("Jobs",),
+            )
+        _create_job(ats)
         return
 
     if outcome := st.session_state.pop("job_creation_outcome", None):
-        _job_feedback("created", outcome)
+        _job_feedback(outcome)
     heading, action = st.columns([4, 1], vertical_alignment="center")
     heading.title("Jobs")
     action.button(
@@ -302,59 +298,47 @@ def _create_job(ats):
     st.rerun()
 
 
-def _job_details(ats, vacancy):
-    st.caption(f"{vacancy.status} · Job {vacancy.id}")
+def _return_to_job(job_id, *, review_scoring=False):
+    source = st.session_state.pop("job_edit_return_page", "Jobs")
+    open_job_page(source, job_id)
+    st.session_state.dashboard_scroll_to_top = True
+    tab = f"ats_job_tabs_{job_id}"
+    if review_scoring:
+        st.session_state[tab] = "JD Requirements"
+    else:
+        st.session_state.pop(tab, None)
+
+
+def _edit_job(ats, vacancy):
+    with st.container(key="ats_job_workspace_header"):
+        st.title("Edit job")
     prefix = f"edit_{vacancy.id}"
-    feedback_key = f"job_feedback_{vacancy.id}"
-    retry_key = f"criteria_retry_{vacancy.id}"
-    if st.session_state.pop(f"{prefix}_refresh_fields", False):
-        for suffix in ("t", "d", "desc", "jd_file"):
-            st.session_state.pop(f"{prefix}_{suffix}", None)
-    with st.container(border=True, key="ats_edit_job_form"):
+    with st.container(border=True, key="ats_edit_job_form"), st.form(prefix, border=False):
         title, department, description, jd_upload = vacancy_fields(prefix, vacancy)
-        default, rules = _weighting_fields(prefix, vacancy)
-        saved = st.button("Save changes", type="primary")
-    if saved:
-        try:
-            if not default:
-                from job_hire_ai.services.criteria_service import parse_manual_weights
-
-                parse_manual_weights(rules)
-            description = uploaded_description(ats, description, jd_upload)
-            values = validated_vacancy(title, department, description, default, rules)
-            changed = (
-                description != vacancy.description
-                or values.weighting_mode != vacancy.weighting_mode
-                or values.weighting_rules != vacancy.weighting_rules
-            )
-            ats.vacancies.edit(vacancy.id, values)
-            st.session_state.pop(f"{prefix}_weight_draft", None)
-            outcome = (
-                _setup_scoring(ats, vacancy.id, reextract=values.description != vacancy.description)
-                if changed else "saved"
-            )
-            if changed:
-                st.session_state[retry_key] = outcome == "failed"
-            st.session_state[feedback_key] = outcome
-            st.session_state[f"{prefix}_refresh_fields"] = True
-            st.rerun()
-        except ATSError as exc:
-            st.error(str(exc))
-    elif outcome := st.session_state.pop(feedback_key, None):
-        _job_feedback("updated", outcome, edit_page=True)
-
-    def retry():
-        result = _setup_scoring(ats, vacancy.id)
-        st.session_state[retry_key] = result == "failed"
-        st.session_state[f"criteria_feedback_{vacancy.id}"] = result
+        with st.container(horizontal=True):
+            saved = st.form_submit_button("Save changes", type="primary")
+            cancelled = st.form_submit_button("Cancel")
+    if cancelled:
+        _return_to_job(vacancy.id)
         st.rerun()
-
-    render_ai_requirements(
-        ats, vacancy, retry=retry, retry_needed=st.session_state.get(retry_key, False),
-    )
-    if st.button("Archive vacancy" if vacancy.status == "Active" else "Reactivate vacancy"):
-        _set_job_status(ats, vacancy)
-    _job_settings(ats, vacancy)
+    if not saved:
+        return
+    try:
+        description = uploaded_description(ats, description, jd_upload)
+        values = validated_vacancy(
+            title, department, description,
+            vacancy.weighting_mode != "MANUAL", vacancy.weighting_rules,
+        )
+        changed = description_hash(values.description) != description_hash(vacancy.description)
+        ats.vacancies.edit(vacancy.id, values)
+    except ATSError as exc:
+        st.error(str(exc))
+        return
+    if changed:
+        st.session_state.pop(f"criteria_retry_{vacancy.id}", None)
+    st.session_state[f"job_updated_{vacancy.id}"] = True
+    _return_to_job(vacancy.id, review_scoring=changed)
+    st.rerun()
 
 
 def _set_job_status(ats, vacancy):

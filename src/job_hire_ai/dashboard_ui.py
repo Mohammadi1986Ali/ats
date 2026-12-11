@@ -7,7 +7,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from job_hire_ai.ai.requirement_text import is_absence_criterion
+from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_charts import (
     cv_status_strip,
@@ -56,15 +56,18 @@ JOBS_PER_PAGE = 10
 REVIEW_PAGE_SIZE = 8
 
 
-def open_job_page(page, job_id=None, *, create=False):
+def open_job_page(page, job_id=None, *, create=False, edit=False):
     st.session_state.navigation = page
     if page == "Dashboard":
         st.session_state.dashboard_job_id = job_id
         if job_id is not None:
             st.session_state.dashboard_scroll_to_top = True
     if page == "Jobs":
+        if job_id is not None:
+            st.session_state.dashboard_scroll_to_top = True
         st.session_state.show_create_vacancy = create
         st.session_state.jobs_detail_id = job_id
+        st.session_state.jobs_editing = edit
     if job_id is not None:
         st.session_state.workspace_job_id = job_id
 
@@ -83,10 +86,22 @@ def _dashboard_page(ats):
         _overview(ats, jobs)
         return
 
+    render_job_details(ats, job, source="Dashboard")
+
+
+def open_job_editor(job_id, source):
+    open_job_page("Jobs", job_id, edit=True)
+    st.session_state.job_edit_return_page = source
+    st.session_state.dashboard_scroll_to_top = True
+
+
+def render_job_details(ats, job, *, source):
     with st.container(key="ats_job_detail_header"):
         st.button(
-            "Dashboard", icon=":material/arrow_back:", key="dashboard_back", type="tertiary",
-            on_click=open_job_page, args=("Dashboard",),
+            "Dashboard" if source == "Dashboard" else "All jobs",
+            icon=":material/arrow_back:", key="dashboard_back" if source == "Dashboard"
+            else "jobs_back", type="tertiary",
+            on_click=open_job_page, args=(source,),
         )
         heading, actions = st.columns([3, 2], vertical_alignment="center")
         with heading:
@@ -98,7 +113,7 @@ def _dashboard_page(ats):
         edit, upload = actions.columns(2)
         edit.button(
             "Edit Job", icon=":material/edit:", key=f"configure_{job.id}", width="stretch",
-            on_click=open_job_page, args=("Jobs", job.id),
+            on_click=open_job_editor, args=(job.id, source),
         )
         upload.button(
             "Upload CVs" if job.status == "Active" else "View CVs",
@@ -106,7 +121,14 @@ def _dashboard_page(ats):
             type="primary", key=f"upload_{job.id}", width="stretch",
             on_click=open_job_page, args=("Applicants", job.id),
         )
-    _job_details(ats, job)
+    if st.session_state.pop(f"job_updated_{job.id}", False):
+        st.success("Job updated.")
+    with st.container(key="ats_job_workspace"):
+        _job_details(ats, job)
+    _scroll_job_to_top()
+
+
+def _scroll_job_to_top():
     if st.session_state.pop("dashboard_scroll_to_top", False):
         # The overview and job detail share a Streamlit page. Reset its scroll
         # on navigation, not on candidate selection or live pipeline refreshes.
@@ -403,7 +425,7 @@ def _jobs_table(jobs, summaries):
                     edit.button(
                         "Edit", icon=":material/edit:", help=f"Edit {job.title}",
                         key=f"configure_{job.id}",
-                        on_click=open_job_page, args=("Jobs", job.id), type="tertiary",
+                        on_click=open_job_editor, args=(job.id, "Dashboard"), type="tertiary",
                         width="stretch",
                     )
                     view.button(
@@ -436,15 +458,11 @@ def _job_details(ats, job):
     current_hash = description_hash(job.description)
     approved = next((c for c in configs if c.status == "APPROVED"
                      and c.job_description_hash == current_hash), None)
-    draft = next((c for c in configs if c.status == "DRAFT"
-                  and c.job_description_hash == current_hash), None)
     results, snapshots = candidate_results(
         job, items, scores, approved is not None,
         reviewed=ats.hr_scores.current_for_evidence_scores(scores),
     )
     summary = _summary(results)
-    config = approved or draft
-    criteria = [row for row in config.criteria if not is_absence_criterion(row)] if config else []
     with st.container(border=True, key="ats_detail_progress"):
         _pipeline_chart(items, results)
 
@@ -467,28 +485,9 @@ def _job_details(ats, job):
             )
     if jd.open:
         with jd, st.container(border=True):
-            st.markdown("#### Job requirements")
-            if not criteria:
-                st.info(
-                    "No requirements defined. CV scoring stays off until job requirements "
-                    "are added and approved in Edit Job."
-                )
-            else:
-                state = "Approved" if approved else "Draft"
-                count = len(criteria)
-                label = "requirement" if count == 1 else "requirements"
-                st.caption(
-                    f"{state} · {count} {label} · "
-                    f"{sum(c.weight or 0 for c in criteria)}% total weight"
-                )
-                if not approved:
-                    st.info("Approve requirements in Edit Job to enable scoring.")
-                _dataframe([
-                    {"Requirement": c.name, "Weight": c.weight, "Type": c.requirement_type.title(),
-                     "Description": c.description}
-                    for c in sorted(criteria, key=lambda criterion: criterion.display_order)
-                ])
-            st.text(job.description)
+            render_ai_requirements(ats, job)
+            with st.expander("Job description"):
+                st.text(job.description)
     if analytics.open:
         with analytics, st.container(border=True):
             _analytics(

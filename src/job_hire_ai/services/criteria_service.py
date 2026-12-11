@@ -339,7 +339,7 @@ class CriteriaService:
             ) for row in criteria):
                 raise CriteriaSetupBlocked(
                     "review",
-                    "Review the JD criteria in Edit Job before enabling scoring. "
+                    "Review the JD criteria in the JD Requirements tab before enabling scoring. "
                     "Separate independent skills and mark each as Required or Preferred."
                 )
             # The existing database approval trigger validates evidence + total.

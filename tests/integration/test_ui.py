@@ -41,6 +41,12 @@ ats = Runtime(Settings(data_dir=Path({str(ats.storage.directory.parent)!r})))
     return AppTest.from_string(script, default_timeout=30).run()
 
 
+def open_scoring(app, vacancy):
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    app.session_state[f"ats_job_tabs_{vacancy.id}"] = "JD Requirements"
+    return app.run()
+
+
 def test_empty_dashboard_ui(ats):
     app = page(ats, "dashboard")
     assert not app.exception
@@ -74,13 +80,19 @@ def test_create_and_edit_vacancy_ui(ats, monkeypatch):
     assert not app.text_area(key="new_desc").value
     app.button(key="jobs_back").click().run()
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    assert app.title[0].value == vacancy.title
+    app.button(key=f"configure_{vacancy.id}").click().run()
     assert [heading.value for heading in app.title] == ["Edit job"]
+    assert not app.radio and not app.tabs and not app.expander
     assert app.text_input(key=f"edit_{vacancy.id}_t").value == vacancy.title
     assert app.text_area(key=f"edit_{vacancy.id}_desc").value == vacancy.description
     app.text_input(key=f"edit_{vacancy.id}_t").input("Lead Java Developer")
     next(button for button in app.button if button.label == "Save changes").click().run()
     assert not app.exception
     assert ats.vacancies.list()[0].title == "Lead Java Developer"
+    assert app.title[0].value == "Lead Java Developer"
+    assert app.success[0].value == "Job updated."
+    assert configured == [vacancy.id]  # No scoring/model step when saving details.
     next(button for button in app.button if button.label == "Archive vacancy").click().run()
     assert not app.exception
     assert ats.vacancies.list()[0].status == "Archived"
@@ -102,7 +114,7 @@ def test_created_job_with_incomplete_scoring_setup_remains_visible(ats, monkeypa
     assert [heading.value for heading in app.title] == ["Jobs"]
     assert any("Criteria extraction couldn’t finish" in warning.value for warning in app.warning)
     vacancy = ats.vacancies.list()[0]
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     assert app.button(key=f"retry_jd_{vacancy.id}").label == "Retry extraction"
 
 
@@ -141,7 +153,11 @@ def test_weighting_modes_only_show_manual_fields_when_needed(ats):
     assert app.text_area(key=rules_key).value == ""
     app.button(key="jobs_back").click().run()
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    assert app.text_area(key=f"edit_{vacancy.id}_weight_rules").value == "Java = 100"
+    app.button(key=f"configure_{vacancy.id}").click().run()
+    app.text_input(key=f"edit_{vacancy.id}_d").input("Engineering")
+    next(b for b in app.button if b.label == "Save changes").click().run()
+    assert not app.exception
+    assert ats.vacancies.list()[0].weighting_rules == "Java = 100"
 
 
 def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
@@ -165,7 +181,8 @@ def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
         f"jobs_view_{other.id}",
     ]
     app.button(key=f"jobs_view_{other.id}").click().run()
-    assert app.text_input(key=f"edit_{other.id}_t").value == other.title
+    assert app.title[0].value == other.title
+    assert app.button(key=f"configure_{other.id}").label == "Edit Job"
     app.button(key="jobs_back").click().run()
     assert app.segmented_control(key="job_directory_status").value == "Archived"
     assert not app.text_area
@@ -250,7 +267,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert not app.exception
     assert app.title[0].value == "Jobs"
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    app.button(key=f"jobs_applicants_{vacancy.id}").click().run()
+    app.button(key=f"upload_{vacancy.id}").click().run()
     assert not app.exception
     assert app.title[0].value == "Applicants"
     assert [tab.label for tab in app.tabs] == [
@@ -269,7 +286,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
 
 def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     assert not app.exception
     assert not app.warning
     app.button(key=f"check_model_{vacancy.id}").click().run()
@@ -330,7 +347,7 @@ def test_mocked_analysis_button_creates_unweighted_draft(ats, vacancy, monkeypat
         lambda self, _: AnalysisOutput(extraction, "llama3.2:1b", "test-digest", 1),
     )
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     app.button(key=f"analyze_{vacancy.id}").click().run()
     assert not app.exception
     draft = ats.criteria.history(vacancy.id)[0]
@@ -344,7 +361,7 @@ def test_mocked_analysis_button_creates_unweighted_draft(ats, vacancy, monkeypat
 def test_criteria_table_add_edit_delete_reorder(ats, vacancy):
     draft_id = ats.criteria.create_draft(vacancy.id)
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     assert not app.exception
     key = app.data_editor[0].key
     app.session_state[key] = {
@@ -402,7 +419,10 @@ def test_dashboard_navigates_to_unfinished_job(ats, vacancy, monkeypatch):
     next(button for button in app.button if button.key == f"configure_{vacancy.id}").click().run()
     assert not app.exception
     assert app.title[0].value == "Edit job"
-    assert app.header[0].value == "Scoring criteria"
+    assert not app.header and not app.tabs
+    next(button for button in app.button if button.label == "Cancel").click().run()
+    assert app.title[0].value == vacancy.title
+    assert app.session_state.navigation == "Dashboard"
     st.cache_resource.clear()
 
 
@@ -450,15 +470,18 @@ def test_edit_job_review_replaces_invented_quotes_with_literal_skills(ats, vacan
                         lambda *_: AnalysisOutput(extracted, "test-model", "test-digest", 1))
     app = page(ats, "jobs")
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    app.radio(key=f"edit_{vacancy.id}_weighting_mode").set_value("Automatic (recommended)").run()
+    app.button(key=f"configure_{vacancy.id}").click().run()
     app.text_area(key=f"edit_{vacancy.id}_desc").input("Redis\nJava\nPlaying Tennis\nSpring")
     next(b for b in app.button if b.label == "Save changes").click().run()
     assert not app.exception
-    assert app.title[0].value == "Edit job"
-    assert [w.value for w in app.warning] == [
-        "Job updated. [Review the draft](#scoring-criteria) before using the new scoring criteria.",
-    ]
-    assert not any(b.label == "Retry extraction" for b in app.button)
+    assert app.title[0].value == vacancy.title
+    assert app.success[0].value == "Job updated."
+    assert app.session_state[f"ats_job_tabs_{vacancy.id}"] == "JD Requirements"
+    assert not ats.criteria.history(vacancy.id) and not ats.job_analysis.runs(vacancy.id)
+    assert not ats.job_matching.ready(vacancy.id)
+    assert any("Scoring needs review" in item.value for item in app.caption)
+    app.button(key=f"analyze_{vacancy.id}").click().run()
+    assert not app.exception
     draft, = ats.criteria.history(vacancy.id)
     assert [(r.name, r.evidence_status) for r in draft.criteria] == [
         ("Redis", "VERIFIED"), ("Java", "VERIFIED"), ("Spring", "VERIFIED"),
@@ -469,11 +492,13 @@ def test_edit_job_review_replaces_invented_quotes_with_literal_skills(ats, vacan
 def test_edit_job_without_criteria_reports_saved_but_not_activated(ats, vacancy):
     app = page(ats, "jobs")
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    app.radio(key=f"edit_{vacancy.id}_weighting_mode").set_value("Automatic (recommended)").run()
+    app.button(key=f"configure_{vacancy.id}").click().run()
     app.text_area(key=f"edit_{vacancy.id}_desc").input("No required skills")
     next(b for b in app.button if b.label == "Save changes").click().run()
     assert not app.exception and not app.warning
-    assert any("Job updated. No scoring criteria found" in info.value for info in app.info)
+    assert app.success[0].value == "Job updated."
+    assert any("Scoring is off" in info.value for info in app.info)
+    assert not any(b.label == "Suggest scoring criteria" for b in app.button)
     assert not any(b.label == "Retry extraction" for b in app.button)
     assert not ats.job_matching.ready(vacancy.id)
 
@@ -484,7 +509,7 @@ def test_stale_draft_shows_refresh_not_unrelated_edit_warnings(ats, vacancy):
         title=vacancy.title, description="Redis is required.", weighting_mode="DEFAULT",
     ))
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     assert not app.exception and not app.warning
     assert any("job description changed" in info.value for info in app.info)
     assert app.button(key=f"analyze_{vacancy.id}").label == "Refresh criteria"
@@ -510,7 +535,7 @@ def _checklist_draft(ats, *, manual=False):
         for order, name in enumerate(("Java", "Redis", "Spring"), 1)
     ], 1)
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     return app, vacancy, draft_id
 
 
@@ -549,7 +574,7 @@ def test_quick_review_requires_an_exact_quote(ats):
     rows[0]["source_excerpt"] = "Java is a programming language."
     ats.criteria.save_draft(draft.id, rows, draft.revision)
     app = page(ats, "jobs")
-    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    open_scoring(app, vacancy)
     for name in ("Java", "Redis", "Spring"):
         next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(
             "Required",
@@ -577,3 +602,32 @@ def test_manual_editor_replaces_checklist_without_losing_tentative_choices(ats):
     assert not app.data_editor
     assert java(app).value == "Required"
     assert ats.criteria.get(draft_id).status == "DRAFT"
+
+
+def test_metadata_edit_preserves_active_scoring_and_description_edit_pauses_it(ats, vacancy):
+    criteria = CriterionInput(
+        name="Java", category="Technical skills", description="Java",
+        requirement_type="REQUIRED", weight=100, source_excerpt="Java services", display_order=1,
+    )
+    draft_id = ats.criteria.create_draft(vacancy.id)
+    revision = ats.criteria.save_draft(draft_id, [criteria.model_dump()], 1)
+    ats.criteria.approve(draft_id, revision)
+    assert ats.job_matching.ready(vacancy.id)
+    app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    app.button(key=f"configure_{vacancy.id}").click().run()
+    app.text_input(key=f"edit_{vacancy.id}_t").input("Different title")
+    app.text_input(key=f"edit_{vacancy.id}_d").input("Engineering")
+    next(button for button in app.button if button.label == "Save changes").click().run()
+    assert not app.exception
+    assert ats.job_matching.ready(vacancy.id)
+    assert [item.id for item in ats.criteria.history(vacancy.id)] == [draft_id]
+    assert not ats.job_analysis.runs(vacancy.id)
+    app.button(key=f"configure_{vacancy.id}").click().run()
+    app.text_area(key=f"edit_{vacancy.id}_desc").input("Redis is required.")
+    next(button for button in app.button if button.label == "Save changes").click().run()
+    assert not app.exception
+    assert not ats.job_matching.ready(vacancy.id)
+    assert ats.criteria.get(draft_id).status == "APPROVED"  # History is retained.
+    assert not ats.job_analysis.runs(vacancy.id)
+    assert app.button(key=f"analyze_{vacancy.id}").label == "Suggest scoring criteria"
