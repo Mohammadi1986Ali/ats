@@ -5,12 +5,11 @@ files, profile versions, embeddings, or past match/score snapshots.
 """
 
 import logging
-import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from job_hire_ai.ai.literal_cv_fallback import KNOWN_TERMS
+from job_hire_ai.ai.jd_grounding import source_parts, technology_matches
 from job_hire_ai.ai.schemas import Category, CriterionInput, RequirementType
 from job_hire_ai.database.models import (
     CandidateDocument,
@@ -24,58 +23,53 @@ from job_hire_ai.services.job_matching_service import LITERAL_TECHNOLOGY, QUALIF
 
 logger = logging.getLogger(__name__)
 
-def _word(term):
-    return re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
-
-
 def literal_jd_criteria(description: str) -> list[CriterionInput]:
-    """Source-verified technical criteria only; no invented requirements.
-
-    Each criterion is the verbatim technology token in a JD sentence.
-    A tiny local model is not needed to support a safe evidence-coverage report.
-    """
-    entries = []
-    used = set()
-    chunks = description.splitlines()
-    if len(chunks) == 1:
-        chunks = re.split(r"(?<=[.!?])\s+", description)
-    for chunk in chunks:
-        for term in sorted(KNOWN_TERMS, key=len, reverse=True):
-            match = _word(term).search(chunk)
-            if match is None or term.casefold() in used:
+    """Recover literal technology candidates without inventing their priority."""
+    entries = {}
+    conflicts = set()
+    parts = list(source_parts(description))
+    waived = {
+        match.group().casefold().removeprefix("apache ")
+        for context, kind in parts if kind is None
+        for match in technology_matches(context)
+    }
+    for context, kind in parts:
+        if kind is None:
+            continue
+        for match in technology_matches(context):
+            name = match.group()
+            key = name.casefold().removeprefix("apache ")
+            if key in waived and kind != RequirementType.PREFERRED:
                 continue
-            # Avoid overlapping aliases: "Apache Kafka" rather than "Kafka".
-            if any(
-                term.casefold() in prior.casefold() and term.casefold() != prior.casefold()
-                for prior in used
-            ):
+            previous = entries.get(key)
+            if previous is not None:
+                if (
+                    kind != RequirementType.UNCLEAR
+                    and previous.requirement_type not in {RequirementType.UNCLEAR, kind}
+                ):
+                    conflicts.add(key)
+                if key in conflicts:
+                    previous.requirement_type = RequirementType.UNCLEAR
+                    continue
+                if previous.requirement_type != RequirementType.UNCLEAR:
+                    continue
+            elif len(entries) >= 50:
                 continue
-            if any(_word(old).search(term) for old in used):
-                continue
-            used.add(term.casefold())
-            required = bool(re.search(
-                r"\b(required|must|mandatory|essential)\b", chunk, re.IGNORECASE
-            ))
-            context = chunk.strip()
             qualification = QUALIFIER.search(context)
-            entries.append(CriterionInput(
-                name=match.group(),
+            entries[key] = CriterionInput(
+                name=name,
                 category=Category.TECHNICAL_SKILLS,
                 description=context[:3000] if qualification else LITERAL_TECHNOLOGY,
-                requirement_type=(
-                    RequirementType.REQUIRED if required else RequirementType.UNCLEAR
-                ),
-                source_excerpt=context[:3000] if qualification else match.group(),
+                requirement_type=kind,
+                source_excerpt=context[:3000],
                 extraction_notes="Literal JD token; conservative system-default recovery.",
                 uncertainty=(
-                    "JD wording alone does not establish proficiency, experience, "
-                    "or hiring suitability."
+                    "Required or preferred is not stated clearly."
+                    if kind == RequirementType.UNCLEAR else ""
                 ),
-                display_order=len(entries) + 1,
-            ))
-            if len(entries) >= 50:
-                return entries
-    return entries
+                display_order=previous.display_order if previous is not None else len(entries) + 1,
+            )
+    return list(entries.values())
 
 
 def recover_legacy_jd_weights(db) -> dict[int, str]:

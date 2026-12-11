@@ -398,3 +398,29 @@ def test_dashboard_navigates_to_unfinished_job(ats, vacancy, monkeypatch):
     assert app.title[0].value == "Edit job"
     assert app.header[0].value == "AI Job Requirements"
     st.cache_resource.clear()
+
+
+def test_create_job_keeps_ambiguous_extraction_in_draft(ats, monkeypatch):
+    from job_hire_ai.ai.provider import AnalysisOutput
+    from job_hire_ai.ai.schemas import Category, ExtractedCriterion, Extraction, RequirementType
+
+    extracted = Extraction(criteria=[ExtractedCriterion(
+        name="Technical skills", category=Category.TECHNICAL_SKILLS,
+        description="Redis and Java", requirement_type=RequirementType.REQUIRED,
+        source_excerpt="Redis\nJava", extraction_notes="", uncertainty="",
+    )])
+    monkeypatch.setattr("job_hire_ai.ai.ollama_provider.OllamaProvider.analyze",
+                        lambda *_: AnalysisOutput(extracted, "test-model", "test-digest", 1))
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    app.text_input(key="new_t").input("Software engineer")
+    app.text_area(key="new_desc").input("Redis\nJava\nPlaying Tennis")
+    next(button for button in app.button if button.label == "Create vacancy").click().run()
+    assert not app.exception
+    assert [heading.value for heading in app.title] == ["Jobs"]
+    assert any("Review the JD criteria" in warning.value for warning in app.warning)
+    vacancy, = ats.vacancies.list()
+    draft, = ats.criteria.history(vacancy.id)
+    assert draft.status == "DRAFT"
+    assert [row.name for row in draft.criteria] == ["Redis", "Java"]
+    assert not ats.job_matching.ready(vacancy.id)

@@ -4,6 +4,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from job_hire_ai.ai.jd_grounding import independent_criteria_needed
 from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobCriterion, Vacancy, now
@@ -326,6 +327,15 @@ class CriteriaService:
                 raise ATSError(
                     "Some model-extracted JD excerpts were not verified. "
                     "Review the draft; automatic activation is blocked."
+                )
+            if any(row.requirement_type == "UNCLEAR" or (
+                row.category == "Technical skills" and independent_criteria_needed(
+                    row.name, row.description, row.source_excerpt,
+                )
+            ) for row in criteria):
+                raise ATSError(
+                    "Review the JD criteria in Edit Job before enabling scoring. "
+                    "Separate independent skills and mark each as Required or Preferred."
                 )
             # The existing database approval trigger validates evidence + total.
             previous = session.scalar(

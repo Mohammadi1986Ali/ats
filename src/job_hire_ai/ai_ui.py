@@ -21,8 +21,8 @@ def render_ai_requirements(ats, vacancy):
     st.divider()
     st.header("AI Job Requirements")
     st.caption(
-        "JD requirements come from the local model. Weighting can be selected while "
-        "creating or editing the job: manually specified or system default. "
+        "The app checks model-extracted requirements against the job description. "
+        "Set weights when creating or editing the job: manual or system default. "
         "System defaults are not HR approval."
     )
     st.write(f"Current model: {ats.ollama_settings.model}")

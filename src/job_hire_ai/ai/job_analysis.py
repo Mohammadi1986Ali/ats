@@ -3,6 +3,7 @@ from collections import Counter
 
 from sqlalchemy import select
 
+from job_hire_ai.ai.jd_grounding import ground_criteria
 from job_hire_ai.ai.prompts import PROMPT_VERSION
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
@@ -103,7 +104,9 @@ class JobAnalysisService:
                     _criterion_identity(row): row.criterion_key for row in previous
                     if previous_counts[_criterion_identity(row)] == 1
                 }
-                extracted_rows = _unique_requirements(output.extraction.criteria, description)
+                extracted_rows = ground_criteria(
+                    _unique_requirements(output.extraction.criteria, description), description,
+                )
                 extracted_counts = Counter(map(_criterion_identity, extracted_rows))
                 for index, extracted in enumerate(extracted_rows, 1):
                     original = extracted.model_dump(mode="json")

@@ -197,4 +197,4 @@ def test_prompt_separates_untrusted_input():
     assert prompt[0]["role"] == "system" and "untrusted" in prompt[0]["content"]
     assert injection not in prompt[0]["content"]
     assert json.loads(prompt[1]["content"])["job_description"] == injection
-    assert PROMPT_VERSION == "job-requirements-v2"
+    assert PROMPT_VERSION == "job-requirements-v3"

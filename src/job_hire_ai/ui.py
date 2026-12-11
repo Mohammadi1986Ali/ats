@@ -116,8 +116,8 @@ def _weighting_fields(prefix, vacancy=None):
     )
     if mode == automatic:
         st.caption(
-            "The app gives required items more weight than preferred or unclear items. "
-            "No manual weights are needed."
+            "The app gives required items more weight than preferred items. "
+            "If the JD is unclear, review the draft before scoring."
         )
         return True, ""
 
