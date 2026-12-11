@@ -47,29 +47,48 @@ def render_ai_requirements(ats, vacancy):
     retry_needed = (failed or st.session_state.get(retry_key, False)) and not no_requirements
     feedback = st.session_state.pop(f"criteria_feedback_{vacancy.id}", None)
 
-    if active:
-        st.caption("Scoring is active. Draft edits do not change scores.")
-    elif no_requirements or (draft and not stale and not draft.criteria and not retry_needed):
-        st.info("Scoring is off. Add clear requirements to the job description.")
-    elif not retry_needed:
-        st.caption("Scoring needs review. CV scoring is off until you approve the criteria.")
+    outdated = not no_requirements and (stale or (approved and not active and not draft))
+    if not outdated:
+        if active:
+            st.caption("Scoring is active. Draft edits do not change scores.")
+        elif no_requirements or (draft and not draft.criteria and not retry_needed):
+            st.info("Scoring is off. Add clear requirements to the job description.")
+        elif not retry_needed:
+            st.caption("Scoring needs review. CV scoring is off until you approve the criteria.")
 
-    if retry_needed:
-        st.warning("Couldn’t suggest scoring criteria. Retry or check the logs.")
-    elif feedback == "active":
-        st.success("New scoring criteria are active.")
+        if retry_needed:
+            st.warning("Couldn’t suggest scoring criteria. Retry or check the logs.")
+        elif feedback == "active":
+            st.success("New scoring criteria are active.")
+        if duplicates:
+            st.info(
+                "This draft has duplicates from an older extraction. Refresh it before reviewing."
+            )
 
-    if stale and not no_requirements:
-        st.info("The job description changed. Refresh criteria to review the new version.")
-    elif duplicates:
-        st.info("This draft has duplicates from an older extraction. Refresh it before reviewing.")
     if not no_requirements and (retry_needed or stale or duplicates or (not active and not draft)):
         label = ("Retry extraction" if retry_needed else "Refresh criteria" if draft
                  else "Suggest scoring criteria")
         button_key = f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}"
         refresh_key = f"confirm_refresh_criteria_{vacancy.id}"
         confirmed = False
-        if st.button(label, type="primary", key=button_key):
+        if outdated:
+            with st.container(
+                horizontal=True, vertical_alignment="center", key="ats_scoring_update_notice",
+            ):
+                with st.container(width=470, gap="xxsmall"):
+                    st.badge("Draft out of date" if active else "Scoring paused", color="orange")
+                    if retry_needed:
+                        st.write("Couldn’t update the criteria. Retry or check the logs.")
+                    elif active:
+                        st.write("This draft is out of date. Scoring is still active.")
+                    else:
+                        st.write(
+                            "The job description changed. Approve updated criteria to resume."
+                        )
+                clicked = st.button(label, type="primary", key=button_key)
+        else:
+            clicked = st.button(label, type="primary", key=button_key)
+        if clicked:
             if draft:
                 st.session_state[refresh_key] = draft.id, draft.revision
             else:

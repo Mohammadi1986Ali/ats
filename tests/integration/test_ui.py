@@ -524,7 +524,11 @@ def test_stale_draft_shows_refresh_not_unrelated_edit_warnings(ats, vacancy):
     app = page(ats, "jobs")
     open_scoring(app, vacancy)
     assert not app.exception and not app.warning
-    assert any("job description changed" in info.value for info in app.info)
+    assert [
+        item.value for item in app.markdown if "job description changed" in item.value
+    ] == ["The job description changed. Approve updated criteria to resume."]
+    assert not app.info
+    assert not any("Scoring needs review" in item.value for item in app.caption)
     assert app.button(key=f"analyze_{vacancy.id}").label == "Refresh criteria"
     assert not app.button(key=f"analyze_{vacancy.id}").disabled
     app.button(key=f"analyze_{vacancy.id}").click().run()
