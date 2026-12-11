@@ -11,7 +11,7 @@ from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
 from job_hire_ai.dashboard_ui import job_status_badge, open_job_page
-from job_hire_ai.errors import ATSError
+from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
@@ -81,8 +81,8 @@ def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
     vacancy = next(v for v in ats.vacancies.list() if v.id == vacancy_id)
     if declares_no_requirements(vacancy.description):
         if vacancy.weighting_mode == "MANUAL":
-            raise ATSError("Add job requirements before applying manual weights.")
-        return
+            raise CriteriaSetupBlocked("empty", "Add job requirements before applying weights.")
+        return "empty"
     history = ats.criteria.history(vacancy_id)
     existing = next((c for c in history if c.status == "DRAFT"), None)
     with st.spinner("Preparing JD requirements and applying weights…"):
@@ -98,6 +98,35 @@ def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
         ats.criteria.activate_entered_weights(
             draft_id, mode=vacancy.weighting_mode, rules=vacancy.weighting_rules,
         )
+
+
+def _setup_scoring(ats, vacancy_id, *, reextract=True):
+    try:
+        outcome = _configure_jd_weighting(ats, vacancy_id, reextract=reextract)
+        return outcome if outcome == "empty" else "active"
+    except CriteriaSetupBlocked as exc:
+        return exc.outcome
+    except ATSError:
+        return "failed"
+
+
+def _job_feedback(verb, outcome, *, edit_page=False):
+    first = f"Job {verb}."
+    if outcome == "review":
+        link = (
+            "[Review the draft](#scoring-criteria)" if edit_page
+            else "Open the job to review the draft"
+        )
+        st.warning(f"{first} {link} before using the new scoring criteria.")
+    elif outcome == "empty":
+        st.info(f"{first} No scoring criteria found. Add clear requirements to turn on scoring.")
+    elif outcome == "failed":
+        link = "[Retry extraction](#scoring-criteria)" if edit_page else "Open the job to retry"
+        st.warning(f"{first} Criteria extraction couldn’t finish. {link}.")
+    elif outcome == "active":
+        st.success(f"{first} New scoring criteria are active.")
+    else:
+        st.success(first)
 
 
 def _remember_weight_draft(draft_key, field_key):
@@ -172,8 +201,8 @@ def jobs(ats):
             _job_details(ats, vacancy)
         return
 
-    if warning := st.session_state.pop("job_creation_warning", None):
-        st.warning(warning)
+    if outcome := st.session_state.pop("job_creation_outcome", None):
+        _job_feedback("created", outcome)
     heading, action = st.columns([4, 1], vertical_alignment="center")
     heading.title("Jobs")
     action.button(
@@ -262,24 +291,25 @@ def _create_job(ats):
         st.error(str(exc))
         return
     st.session_state.pop("new_weight_draft", None)
-    try:
-        _configure_jd_weighting(ats, vacancy.id)
-    except ATSError as exc:
-        st.session_state.job_creation_warning = (
-            f"The job was saved, but scoring setup could not finish: {exc} "
-            "Open the new job with View to review the draft or retry."
-        )
+    outcome = _setup_scoring(ats, vacancy.id)
+    st.session_state.job_creation_outcome = outcome
+    if outcome == "failed":
+        st.session_state[f"criteria_retry_{vacancy.id}"] = True
     # Return to the unfiltered directory so the new active job is visible.
     open_job_page("Jobs")
     st.session_state.job_directory_status = "All"
     st.session_state.job_title_search = {"value": ""}
-    notify("Job created.")
+    st.rerun()
 
 
 def _job_details(ats, vacancy):
-    st.text(vacancy.description)
-    st.caption(f"Status: {vacancy.status} · ID: {vacancy.id}")
+    st.caption(f"{vacancy.status} · Job {vacancy.id}")
     prefix = f"edit_{vacancy.id}"
+    feedback_key = f"job_feedback_{vacancy.id}"
+    retry_key = f"criteria_retry_{vacancy.id}"
+    if st.session_state.pop(f"{prefix}_refresh_fields", False):
+        for suffix in ("t", "d", "desc", "jd_file"):
+            st.session_state.pop(f"{prefix}_{suffix}", None)
     with st.container(border=True, key="ats_edit_job_form"):
         title, department, description, jd_upload = vacancy_fields(prefix, vacancy)
         default, rules = _weighting_fields(prefix, vacancy)
@@ -299,33 +329,31 @@ def _job_details(ats, vacancy):
             )
             ats.vacancies.edit(vacancy.id, values)
             st.session_state.pop(f"{prefix}_weight_draft", None)
+            outcome = (
+                _setup_scoring(ats, vacancy.id, reextract=values.description != vacancy.description)
+                if changed else "saved"
+            )
             if changed:
-                try:
-                    _configure_jd_weighting(
-                        ats, vacancy.id, reextract=values.description != vacancy.description,
-                    )
-                except ATSError as exc:
-                    st.warning(f"Job saved; JD criteria activation needs attention: {exc}")
-                else:
-                    notify("JD weighting updated and applied.")
-            else:
-                notify("Vacancy updated.")
+                st.session_state[retry_key] = outcome == "failed"
+            st.session_state[feedback_key] = outcome
+            st.session_state[f"{prefix}_refresh_fields"] = True
+            st.rerun()
         except ATSError as exc:
             st.error(str(exc))
+    elif outcome := st.session_state.pop(feedback_key, None):
+        _job_feedback("updated", outcome, edit_page=True)
+
+    def retry():
+        result = _setup_scoring(ats, vacancy.id)
+        st.session_state[retry_key] = result == "failed"
+        st.session_state[f"criteria_feedback_{vacancy.id}"] = result
+        st.rerun()
+
+    render_ai_requirements(
+        ats, vacancy, retry=retry, retry_needed=st.session_state.get(retry_key, False),
+    )
     if st.button("Archive vacancy" if vacancy.status == "Active" else "Reactivate vacancy"):
         _set_job_status(ats, vacancy)
-    st.caption(
-        "Weighting: "
-        + ("System default (not HR-approved)" if vacancy.weighting_mode == "DEFAULT"
-           else "Manual weights supplied during JD entry")
-    )
-    if st.button("Retry JD extraction and apply saved weighting", key=f"retry_jd_{vacancy.id}"):
-        try:
-            _configure_jd_weighting(ats, vacancy.id)
-            notify("Saved JD weights applied.")
-        except ATSError as exc:
-            st.error(str(exc))
-    render_ai_requirements(ats, vacancy)
     _job_settings(ats, vacancy)
 
 

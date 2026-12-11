@@ -8,7 +8,7 @@ from job_hire_ai.ai.jd_grounding import independent_criteria_needed
 from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobCriterion, Vacancy, now
-from job_hire_ai.errors import ATSError
+from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 
 
 def description_hash(description):
@@ -307,13 +307,16 @@ class CriteriaService:
                 raise ATSError("The JD changed during criteria extraction. Analyze again.")
             criteria = sorted(draft.criteria, key=lambda row: row.display_order)
             if not criteria or declares_no_requirements(vacancy.description):
-                raise ATSError("No job requirements are defined.")
+                raise CriteriaSetupBlocked("empty", "No job requirements are defined.")
             if any(is_absence_criterion(row) for row in criteria):
-                raise ATSError("Remove statements that say no qualification is required.")
+                raise CriteriaSetupBlocked(
+                    "review", "Remove statements that say no qualification is required.",
+                )
             if manual is not None:
                 names = [row.name.casefold() for row in criteria]
                 if len(names) != len(set(names)) or set(names) != set(manual):
-                    raise ATSError(
+                    raise CriteriaSetupBlocked(
+                        "review",
                         "Manual weight names must exactly match the extracted JD criteria. "
                         "Edit the saved draft to resolve differences."
                     )
@@ -324,7 +327,8 @@ class CriteriaService:
                 row.weight = weight
             # Do not silently acknowledge model excerpts without textual support.
             if any(row.evidence_status != "VERIFIED" for row in criteria):
-                raise ATSError(
+                raise CriteriaSetupBlocked(
+                    "review",
                     "Some model-extracted JD excerpts were not verified. "
                     "Review the draft; automatic activation is blocked."
                 )
@@ -333,7 +337,8 @@ class CriteriaService:
                     row.name, row.description, row.source_excerpt,
                 )
             ) for row in criteria):
-                raise ATSError(
+                raise CriteriaSetupBlocked(
+                    "review",
                     "Review the JD criteria in Edit Job before enabling scoring. "
                     "Separate independent skills and mark each as Required or Preferred."
                 )

@@ -137,10 +137,20 @@ def ground_criteria(criteria, description):
     for name in waived & literal.keys():
         if literal[name].requirement_type in {RequirementType.REQUIRED, RequirementType.UNCLEAR}:
             del literal[name]
+    # On a plain skill list, exact source tokens beat definitions the model invented.
+    # Do not let an invented quote crowd out a literal row or add a new criterion.
+    bare_list = bool(literal) and bool(parts) and all(
+        kind == RequirementType.UNCLEAR
+        and len(part.split()) <= 4
+        and not part.endswith((".", "!", "?", ";"))
+        and re.fullmatch(r"[\w +#./-]+", part)
+        for part, kind in parts
+    )
     grounded, represented = [], set()
     for row in criteria:
         if verify_evidence(row.source_excerpt, description) != "VERIFIED":
-            grounded.append(row)
+            if not bare_list and row.name.casefold() not in literal:
+                grounded.append(row)
             continue
         quoted_parts = [(part, kind) for part, kind in parts if row.source_excerpt in part]
         relevant = [kind for _, kind in quoted_parts]

@@ -1,5 +1,4 @@
 import math
-import time
 from decimal import Decimal
 
 import pandas as pd
@@ -7,6 +6,7 @@ import streamlit as st
 from pydantic import ValidationError
 from sqlalchemy.orm.exc import StaleDataError
 
+from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.ai.schemas import Category, CriterionInput, RequirementType, verify_evidence
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
@@ -17,128 +17,108 @@ def _notice(message):
     st.rerun()
 
 
-def render_ai_requirements(ats, vacancy):
-    st.divider()
-    st.header("AI Job Requirements")
-    st.caption(
-        "The app checks model-extracted requirements against the job description. "
-        "Set weights when creating or editing the job: manual or system default. "
-        "System defaults are not HR approval."
-    )
-    st.write(f"Current model: {ats.ollama_settings.model}")
-    cache_key = f"model_status_{ats.ollama_settings.base_url}_{ats.ollama_settings.model}"
-    refresh = st.button("Check Ollama connection", key=f"check_model_{vacancy.id}")
-    cached = st.session_state.get(cache_key)
-    if refresh or not cached or time.monotonic() - cached[0] > 15:
-        cached = (time.monotonic(), ats.provider.check())
-        st.session_state[cache_key] = cached
-    model_status = cached[1]
-    if model_status.available:
-        st.success(model_status.message)
-    elif model_status.connected:
-        st.warning(f"Ollama connected · {model_status.message}")
-    else:
-        st.warning(model_status.message)
-
+def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
+    st.header("Scoring criteria", anchor="scoring-criteria")
     history = ats.criteria.history(vacancy.id)
     draft = next((c for c in history if c.status == "DRAFT"), None)
     approved = next((c for c in history if c.status == "APPROVED"), None)
-    outdated = bool(
-        approved and approved.job_description_hash != description_hash(vacancy.description)
-    )
     runs = ats.job_analysis.runs(vacancy.id)
-    state = (
-        "Outdated"
-        if outdated
-        else "Draft available"
-        if draft
-        else "Approved"
-        if approved
-        else (
-            "Failed"
-            if runs and runs[0].status == "FAILED"
-            else "Analyzing"
-            if runs and runs[0].status == "RUNNING"
-            else "Not analyzed"
+    current_hash = description_hash(vacancy.description)
+    active = approved is not None and approved.job_description_hash == current_hash
+    stale = draft is not None and draft.job_description_hash != current_hash
+    no_requirements = declares_no_requirements(vacancy.description)
+    verified_names = {
+        row.name.casefold() for row in draft.criteria if row.evidence_status == "VERIFIED"
+    } if draft else set()
+    duplicates = bool(draft and any(
+        row.name.casefold() in verified_names and row.evidence_status != "VERIFIED"
+        for row in draft.criteria
+    ))
+    failed = bool(runs and runs[0].status == "FAILED"
+                  and runs[0].input_description_hash == current_hash)
+    retry_needed = (failed or retry_needed) and not no_requirements
+    feedback = st.session_state.pop(f"criteria_feedback_{vacancy.id}", None)
+
+    if active:
+        st.caption("Scoring is active. Draft edits do not change scores.")
+    elif no_requirements or (draft and not stale and not draft.criteria and not retry_needed):
+        st.info("Scoring is off. Add clear requirements to the job description.")
+    elif not retry_needed:
+        st.caption("Scoring is off until criteria for this job description are approved.")
+
+    if retry_needed:
+        st.warning("Criteria extraction couldn’t finish. Retry, or edit the job description.")
+    elif feedback == "active":
+        st.success("New scoring criteria are active.")
+
+    if stale and not no_requirements:
+        st.info("This draft uses the previous job description. Refresh it before editing criteria.")
+    if duplicates and not stale:
+        st.info("This draft has duplicate suggestions. Refresh it or remove duplicates.")
+    if not no_requirements and (retry_needed or stale or duplicates or draft is None):
+        replace = not draft or st.checkbox(
+            "Replace the saved draft", key=f"replace_draft_{vacancy.id}",
+            help="A fresh extraction replaces the draft and any unsaved table edits.",
         )
-    )
-    st.write(f"Analysis status: **{state}**")
-    st.write(f"Approved criteria version: **{approved.version if approved else 'None'}**")
-    if outdated:
-        st.warning(
-            "The approved configuration is based on an older job description. "
-            "It is not ready for future screening. Re-analyze and approve a new version."
-        )
-    replace = (
-        st.checkbox(
-            "Replace the saved draft with a new analysis (unsaved edits will be lost)",
-            key=f"replace_draft_{vacancy.id}",
-        )
-        if draft
-        else False
-    )
-    if st.button(
-        "Analyze Job Description",
-        disabled=not model_status.available or bool(draft and not replace),
-        key=f"analyze_{vacancy.id}",
-        type="primary",
-    ):
-        try:
-            with st.spinner("Analyzing job description with local Llama…"):
-                ats.job_analysis.analyze(vacancy.id, replace_draft=replace)
-            _notice("Analysis complete. Review the draft, assign weights, then explicitly approve.")
-        except ATSError as exc:
-            st.error(str(exc))
-    if runs and runs[0].status == "FAILED":
-        st.error(f"Last analysis failed: {runs[0].error_summary}")
-    if not draft and st.button("Create New Draft", key=f"new_draft_{vacancy.id}"):
-        try:
-            ats.criteria.create_draft(vacancy.id)
-            _notice("Draft created. The approved version remains unchanged.")
-        except ATSError as exc:
-            st.error(str(exc))
-    if approved:
-        with st.expander(
-            f"Current approved criteria · version {approved.version}", expanded=not draft
+        label = ("Retry extraction" if retry_needed else "Refresh criteria" if stale or duplicates
+                 else "Analyze Job Description")
+        if st.button(
+            label, disabled=not replace, type="primary",
+            key=f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}",
         ):
-            _read_only(approved)
-    if draft:
+            if retry_needed and retry is not None:
+                retry()
+            try:
+                with st.spinner("Reading the job description…"):
+                    ats.job_analysis.analyze(vacancy.id, replace_draft=bool(draft))
+                st.rerun()
+            except ATSError:
+                st.session_state[f"criteria_retry_{vacancy.id}"] = True
+                st.rerun()
+
+    if draft and not stale and not no_requirements:
         _editor(ats, vacancy, draft)
-    with st.expander("View Version History"):
-        if not history:
-            st.info("No criteria versions yet.")
-        else:
+    elif active:
+        _active_summary(approved)
+
+    with st.expander("Advanced scoring details"):
+        if not draft and not no_requirements and st.button(
+            "Create New Draft", key=f"new_draft_{vacancy.id}",
+        ):
+            try:
+                ats.criteria.create_draft(vacancy.id)
+                st.rerun()
+            except ATSError as exc:
+                st.error(str(exc))
+        st.caption(f"Local model: {ats.ollama_settings.model}")
+        if st.button("Check Ollama connection", key=f"check_model_{vacancy.id}"):
+            status = ats.provider.check()
+            (st.success if status.available else st.warning)(status.message)
+        if history:
             chosen = st.selectbox(
-                "Configuration version",
-                history,
+                "Criteria version", history,
                 format_func=lambda c: f"Version {c.version} · {c.status}",
                 key=f"history_{vacancy.id}",
             )
             _read_only(chosen)
-    with st.expander("Analysis run history"):
-        if not runs:
-            st.info("No model runs yet.")
-        else:
+        if runs:
+            st.caption("Recent extraction runs")
             st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "Run": r.id,
-                            "Model": r.model_name,
-                            "Digest": r.model_digest,
-                            "Prompt": r.prompt_version,
-                            "Input SHA-256": r.input_description_hash,
-                            "Started (UTC)": r.started_at,
-                            "Completed (UTC)": r.completed_at,
-                            "Duration (ms)": r.duration_ms,
-                            "Status": r.status,
-                            "Error": r.error_summary,
-                        }
-                        for r in runs
-                    ]
-                ),
-                hide_index=True,
+                pd.DataFrame([
+                    {"Run": r.id, "Model": r.model_name, "Prompt": r.prompt_version,
+                     "Started (UTC)": r.started_at, "Status": r.status, "Error": r.error_summary}
+                    for r in runs
+                ]), hide_index=True,
             )
+
+
+def _active_summary(configuration):
+    st.dataframe(
+        pd.DataFrame([
+            {"Requirement": c.name, "Priority": c.requirement_type.title(), "Weight (%)": c.weight}
+            for c in configuration.criteria
+        ]), hide_index=True, width="stretch",
+    )
 
 
 def _read_only(configuration):
@@ -190,12 +170,8 @@ def _clean_records(frame):
 
 
 def _editor(ats, vacancy, draft):
-    st.subheader(f"Draft criteria · version {draft.version}")
-    st.caption(
-        "Add/delete rows using the table controls. Set unique display_order values to reorder. "
-        "Weights are whole percentage points; zero is allowed, blanks are unassigned. "
-        "Save Draft before approving. Approval uses the saved version, never unsaved table edits."
-    )
+    st.subheader("Review draft")
+    st.caption("Check each requirement and its quote. Save the draft before approving it.")
     columns = list(CriterionInput.model_fields)
     records = [criterion_input(c).model_dump(mode="json") for c in draft.criteria]
     frame = pd.DataFrame(records, columns=columns)
@@ -209,88 +185,92 @@ def _editor(ats, vacancy, draft):
         width="stretch",
         key=f"criteria_editor_{draft.id}_{draft.revision}",
         disabled=["criterion_id"],
+        column_order=(
+            "name", "requirement_type", "weight", "source_excerpt", "description", "category",
+            "display_order", "evidence_acknowledged", "acknowledgement_note",
+        ),
         column_config={
             "criterion_id": None,
-            "category": st.column_config.SelectboxColumn(options=[c.value for c in Category]),
-            "requirement_type": st.column_config.SelectboxColumn(
-                options=[t.value for t in RequirementType]
+            "extraction_notes": None,
+            "uncertainty": None,
+            "name": st.column_config.TextColumn("Requirement", width="medium"),
+            "category": st.column_config.SelectboxColumn(
+                "Category", options=[c.value for c in Category],
             ),
-            "weight": st.column_config.NumberColumn(min_value=0, max_value=100, step=1),
-            "display_order": st.column_config.NumberColumn(min_value=1, max_value=50, step=1),
-            "source_excerpt": st.column_config.TextColumn(width="large"),
-            "evidence_acknowledged": st.column_config.CheckboxColumn(default=False),
+            "requirement_type": st.column_config.SelectboxColumn(
+                "Priority", options=[t.value for t in RequirementType]
+            ),
+            "weight": st.column_config.NumberColumn(
+                "Weight (%)", min_value=0, max_value=100, step=1,
+            ),
+            "display_order": st.column_config.NumberColumn(
+                "Order", min_value=1, max_value=50, step=1,
+            ),
+            "description": st.column_config.TextColumn("Description"),
+            "source_excerpt": st.column_config.TextColumn(
+                "Quote from job description", width="large",
+            ),
+            "evidence_acknowledged": st.column_config.CheckboxColumn(
+                "Acknowledge quote issue", default=False,
+            ),
+            "acknowledgement_note": st.column_config.TextColumn("Review note"),
         },
     )
     total = sum(
-        (
-            Decimal(str(value))
-            for value in edited["weight"]
-            if value is not None and not pd.isna(value)
-        ),
+        (Decimal(str(value)) for value in edited["weight"] if not pd.isna(value)),
         Decimal(0),
     )
-    st.metric("Draft weight total", f"{total:g}%")
-    if total != 100:
-        st.warning("Assign weights totaling exactly 100% before approval.")
-    st.caption(
-        "Source verification checks exact quotations; it does not prove the criterion's meaning."
-    )
-    for index, row in enumerate(edited.to_dict("records"), 1):
-        excerpt = str(row.get("source_excerpt") or "")
-        evidence = verify_evidence(excerpt, draft.job_description_snapshot)
-        st.caption(f"Row {index} evidence: {evidence}")
-    if records:
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "Name": c.name,
-                        "Origin": c.created_by,
-                        "Evidence": c.evidence_status,
-                        "Uncertainty": c.uncertainty,
-                    }
-                    for c in draft.criteria
-                ]
-            ),
-            hide_index=True,
-        )
+    st.caption(f"Weights: {total:g} of 100% assigned.")
+    try:
+        cleaned = _clean_records(edited)
+    except ValidationError:
+        cleaned = None
+    unsaved = cleaned != records
     if st.button("Save Draft", key=f"save_draft_{draft.id}"):
         try:
-            ats.criteria.save_draft(draft.id, _clean_records(edited), draft.revision)
-            _notice("Draft saved. Review saved evidence flags and approval validation below.")
-        except ValidationError:
-            st.error(
-                "Complete name, category, description, requirement type and display order for each "
-                "row. Use whole-number nonnegative weights from 0 to 100."
-            )
+            if cleaned is None:
+                st.error("Fill in the requirement, priority, description, category, and order.")
+            else:
+                ats.criteria.save_draft(draft.id, cleaned, draft.revision)
+                st.session_state[f"draft_saved_{draft.id}"] = True
+                st.rerun()
         except (ATSError, StaleDataError) as exc:
             st.error(str(exc) if isinstance(exc, ATSError) else "Draft changed. Refresh and retry.")
+    if st.session_state.pop(f"draft_saved_{draft.id}", False):
+        st.success("Draft saved.")
     issues = ats.criteria.issues(draft, vacancy.description)
-    for issue in issues:
-        st.warning(f"Saved draft: {issue}")
-    reviewer = st.text_input(
-        "Reviewer identifier (optional)", max_chars=200, key=f"reviewer_{draft.id}"
-    )
-    acknowledge = st.checkbox(
-        "I reviewed criteria, evidence and weights, and approve this saved configuration.",
-        key=f"approve_confirmation_{draft.id}_{draft.revision}",
-    )
-    # Prevent approving old saved data when there are unsaved table edits.
-    try:
-        unsaved = _clean_records(edited) != records
-    except ValidationError:
-        unsaved = True
     if unsaved:
         st.info("Save your table changes before approving.")
+    elif issues and records:
+        bad_quotes = [
+            row["name"] for row in records
+            if verify_evidence(row["source_excerpt"], vacancy.description) != "VERIFIED"
+            and not (row["evidence_acknowledged"] and row["acknowledgement_note"].strip())
+        ]
+        steps = []
+        if bad_quotes:
+            names = ", ".join(sorted(set(bad_quotes), key=str.casefold))
+            steps.append(f"Check quotes for: {names}.")
+        if total != 100 or any(r["weight"] is None for r in records):
+            steps.append("Give each requirement a weight. The total must be 100%.")
+        st.warning("Before approval: " + (" ".join(steps) or "Check the saved draft."))
+        with st.expander("Approval details"):
+            st.write(issues)
+    with st.expander("Reviewer name (optional)"):
+        reviewer = st.text_input(
+            "Reviewer name or ID", max_chars=200, key=f"reviewer_{draft.id}"
+        )
+    acknowledge = st.checkbox(
+        "I checked the requirements, quotes, and weights.",
+        key=f"approve_confirmation_{draft.id}_{draft.revision}", disabled=bool(issues) or unsaved,
+    )
     if st.button(
-        "Approve Configuration",
+        "Approve criteria",
         disabled=bool(issues) or not acknowledge or unsaved,
         key=f"approve_{draft.id}",
     ):
         try:
-            version = ats.criteria.approve(draft.id, draft.revision, reviewer)
-            _notice(
-                f"Configuration version {version} approved. Earlier approvals remain in history."
-            )
+            ats.criteria.approve(draft.id, draft.revision, reviewer)
+            _notice("Scoring criteria approved.")
         except (ATSError, StaleDataError) as exc:
             st.error(str(exc) if isinstance(exc, ATSError) else "Draft changed. Refresh and retry.")

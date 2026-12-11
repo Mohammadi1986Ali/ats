@@ -13,7 +13,7 @@ from job_hire_ai.ai.cv_schemas import PROFILE_SECTIONS, CVExtraction
 # These are *literal tokens*, not inferred synonyms or model-generated skills.
 KNOWN_TERMS = (
     "Spring Boot", "Spring Framework", "Spring Security", "Spring MVC",
-    "Spring Data JPA", "Microservices", "PostgreSQL", "JavaScript", "TypeScript",
+    "Spring Data JPA", "Spring", "Microservices", "PostgreSQL", "JavaScript", "TypeScript",
     "Kubernetes", "Terraform", "Hibernate", "RabbitMQ", "MongoDB", "Apache Kafka",
     "Kafka", "Redis", "Oracle", "MySQL", "SQLite", "Docker", "Python", "Java",
     "C++", "C#", "Go", "Golang", "Rust", "Scala", "Kotlin", "Linux",
