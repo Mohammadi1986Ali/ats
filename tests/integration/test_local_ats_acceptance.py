@@ -141,7 +141,10 @@ def test_upload_runs_through_jd_evidence_scoring(ats, count):
             assert session.get(ProfileReviewEvent, event_id).corrected_value["score"] == 0
             assert session.get(CandidateScoreSnapshot, docker_score.id).documented_weight == 75
         data_dir = str(ats.pipeline.data_dir)
-        for module, view in [("dashboard_ui", "dashboard"), ("hr_review_ui", "candidate_review")]:
+        for module, view in [
+            ("dashboard_ui", "dashboard"), ("hr_review_ui", "candidate_review"),
+            ("troubleshooting_ui", "pipeline_monitor"),
+        ]:
             ui = AppTest.from_string(f"""
 from pathlib import Path
 from job_hire_ai.runtime import Runtime
@@ -232,8 +235,8 @@ from job_hire_ai.{module} import {view}
                     button.proto.label == "Download CV"
                     for button in ui.get("download_button")
                 )
-                ui.session_state[f"ats_job_tabs_{job.id}"] = "Pipeline Logs"
-                ui.run()
+            elif view == "pipeline_monitor":
+                ui.selectbox(key="pipeline_monitor_job").set_value(job.id).run()
                 assert not ui.exception
                 assert "Reading CV" in ui.dataframe[0].value["Stage"].values
             else:

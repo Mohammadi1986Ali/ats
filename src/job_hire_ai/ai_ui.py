@@ -55,7 +55,7 @@ def render_ai_requirements(ats, vacancy):
         st.caption("Scoring needs review. CV scoring is off until you approve the criteria.")
 
     if retry_needed:
-        st.warning("Criteria extraction couldn’t finish. Retry, or edit the job description.")
+        st.warning("Couldn’t suggest scoring criteria. Retry or check the logs.")
     elif feedback == "active":
         st.success("New scoring criteria are active.")
 
@@ -93,6 +93,12 @@ def render_ai_requirements(ats, vacancy):
                 st.session_state[retry_key] = True
                 st.rerun()
 
+    if retry_needed and st.button(
+        "View logs", type="tertiary", key=f"criteria_logs_{vacancy.id}",
+    ):
+        _open_logs(vacancy.id)
+        st.rerun()
+
     can_edit = draft is not None and not stale and not no_requirements
     editor_key = f"manual_criteria_editor_{draft.id}" if draft else None
     manual_editor = can_edit and (
@@ -126,7 +132,6 @@ def render_ai_requirements(ats, vacancy):
             ):
                 _create_draft(ats, vacancy.id)
 
-    chosen = None
     if history:
         with st.expander("Version history"):
             by_version = {c.version: c for c in history}
@@ -137,15 +142,13 @@ def render_ai_requirements(ats, vacancy):
                 ),
                 key=f"history_{vacancy.id}",
             )
-            chosen = by_version[version]
-            _show_version(chosen, history)
+            _show_version(by_version[version], history)
 
-    technical = st.expander(
-        "Technical details", key=f"criteria_technical_{vacancy.id}", on_change="rerun",
-    )
-    if technical.open:
-        with technical:
-            _technical_details(ats, vacancy, chosen, runs)
+
+def _open_logs(vacancy_id):
+    st.session_state.navigation = "Troubleshooting"
+    st.session_state.troubleshooting_tab = "Logs"
+    st.session_state.troubleshooting_log_job = vacancy_id
 
 
 def _create_draft(ats, vacancy_id):
@@ -362,32 +365,6 @@ def _show_version(configuration, history):
         st.caption("No criteria in this version.")
     with st.expander("Job description at the time"):
         st.text(configuration.job_description_snapshot)
-
-
-def _technical_details(ats, vacancy, configuration, runs):
-    st.caption(f"Local model: {ats.ollama_settings.model}")
-    if st.button("Check Ollama connection", key=f"check_model_{vacancy.id}"):
-        status = ats.provider.check()
-        (st.success if status.available else st.warning)(status.message)
-    if configuration:
-        st.caption(f"Job description fingerprint for version {configuration.version}")
-        st.code(configuration.job_description_hash, language=None)
-        with st.expander("Raw criteria records"):
-            st.dataframe(pd.DataFrame([
-                {
-                    **criterion_input(c).model_dump(mode="json"),
-                    "origin": c.created_by,
-                    "evidence_status": c.evidence_status,
-                }
-                for c in configuration.criteria
-            ]), hide_index=True)
-    if runs:
-        st.caption("Recent extraction runs")
-        st.dataframe(pd.DataFrame([
-            {"Run": r.id, "Model": r.model_name, "Prompt": r.prompt_version,
-             "Started (UTC)": r.started_at, "Status": r.status, "Error": r.error_summary}
-            for r in runs
-        ]), hide_index=True)
 
 
 def _quote_fixes(records, draft, description):

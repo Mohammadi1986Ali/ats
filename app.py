@@ -1,7 +1,6 @@
 import logging
 import os
 import subprocess
-from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 
@@ -11,15 +10,14 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy.exc import SQLAlchemyError
 
-from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected_model_profile
 from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_ui import dashboard, open_job_page
-from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.errors import ATSError
 from job_hire_ai.hr_review_ui import candidate_review
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import ROOT, Settings
+from job_hire_ai.troubleshooting_ui import troubleshooting_workspace
 from job_hire_ai.ui import candidates, jobs
 
 st.set_page_config(page_title="Job Hire AI", page_icon="📁", layout="wide")
@@ -95,37 +93,8 @@ def applicant_workspace(ats):
             cv_analysis_page(ats)
 
 
-@st.fragment(run_every=timedelta(seconds=4))
-def pipeline_monitor(ats):
-    st.subheader("Pipeline Monitor")
-    vacancies = {job.id: job.title for job in ats.vacancies.list()}
-    job_id = st.selectbox(
-        "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
-        key="pipeline_monitor_job",
-    )
-    _, items = ats.pipeline.overview(job_id)
-    if not items:
-        st.info("Pipeline activity will appear after you upload CVs.")
-        return
-    st.dataframe(
-        [
-            {"Job": item["Job"], "CV": item["Filename"], **stage}
-            for item in items
-            for stage in stage_details(item)
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-
-
 def models(ats):
     st.subheader("Models")
-    status = ats.provider.check()
-    st.badge(
-        "Available" if status.available else "Model unavailable" if status.connected else "Offline",
-        color="green" if status.available else "orange" if status.connected else "gray",
-    )
-    st.caption(status.message)
     profiles = list(MODEL_PROFILES)
     default = next(
         (name for name, tag in MODEL_PROFILES.items() if tag == ats.ollama_settings.model), None
@@ -142,13 +111,6 @@ def models(ats):
             st.error("Could not save the model profile. Check data directory permissions.")
         else:
             st.rerun()
-    if st.button("Test Model"):
-        try:
-            latency = ats.provider.test_model()
-        except ProviderError as exc:
-            st.error(str(exc))
-        else:
-            st.success(f"Ollama returned valid structured output in {latency:,} ms.")
 
 
 def local_settings(ats):
@@ -162,8 +124,8 @@ def local_settings(ats):
 
 def settings_workspace(ats):
     st.title("Settings")
-    installation, model, monitor = st.tabs(
-        ["Local installation", "Models", "Pipeline Monitor"],
+    installation, model = st.tabs(
+        ["Local installation", "Models"],
         key="settings_workspace_tab", on_change="rerun",
     )
     if installation.open:
@@ -172,9 +134,6 @@ def settings_workspace(ats):
     if model.open:
         with model:
             models(ats)
-    if monitor.open:
-        with monitor:
-            pipeline_monitor(ats)
 
 
 pages = {
@@ -182,6 +141,7 @@ pages = {
     "Jobs": (jobs, "work_outline"),
     "Applicants": (applicant_workspace, "group"),
     "Settings": (settings_workspace, "settings"),
+    "Troubleshooting": (troubleshooting_workspace, "build"),
 }
 page = st.session_state.get("navigation")
 if page not in pages:

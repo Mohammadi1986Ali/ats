@@ -468,8 +468,8 @@ def _job_details(ats, job):
 
     candidates_label = f"Candidates ({len(results)})"
     opened_review = _select_review_target(job.id, results, candidates_label)
-    candidates, jd, analytics, pipeline = st.tabs(
-        [candidates_label, "JD Requirements", "Analytics", "Pipeline Logs"],
+    candidates, jd, analytics = st.tabs(
+        [candidates_label, "JD Requirements", "Analytics"],
         key=f"ats_job_tabs_{job.id}", on_change="rerun",
     )
     if candidates.open:
@@ -495,13 +495,6 @@ def _job_details(ats, job):
                 [snapshots[row["CV ID"]].created_at for row in results
                  if row["Status"] == "Scored"],
             )
-    if pipeline.open:
-        with pipeline:
-            if items:
-                _dataframe([{"CV": item["Filename"], **stage}
-                            for item in items for stage in stage_details(item)])
-            else:
-                st.info("Pipeline activity will appear after you upload CVs.")
 
 
 def _pipeline_chart(items, results):

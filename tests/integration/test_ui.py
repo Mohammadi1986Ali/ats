@@ -251,14 +251,14 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     assert not app.exception
     assert app.title[0].value == "Dashboard"
-    menu = ["Dashboard", "Jobs", "Applicants", "Settings"]
+    menu = ["Dashboard", "Jobs", "Applicants", "Settings", "Troubleshooting"]
     assert [button.label for button in app.sidebar.button] == menu
     app.button(key=f"open_job_{vacancy.id}").click().run()
     assert not app.exception
     assert app.title[0].value == vacancy.title
     assert [button.label for button in app.sidebar.button] == menu
     assert [tab.label for tab in app.tabs] == [
-        "Candidates (0)", "JD Requirements", "Analytics", "Pipeline Logs",
+        "Candidates (0)", "JD Requirements", "Analytics",
     ]
     app.sidebar.button(key="nav_dashboard").click().run()
     assert app.title[0].value == "Dashboard"
@@ -279,8 +279,21 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app.sidebar.button(key="nav_settings").click().run()
     assert not app.exception
     assert app.title[0].value == "Settings"
-    assert [tab.label for tab in app.tabs] == ["Local installation", "Models", "Pipeline Monitor"]
+    assert [tab.label for tab in app.tabs] == ["Local installation", "Models"]
     assert any("Database engine:" in element.value for element in app.text)
+    app.session_state.settings_workspace_tab = "Models"
+    app.run()
+    assert any(b.label == "Apply model profile" for b in app.button)
+    assert not any(b.label == "Check Ollama connection" for b in app.button)
+    app.sidebar.button(key="nav_troubleshooting").click().run()
+    assert not app.exception
+    assert app.title[0].value == "Troubleshooting"
+    assert [tab.label for tab in app.tabs] == ["Model connection", "Pipeline Monitor", "Logs"]
+    app.button(key="check_ollama_connection").click().run()
+    assert any("Ollama disconnected" in warning.value for warning in app.warning)
+    app.session_state.troubleshooting_tab = "Pipeline Monitor"
+    app.run()
+    assert "Reading CV" in app.dataframe[0].value["Stage"].values
     st.cache_resource.clear()
 
 
@@ -289,11 +302,8 @@ def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     open_scoring(app, vacancy)
     assert not app.exception
     assert not app.warning
-    assert not any(b.key == f"check_model_{vacancy.id}" for b in app.button)
-    app.session_state[f"criteria_technical_{vacancy.id}"] = True
-    app.run()
-    app.button(key=f"check_model_{vacancy.id}").click().run()
-    assert any("Ollama disconnected" in warning.value for warning in app.warning)
+    assert not any(e.label == "Technical details" for e in app.expander)
+    assert not any(b.label == "View logs" for b in app.button)
     next(button for button in app.button if button.label == "Create New Draft").click().run()
     assert not app.exception
     draft = ats.criteria.history(vacancy.id)[0]
@@ -696,3 +706,36 @@ def test_history_describes_changes_without_exposing_raw_ids(ats, vacancy):
     app.selectbox(key=f"history_{vacancy.id}").set_value(1).run()
     assert any("Approved by Reviewer A" in w.value for w in app.caption)
     assert not app.code
+
+
+def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypatch):
+    import streamlit as st
+
+    from job_hire_ai.ai.provider import ProviderError
+
+    def fail(*_args):
+        raise ProviderError("Local model is unavailable.")
+
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    monkeypatch.setattr("job_hire_ai.ai.ollama_provider.OllamaProvider.analyze", fail)
+    other = ats.vacancies.create(VacancyInput(title="Other job", description="Other requirements"))
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_jobs").click().run()
+    open_scoring(app, vacancy)
+    app.button(key=f"analyze_{vacancy.id}").click().run()
+    assert not app.exception
+    assert not ats.job_matching.ready(vacancy.id)
+    assert app.button(key=f"retry_jd_{vacancy.id}").label == "Retry extraction"
+    assert not app.dataframe
+    app.button(key=f"criteria_logs_{vacancy.id}").click().run()
+    assert not app.exception
+    assert app.title[0].value == "Troubleshooting"
+    job_select = app.selectbox(key="troubleshooting_log_job")
+    assert job_select.value == vacancy.id
+    assert app.dataframe[0].value.iloc[0]["Status"] == "FAILED"
+    assert app.dataframe[0].value.iloc[0]["Error"] == "Local model is unavailable."
+    job_select.set_value(other.id).run()
+    assert not app.dataframe
+    assert any("No extraction runs" in item.value for item in app.info)
+    st.cache_resource.clear()
