@@ -65,7 +65,7 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
         st.info("This draft has duplicates from an older extraction. Refresh it before reviewing.")
     if not no_requirements and (retry_needed or stale or duplicates or draft is None):
         label = ("Retry extraction" if retry_needed else "Refresh criteria" if draft
-                 else "Analyze Job Description")
+                 else "Suggest scoring criteria")
         button_key = f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}"
         refresh_key = f"confirm_refresh_criteria_{vacancy.id}"
         confirmed = False
@@ -94,15 +94,29 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
                 st.session_state[f"criteria_retry_{vacancy.id}"] = True
                 st.rerun()
 
-    if draft and not stale and not no_requirements:
-        if draft.criteria and not duplicates:
-            _checklist(ats, vacancy, draft)
-        with st.expander("Edit full criteria table"):
-            _editor(ats, vacancy, draft)
+    can_edit = draft is not None and not stale and not no_requirements
+    editor_key = f"manual_criteria_editor_{draft.id}" if draft else None
+    manual_editor = can_edit and (
+        not draft.criteria or st.session_state.get(editor_key, False)
+    )
+    if manual_editor:
+        st.subheader("Edit criteria manually")
+        _editor(ats, vacancy, draft, mode_key=editor_key)
+    elif can_edit and not duplicates:
+        _checklist(ats, vacancy, draft)
     elif active:
         _active_summary(approved)
 
     with st.expander("Advanced scoring details"):
+        if can_edit and not manual_editor and st.button(
+            "Edit criteria manually", key=f"open_manual_editor_{draft.id}",
+        ):
+            prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
+            st.session_state[f"restore_checklist_{draft.id}"] = {
+                key: value for key, value in st.session_state.items() if key.startswith(prefix)
+            }
+            st.session_state[editor_key] = True
+            st.rerun()
         if not draft and not no_requirements and st.button(
             "Create New Draft", key=f"new_draft_{vacancy.id}",
         ):
@@ -138,28 +152,39 @@ def _literal(text):
 
 
 def _checklist(ats, vacancy, draft):
-    st.subheader("Review draft")
-    st.caption("Choose Required, Preferred, or Ignore. Ignored items won’t be used for scoring.")
+    st.subheader("Review suggested criteria")
+    # Keep tentative choices when the reviewer briefly opens the manual editor.
+    prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
+    if st.session_state.get(f"restore_checklist_{draft.id}"):
+        for key, value in st.session_state.pop(f"restore_checklist_{draft.id}").items():
+            if key.startswith(prefix):
+                st.session_state[key] = value
     manual = vacancy.weighting_mode == "MANUAL" and bool(vacancy.weighting_rules.strip())
     try:
         manual_weights = parse_manual_weights(vacancy.weighting_rules) if manual else {}
     except ATSError:
         manual_weights = {}
+    st.caption(
+        "Choose what matters for this job. Ignore anything you don’t want to score."
+        + (" Enter weights that add up to 100%." if manual else " Weights are calculated for you.")
+    )
     kept, needs_priority, needs_quote, needs_split = [], [], [], []
     original = list(draft.criteria)
     for row in original:
         data = criterion_input(row)
         key = f"quick_criterion_{draft.id}_{draft.revision}_{row.criterion_key}"
-        with st.container(border=True, key=key):
-            name, priority = st.columns([1, 2], vertical_alignment="center")
-            name.markdown(_literal(row.name))
-            current = {
-                "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
-            }[row.requirement_type]
-            choice = priority.segmented_control(
-                f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
-                default=current, key=f"{key}_priority", label_visibility="collapsed",
-            )
+        with st.container(key=key, width=620):
+            with st.container(horizontal=True, horizontal_alignment="distribute",
+                              vertical_alignment="center"):
+                st.markdown(_literal(row.name))
+                current = {
+                    "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
+                }[row.requirement_type]
+                choice = st.segmented_control(
+                    f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
+                    default=current, key=f"{key}_priority", label_visibility="collapsed",
+                    width="content",
+                )
             if choice == "Ignore":
                 continue
             if not choice:
@@ -169,7 +194,8 @@ def _checklist(ats, vacancy, draft):
 
             quote = row.source_excerpt
             if verify_evidence(quote, vacancy.description) == "VERIFIED":
-                st.caption(f"From the job description: {_literal(quote)}")
+                if quote.strip().casefold() != row.name.strip().casefold():
+                    st.caption(f"From the job description: {_literal(quote)}")
             else:
                 quote = st.text_input(
                     f"Exact quote for {row.name}", value=quote, key=f"{key}_quote",
@@ -211,7 +237,7 @@ def _checklist(ats, vacancy, draft):
         message = "Choose Ignore on duplicate criteria: " + ", ".join(repeated) + "."
     elif needs_split:
         message = (
-            "Ignore grouped or invalid suggestions, or fix them in the full table: "
+            "Ignore grouped or invalid suggestions, or edit them in Advanced scoring details: "
             + ", ".join(needs_split) + "."
         )
     elif manual and total != 100:
@@ -220,7 +246,7 @@ def _checklist(ats, vacancy, draft):
         message = ""
 
     if message:
-        st.info(_literal(message))
+        st.caption(_literal(message))
     elif not manual:
         same_priorities = len(kept) == len(original) and all(
             item.requirement_type == old.requirement_type
@@ -309,7 +335,7 @@ def _clean_records(frame):
     return cleaned
 
 
-def _editor(ats, vacancy, draft):
+def _editor(ats, vacancy, draft, *, mode_key):
     st.caption("Check each requirement and its quote. Save the draft before approving it.")
     columns = list(CriterionInput.model_fields)
     records = [criterion_input(c).model_dump(mode="json") for c in draft.criteria]
@@ -365,12 +391,19 @@ def _editor(ats, vacancy, draft):
     except ValidationError:
         cleaned = None
     unsaved = cleaned != records
+    if records and st.button(
+        "Discard unsaved table changes and go back" if unsaved else "Back to review",
+        key=f"back_to_review_{draft.id}",
+    ):
+        st.session_state.pop(mode_key, None)
+        st.rerun()
     if st.button("Save Draft", key=f"save_draft_{draft.id}"):
         try:
             if cleaned is None:
                 st.error("Fill in the requirement, priority, description, category, and order.")
             else:
                 ats.criteria.save_draft(draft.id, cleaned, draft.revision)
+                st.session_state[mode_key] = True
                 st.session_state[f"draft_saved_{draft.id}"] = True
                 st.rerun()
         except (ATSError, StaleDataError) as exc:

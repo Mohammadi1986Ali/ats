@@ -289,6 +289,7 @@ def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     ats.criteria.save_draft(draft.id, [value.model_dump()], draft.revision)
     app.run()
     assert not app.exception
+    app.button(key=f"open_manual_editor_{draft.id}").click().run()
     next(button for button in app.button if button.label == "Save Draft").click().run()
     assert not app.exception
     next(box for box in app.checkbox if "I checked" in box.label).check().run()
@@ -330,11 +331,14 @@ def test_mocked_analysis_button_creates_unweighted_draft(ats, vacancy, monkeypat
     )
     app = page(ats, "jobs")
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    next(button for button in app.button if button.label == "Analyze Job Description").click().run()
+    app.button(key=f"analyze_{vacancy.id}").click().run()
     assert not app.exception
     draft = ats.criteria.history(vacancy.id)[0]
     assert draft.status == "DRAFT" and draft.criteria[0].weight is None
-    assert next(b for b in app.button if b.label == "Approve criteria").disabled
+    assert not app.data_editor
+    assert app.button(key=f"apply_quick_criteria_{draft.id}").label == (
+        "Use these criteria for scoring"
+    )
 
 
 def test_criteria_table_add_edit_delete_reorder(ats, vacancy):
@@ -453,7 +457,6 @@ def test_edit_job_review_replaces_invented_quotes_with_literal_skills(ats, vacan
     assert app.title[0].value == "Edit job"
     assert [w.value for w in app.warning] == [
         "Job updated. [Review the draft](#scoring-criteria) before using the new scoring criteria.",
-        "Before approval: Give each requirement a weight. The total must be 100%.",
     ]
     assert not any(b.label == "Retry extraction" for b in app.button)
     draft, = ats.criteria.history(vacancy.id)
@@ -516,6 +519,9 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
     app, vacancy, draft_id = _checklist_draft(ats, manual=manual)
     apply_key = f"apply_quick_criteria_{draft_id}"
     assert app.button(key=apply_key).disabled
+    assert not app.data_editor
+    assert not any(b.label in {"Save Draft", "Approve criteria"} for b in app.button)
+    assert not any("From the job description:" in c.value for c in app.caption)
     for name, value in (("Java", "Required"), ("Redis", "Preferred"), ("Spring", "Ignore")):
         next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(value)
     app.run()
@@ -553,3 +559,21 @@ def test_quick_review_requires_an_exact_quote(ats):
     assert app.button(key=apply_key).disabled
     next(w for w in app.text_input if w.label == "Exact quote for Java").input("Java").run()
     assert not app.button(key=apply_key).disabled
+
+
+def test_manual_editor_replaces_checklist_without_losing_tentative_choices(ats):
+    app, _, draft_id = _checklist_draft(ats)
+    def java(app):
+        return next(w for w in app.segmented_control if w.label == "Priority for Java")
+
+    java(app).set_value("Required").run()
+    app.button(key=f"open_manual_editor_{draft_id}").click().run()
+    assert not app.exception
+    assert app.data_editor
+    assert not any(w.label.startswith("Priority for ") for w in app.segmented_control)
+    assert not any(b.label == "Use these criteria for scoring" for b in app.button)
+    app.button(key=f"back_to_review_{draft_id}").click().run()
+    assert not app.exception
+    assert not app.data_editor
+    assert java(app).value == "Required"
+    assert ats.criteria.get(draft_id).status == "DRAFT"
