@@ -667,9 +667,15 @@ div[data-testid="stMetric"] {
     max-width: none;
     padding-inline: clamp(.9rem, 1.8vw, 2rem);
 }
-.st-key-jobs_create button {
-    max-width: 8rem;
-    margin-inline-start: auto;
+/* Keep the action on the title row and flush with the Jobs table. */
+[data-testid="stHorizontalBlock"]:has(.st-key-jobs_create) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(8rem, 45%);
+    align-items: center;
+}
+[data-testid="stHorizontalBlock"]:has(.st-key-jobs_create) > [data-testid="stColumn"] {
+    width: 100% !important;
+    min-width: 0 !important;
 }
 
 /* One grid for the Jobs directory headings and entries. */
