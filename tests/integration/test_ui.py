@@ -689,6 +689,7 @@ def test_scoring_history_moves_to_logs_and_shows_changes_read_only(ats, vacancy,
     import streamlit as st
 
     from job_hire_ai.services.criteria_service import criterion_input
+    from job_hire_ai.troubleshooting_ui import _scoring_details_json
 
     first = ats.criteria.create_draft(vacancy.id)
     value = CriterionInput(
@@ -727,9 +728,17 @@ def test_scoring_history_moves_to_logs_and_shows_changes_read_only(ats, vacancy,
     app.selectbox(key=f"log_version_{vacancy.id}").set_value(1).run()
     assert any("Approved by Reviewer A" in w.value for w in app.caption)
     assert not app.code
-    app.session_state[f"raw_scoring_history_{vacancy.id}"] = True
-    app.run()
-    assert app.code[0].value == ats.criteria.get(first).job_description_hash
+    assert not any(e.label == "Raw scoring records" for e in app.expander)
+    download, = app.get("download_button")
+    assert download.proto.label == "Download technical details"
+    original = ats.criteria.get(first)
+    export = json.loads(_scoring_details_json(original))
+    assert set(export) == {"job_id", "scoring_version", "status",
+                           "job_description_fingerprint", "criteria"}
+    assert export["job_id"] == vacancy.id and export["scoring_version"] == 1
+    assert export["job_description_fingerprint"] == original.job_description_hash
+    criterion, = export["criteria"]
+    assert criterion["name"] == "Java" and criterion["requirement_type"] == "REQUIRED"
     assert ats.criteria.get(second).status == "APPROVED"
     st.cache_resource.clear()
 

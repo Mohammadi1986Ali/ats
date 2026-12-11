@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 import streamlit as st
@@ -176,21 +177,33 @@ def _scoring_history(ats, job):
 
     with st.expander("Job description at the time"):
         st.text(configuration.job_description_snapshot)
-    technical = st.expander(
-        "Raw scoring records", key=f"raw_scoring_history_{job.id}", on_change="rerun",
+    st.download_button(
+        "Download technical details",
+        data=_scoring_details_json(configuration),
+        file_name=f"job-{job.id}-scoring-v{version}.json",
+        mime="application/json",
+        icon=":material/download:",
+        help="Technical records for this scoring version only. No CVs are included.",
+        on_click="ignore",
+        key=f"download_scoring_details_{job.id}_{version}",
     )
-    if technical.open:
-        with technical:
-            st.caption("Job description fingerprint")
-            st.code(configuration.job_description_hash, language=None)
-            st.dataframe([
-                {
-                    **criterion_input(row).model_dump(mode="json"),
-                    "origin": row.created_by,
-                    "evidence_status": row.evidence_status,
-                }
-                for row in configuration.criteria
-            ], hide_index=True, width="stretch")
+
+
+def _scoring_details_json(configuration):
+    return json.dumps({
+        "job_id": configuration.vacancy_id,
+        "scoring_version": configuration.version,
+        "status": configuration.status,
+        "job_description_fingerprint": configuration.job_description_hash,
+        "criteria": [
+            {
+                **criterion_input(row).model_dump(mode="json"),
+                "origin": row.created_by,
+                "evidence_status": row.evidence_status,
+            }
+            for row in configuration.criteria
+        ],
+    }, indent=2, ensure_ascii=False).encode("utf-8")
 
 
 def troubleshooting_workspace(ats):
