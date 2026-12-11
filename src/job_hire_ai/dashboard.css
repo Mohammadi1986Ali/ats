@@ -948,7 +948,7 @@ div[data-testid="stMetric"] {
     width: .43rem;
     height: .43rem;
     margin-inline-end: .23rem;
-    border-radius: 2px;
+    border-radius: 50%;
     background: var(--ats-cv-status-color);
     vertical-align: .08em;
 }
