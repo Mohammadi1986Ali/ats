@@ -161,14 +161,14 @@ def _overview(ats, jobs):
     classifications = sum((s["classes"] for s in summaries.values()), Counter())
     with st.container(border=True, key="ats_dashboard_metrics"):
         metrics = (
-            ("Total Jobs", len(jobs)),
-            ("Total CVs", total),
-            ("Fully Scored CVs", scored),
-            ("Processing", total - scored - failed),
-            ("Failed", failed),
+            ("work_outline", "Total Jobs", len(jobs)),
+            ("description", "Total CVs", total),
+            ("task_alt", "Fully Scored CVs", scored),
+            ("hourglass_empty", "Processing", total - scored - failed),
+            ("error_outline", "Failed", failed),
         )
-        for column, (label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
-            column.metric(label, value)
+        for column, (icon, label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
+            column.metric(label, value, icon=f":material/{icon}:")
 
     with st.container(
         key="ats_dashboard_filters", horizontal=True, vertical_alignment="center", gap="small",
@@ -399,12 +399,14 @@ def _jobs_table(jobs, summaries):
                 with st.container(key=f"ats_job_actions_{job.id}"):
                     edit, view = st.columns([1, 1.35], gap="small")
                     edit.button(
-                        "Edit", help=f"Edit {job.title}", key=f"configure_{job.id}",
+                        "Edit", icon=":material/edit:", help=f"Edit {job.title}",
+                        key=f"configure_{job.id}",
                         on_click=open_job_page, args=("Jobs", job.id), type="tertiary",
                         width="stretch",
                     )
                     view.button(
-                        "View", help=f"View {job.title}", key=f"open_job_{job.id}",
+                        "View", icon=":material/visibility:", help=f"View {job.title}",
+                        key=f"open_job_{job.id}",
                         on_click=open_job_page, args=("Dashboard", job.id), width="stretch",
                     )
     with st.container(key="ats_jobs_footer"):
