@@ -160,33 +160,28 @@ def local_settings(ats):
     st.caption("Local prototype · no authentication. Use on a trusted computer.")
 
 
-def dashboard_workspace(ats):
-    dashboard(ats)
-    if st.session_state.get("dashboard_job_id") is not None:
-        return
-    tools = st.expander(
-        "Dashboard tools", icon=":material/settings:", key="dashboard_tools", on_change="rerun",
+def settings_workspace(ats):
+    st.title("Settings")
+    installation, model, monitor = st.tabs(
+        ["Local installation", "Models", "Pipeline Monitor"],
+        key="settings_workspace_tab", on_change="rerun",
     )
-    if tools.open:
-        monitor, model, settings = tools.tabs(
-            ["Pipeline Monitor", "Models", "Settings"],
-            key="dashboard_tools_tab", on_change="rerun",
-        )
-        if monitor.open:
-            with monitor:
-                pipeline_monitor(ats)
-        if model.open:
-            with model:
-                models(ats)
-        if settings.open:
-            with settings:
-                local_settings(ats)
+    if installation.open:
+        with installation:
+            local_settings(ats)
+    if model.open:
+        with model:
+            models(ats)
+    if monitor.open:
+        with monitor:
+            pipeline_monitor(ats)
 
 
 pages = {
-    "Dashboard": (dashboard_workspace, "dashboard"),
+    "Dashboard": (dashboard, "dashboard"),
     "Jobs": (jobs, "work_outline"),
     "Applicants": (applicant_workspace, "group"),
+    "Settings": (settings_workspace, "settings"),
 }
 page = st.session_state.get("navigation")
 if page not in pages:

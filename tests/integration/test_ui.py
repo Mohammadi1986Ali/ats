@@ -191,7 +191,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     assert not app.exception
     assert app.title[0].value == "Dashboard"
-    menu = ["Dashboard", "Jobs", "Applicants"]
+    menu = ["Dashboard", "Jobs", "Applicants", "Settings"]
     assert [button.label for button in app.sidebar.button] == menu
     app.button(key=f"open_job_{vacancy.id}").click().run()
     assert not app.exception
@@ -214,7 +214,13 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
         "Applications", "HR Candidate Review", "CV Analysis",
     ]
     app.sidebar.button(key="nav_dashboard").click().run()
-    assert any(expander.label == "Dashboard tools" for expander in app.expander)
+    assert "Scoring analytics" in [expander.label for expander in app.expander]
+    assert "Dashboard tools" not in [expander.label for expander in app.expander]
+    app.sidebar.button(key="nav_settings").click().run()
+    assert not app.exception
+    assert app.title[0].value == "Settings"
+    assert [tab.label for tab in app.tabs] == ["Local installation", "Models", "Pipeline Monitor"]
+    assert any("Database engine:" in element.value for element in app.text)
     st.cache_resource.clear()
 
 
