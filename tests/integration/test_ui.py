@@ -774,3 +774,38 @@ def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypat
     assert not app.dataframe
     assert any("No extraction runs" in item.value for item in app.info)
     st.cache_resource.clear()
+
+
+def test_pipeline_monitor_keeps_full_details_with_selected_cv_and_stage(ats, monkeypatch):
+    from html import escape
+
+    message = "A partial analysis was saved. " * 15 + "<check the last page>"
+    item = {
+        "CV": 4, "Job": "Backend role", "Filename": "candidate.pdf",
+        "TEXT_EXTRACTION": "FAILED", "TEXT_EXTRACTION_attempts": 2,
+        "TEXT_EXTRACTION_error": message,
+    }
+    items = [item]
+    monkeypatch.setattr(
+        "job_hire_ai.services.pipeline_service.PipelineService.overview",
+        lambda *_: ([], items),
+    )
+    app = AppTest.from_string(f"""
+import streamlit as st
+from pathlib import Path
+from job_hire_ai.runtime import Runtime
+from job_hire_ai.settings import Settings
+from job_hire_ai.troubleshooting_ui import pipeline_monitor
+ats = Runtime(Settings(data_dir=Path({str(ats.storage.directory.parent)!r})))
+pipeline_monitor(ats)
+""").run()
+    assert not app.exception
+    assert "Available" in app.dataframe[0].value["Details"].values
+    assert not app.get("html")
+    app.session_state.pipeline_monitor_stage = (4, "Reading CV")
+    items.insert(0, {**item, "CV": 8, "Filename": "another.pdf", "TEXT_EXTRACTION_error": "Other"})
+    app.run()
+    assert not app.exception
+    assert any("candidate" in w.value and "Reading CV" in w.value for w in app.markdown)
+    assert any(escape(message) in w.value for w in app.get("html"))
+    assert any("Failed · Attempts: 2" in w.value for w in app.caption)

@@ -1,5 +1,7 @@
 import json
 from datetime import timedelta
+from hashlib import sha256
+from html import escape
 
 import streamlit as st
 
@@ -21,15 +23,58 @@ def pipeline_monitor(ats):
     if not items:
         st.info("Pipeline activity will appear after you upload CVs.")
         return
+    rows = {
+        (item["CV"], stage["Stage"]): {"Job": item["Job"], "CV": item["Filename"], **stage}
+        for item in items
+        for stage in stage_details(item)
+    }
+    identities = tuple(rows)
+    # Row positions may change after a live refresh. Store the selected CV and
+    # stage, and reset the visual selection only when the row layout changes.
+    layout = sha256(repr(identities).encode()).hexdigest()[:16]
+    table_key = f"pipeline_monitor_table_{job_id}_{layout}"
+    selected = st.session_state.get("pipeline_monitor_stage")
+    selected_index = identities.index(selected) if selected in rows else None
+    st.caption("Select a row to read its full details below the table.")
     st.dataframe(
-        [
-            {"Job": item["Job"], "CV": item["Filename"], **stage}
-            for item in items
-            for stage in stage_details(item)
-        ],
+        [{**row, "Details": "Available" if row["Details"] else ""} for row in rows.values()],
         hide_index=True,
         width="stretch",
+        height=min(350, (len(rows) + 1) * 35 + 3),
+        key=table_key,
+        selection_mode="single-row",
+        selection_default={
+            "selection": {
+                "rows": [selected_index] if selected_index is not None else [],
+                "columns": [],
+                "cells": [],
+            },
+        },
+        on_select=lambda: _select_pipeline_row(table_key, identities),
     )
+    if selected in rows:
+        _show_pipeline_details(rows[selected])
+
+
+def _select_pipeline_row(table_key, identities):
+    positions = st.session_state[table_key]["selection"]["rows"]
+    st.session_state.pipeline_monitor_stage = identities[positions[0]] if positions else None
+
+
+def _show_pipeline_details(row):
+    with st.container(border=True, key="ats_pipeline_stage_details"):
+        st.markdown(f"**{_literal(row['CV'])} · {_literal(row['Stage'])}**")
+        attempts = row["Attempts"] if row["Attempts"] is not None else "Not recorded"
+        st.caption(
+            f"{_literal(row['Job'])} · {row['Status']} · Attempts: {attempts}"
+        )
+        if row["Details"]:
+            st.html(
+                '<div style="white-space:pre-wrap;overflow-wrap:anywhere">'
+                f'{escape(row["Details"])}</div>'
+            )
+        else:
+            st.caption("No extra details for this stage.")
 
 
 def model_connection(ats):
