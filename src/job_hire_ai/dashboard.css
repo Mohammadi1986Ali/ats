@@ -1141,3 +1141,35 @@ button [data-testid="stMarkdownContainer"] p {
     background: color-mix(in srgb, var(--ats-cv-status-color) 14%, var(--ats-card));
     vertical-align: .08em;
 }
+
+/* Pipeline stages use real buttons so details can open without selecting a grid cell. */
+.st-key-ats_pipeline_monitor_table [data-testid="stVerticalBlock"] {
+    gap: .22rem;
+}
+.st-key-ats_pipeline_monitor_header {
+    border-bottom: 1px solid var(--ats-border);
+    padding-block: .2rem .38rem;
+}
+[class*="st-key-ats_pipeline_monitor_row_"][data-testid="stVerticalBlock"] {
+    border-bottom: 1px solid var(--ats-border);
+    padding-block: .35rem;
+}
+[class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stMarkdownContainer"] {
+    overflow-wrap: anywhere;
+}
+[class*="st-key-ats_pipeline_monitor_row_"] button {
+    white-space: normal;
+}
+@media (max-width: 700px) {
+    .st-key-ats_pipeline_monitor_header { display: none; }
+    [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stHorizontalBlock"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: .28rem .7rem;
+    }
+    [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stColumn"] {
+        width: 100% !important;
+        min-width: 0;
+    }
+}

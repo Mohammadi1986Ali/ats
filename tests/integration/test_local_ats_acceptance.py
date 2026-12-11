@@ -238,6 +238,6 @@ from job_hire_ai.{module} import {view}
             elif view == "pipeline_monitor":
                 ui.selectbox(key="pipeline_monitor_job").set_value(job.id).run()
                 assert not ui.exception
-                assert "Reading CV" in ui.dataframe[0].value["Stage"].values
+                assert any("Reading CV" == row.value for row in ui.markdown)
             else:
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

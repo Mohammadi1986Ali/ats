@@ -1,6 +1,5 @@
 import json
 from datetime import timedelta
-from hashlib import sha256
 from html import escape
 
 import streamlit as st
@@ -10,6 +9,9 @@ from job_hire_ai.ai_ui import _literal
 from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
+MONITOR_PAGE_SIZE = 12
+MONITOR_COLUMNS = [3, 2, 1.5, 1.65]
+
 
 @st.fragment(run_every=timedelta(seconds=4))
 def pipeline_monitor(ats):
@@ -17,64 +19,73 @@ def pipeline_monitor(ats):
     vacancies = {job.id: job.title for job in ats.vacancies.list()}
     job_id = st.selectbox(
         "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
-        key="pipeline_monitor_job",
+        key="pipeline_monitor_job", on_change=_monitor_page, args=(1,),
     )
     _, items = ats.pipeline.overview(job_id)
     if not items:
         st.info("Pipeline activity will appear after you upload CVs.")
         return
-    rows = {
-        (item["CV"], stage["Stage"]): {"Job": item["Job"], "CV": item["Filename"], **stage}
-        for item in items
-        for stage in stage_details(item)
-    }
-    identities = tuple(rows)
-    # Row positions may change after a live refresh. Store the selected CV and
-    # stage, and reset the visual selection only when the row layout changes.
-    layout = sha256(repr(identities).encode()).hexdigest()[:16]
-    table_key = f"pipeline_monitor_table_{job_id}_{layout}"
-    selected = st.session_state.get("pipeline_monitor_stage")
-    selected_index = identities.index(selected) if selected in rows else None
-    st.caption("Select a row to read its full details below the table.")
-    st.dataframe(
-        [{**row, "Details": "Available" if row["Details"] else ""} for row in rows.values()],
-        hide_index=True,
-        width="stretch",
-        height=min(350, (len(rows) + 1) * 35 + 3),
-        key=table_key,
-        selection_mode="single-row",
-        selection_default={
-            "selection": {
-                "rows": [selected_index] if selected_index is not None else [],
-                "columns": [],
-                "cells": [],
-            },
-        },
-        on_select=lambda: _select_pipeline_row(table_key, identities),
+    only_messages = st.checkbox(
+        "Only rows with details", key="pipeline_monitor_only_messages",
+        on_change=_monitor_page, args=(1,),
     )
-    if selected in rows:
-        _show_pipeline_details(rows[selected])
+    rows = [
+        ((item["CV"], index), {"Job": item["Job"], "CV": item["Filename"], **stage})
+        for item in items
+        for index, stage in enumerate(stage_details(item))
+        if not only_messages or stage["Details"]
+    ]
+    if not rows:
+        st.info("No stages have extra details for this job yet.")
+        return
+    total_pages = (len(rows) + MONITOR_PAGE_SIZE - 1) // MONITOR_PAGE_SIZE
+    page = min(st.session_state.get("pipeline_monitor_page", 1), total_pages)
+    start = (page - 1) * MONITOR_PAGE_SIZE
+    with st.container(border=True, key="ats_pipeline_monitor_table"):
+        with st.container(key="ats_pipeline_monitor_header"):
+            for column, label in zip(
+                st.columns(MONITOR_COLUMNS),
+                ("CV / Job", "Stage", "Status", "Details"), strict=True,
+            ):
+                column.caption(label)
+        for (cv_id, index), row in rows[start:start + MONITOR_PAGE_SIZE]:
+            with st.container(key=f"ats_pipeline_monitor_row_{cv_id}_{index}"):
+                cv, stage, status, action = st.columns(MONITOR_COLUMNS, vertical_alignment="center")
+                cv.markdown(_literal(row["CV"]))
+                cv.caption(_literal(row["Job"]))
+                stage.markdown(row["Stage"])
+                status.markdown(row["Status"])
+                if row["Attempts"] is not None:
+                    attempts = row["Attempts"]
+                    status.caption(f"{attempts} {'attempt' if attempts == 1 else 'attempts'}")
+                if row["Details"] and action.button(
+                    "View details", key=f"pipeline_view_details_{cv_id}_{index}",
+                    help=f"{row['Stage']} for {row['CV']}",
+                ):
+                    st.session_state.pipeline_monitor_dialog = row
+                    st.rerun()
+    if total_pages > 1:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.button("Previous", key="pipeline_previous_page", disabled=page == 1,
+                      on_click=_monitor_page, args=(page - 1,))
+            st.caption(f"{page} of {total_pages}")
+            st.button("Next", key="pipeline_next_page", disabled=page == total_pages,
+                      on_click=_monitor_page, args=(page + 1,))
 
 
-def _select_pipeline_row(table_key, identities):
-    positions = st.session_state[table_key]["selection"]["rows"]
-    st.session_state.pipeline_monitor_stage = identities[positions[0]] if positions else None
+def _monitor_page(page):
+    st.session_state.pipeline_monitor_page = page
 
 
+@st.dialog("Stage details")
 def _show_pipeline_details(row):
-    with st.container(border=True, key="ats_pipeline_stage_details"):
-        st.markdown(f"**{_literal(row['CV'])} · {_literal(row['Stage'])}**")
-        attempts = row["Attempts"] if row["Attempts"] is not None else "Not recorded"
-        st.caption(
-            f"{_literal(row['Job'])} · {row['Status']} · Attempts: {attempts}"
-        )
-        if row["Details"]:
-            st.html(
-                '<div style="white-space:pre-wrap;overflow-wrap:anywhere">'
-                f'{escape(row["Details"])}</div>'
-            )
-        else:
-            st.caption("No extra details for this stage.")
+    st.markdown(f"**{_literal(row['CV'])} · {_literal(row['Stage'])}**")
+    attempts = row["Attempts"] if row["Attempts"] is not None else "Not recorded"
+    st.caption(f"{_literal(row['Job'])} · {row['Status']} · Attempts: {attempts}")
+    st.html(
+        '<div style="white-space:pre-wrap;overflow-wrap:anywhere">'
+        f'{escape(row["Details"])}</div>'
+    )
 
 
 def model_connection(ats):
@@ -263,6 +274,8 @@ def troubleshooting_workspace(ats):
     if monitor.open:
         with monitor:
             pipeline_monitor(ats)
+        if row := st.session_state.pop("pipeline_monitor_dialog", None):
+            _show_pipeline_details(row)
     if logs.open:
         with logs:
             troubleshooting_logs(ats)

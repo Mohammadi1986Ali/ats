@@ -293,7 +293,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert any("Ollama disconnected" in warning.value for warning in app.warning)
     app.session_state.troubleshooting_tab = "Pipeline Monitor"
     app.run()
-    assert "Reading CV" in app.dataframe[0].value["Stage"].values
+    assert any("Reading CV" == row.value for row in app.markdown)
     st.cache_resource.clear()
 
 
@@ -776,7 +776,7 @@ def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypat
     st.cache_resource.clear()
 
 
-def test_pipeline_monitor_keeps_full_details_with_selected_cv_and_stage(ats, monkeypatch):
+def test_pipeline_monitor_opens_full_details_for_the_clicked_stage(ats, monkeypatch):
     from html import escape
 
     message = "A partial analysis was saved. " * 15 + "<check the last page>"
@@ -785,7 +785,7 @@ def test_pipeline_monitor_keeps_full_details_with_selected_cv_and_stage(ats, mon
         "TEXT_EXTRACTION": "FAILED", "TEXT_EXTRACTION_attempts": 2,
         "TEXT_EXTRACTION_error": message,
     }
-    items = [item]
+    items = [item, {"CV": 8, "Job": "Backend role", "Filename": "clean.pdf"}]
     monkeypatch.setattr(
         "job_hire_ai.services.pipeline_service.PipelineService.overview",
         lambda *_: ([], items),
@@ -795,17 +795,33 @@ import streamlit as st
 from pathlib import Path
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import Settings
-from job_hire_ai.troubleshooting_ui import pipeline_monitor
+from job_hire_ai.troubleshooting_ui import troubleshooting_workspace
 ats = Runtime(Settings(data_dir=Path({str(ats.storage.directory.parent)!r})))
-pipeline_monitor(ats)
+troubleshooting_workspace(ats)
 """).run()
-    assert not app.exception
-    assert "Available" in app.dataframe[0].value["Details"].values
-    assert not app.get("html")
-    app.session_state.pipeline_monitor_stage = (4, "Reading CV")
-    items.insert(0, {**item, "CV": 8, "Filename": "another.pdf", "TEXT_EXTRACTION_error": "Other"})
+    app.session_state.troubleshooting_tab = "Pipeline Monitor"
     app.run()
+    assert not app.exception
+    buttons = [b for b in app.button if b.label == "View details"]
+    assert [b.key for b in buttons] == ["pipeline_view_details_4_0"]
+    assert not app.get("html")
+    buttons[0].click().run()
     assert not app.exception
     assert any("candidate" in w.value and "Reading CV" in w.value for w in app.markdown)
     assert any(escape(message) in w.value for w in app.get("html"))
     assert any("Failed · Attempts: 2" in w.value for w in app.caption)
+    assert not any("Select a row" in w.value for w in app.caption)
+
+    items.extend(
+        {"CV": number, "Job": "Backend role", "Filename": f"extra{number}.pdf"}
+        for number in range(10, 14)
+    )
+    app.run()
+    assert any(w.value == "1 of 3" for w in app.caption)
+    app.button(key="pipeline_next_page").click().run()
+    assert any(w.value == "2 of 3" for w in app.caption)
+    app.checkbox(key="pipeline_monitor_only_messages").check().run()
+    assert [b.key for b in app.button if b.label == "View details"] == [
+        "pipeline_view_details_4_0",
+    ]
+    assert not any(b.key == "pipeline_next_page" for b in app.button)
