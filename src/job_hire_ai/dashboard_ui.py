@@ -23,6 +23,7 @@ from job_hire_ai.dashboard_view import (
     stage_details,
 )
 from job_hire_ai.errors import ATSError
+from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.services.criteria_service import description_hash
 
 CHART_BLUE = "#378add"
@@ -177,11 +178,9 @@ def _overview(ats, jobs):
             on_change=_set_state, args=("dashboard_job_page", 1),
         )
         with st.container(key="ats_dashboard_search"):
-            query = st.text_input(
-                "Search by job title", placeholder="Search by job title", icon=":material/search:",
-                label_visibility="collapsed", key="dashboard_job_search",
-                on_change=_set_state, args=("dashboard_job_page", 1),
-            ).strip().casefold()
+            query = job_title_search(
+                "dashboard_job_search", on_change=lambda: _set_state("dashboard_job_page", 1),
+            )
     matching = [
         job for job in jobs
         if status in {None, "All jobs", job.status} and query in job.title.casefold()

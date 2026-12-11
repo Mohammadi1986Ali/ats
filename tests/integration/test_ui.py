@@ -110,13 +110,15 @@ def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
     assert not app.exception
     assert not app.text_area
     assert any('aria-label="1 applicant"' in item.value for item in app.get("html"))
-    app.text_input(key="job_title_search").input("DATA").run()
+    app.session_state["job_title_search"] = {"value": "DATA"}
+    app.run()
     assert [button.key for button in app.button if button.label == "View"] == [
         f"jobs_view_{other.id}",
     ]
     app.button(key=f"jobs_status_{other.id}").click().run()
     assert ats.vacancies.list("Archived")[0].id == other.id
-    app.text_input(key="job_title_search").input("").run()
+    app.session_state["job_title_search"] = {"value": ""}
+    app.run()
     app.segmented_control(key="job_directory_status").set_value("Archived").run()
     assert [button.key for button in app.button if button.label == "View"] == [
         f"jobs_view_{other.id}",

@@ -11,6 +11,7 @@ from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
 from job_hire_ai.dashboard_ui import open_job_page
 from job_hire_ai.errors import ATSError
+from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
 
@@ -187,10 +188,8 @@ def jobs(ats):
         ),
         label_visibility="collapsed",
     )
-    query = search.text_input(
-        "Search by job title", placeholder="Search by job title", icon=":material/search:",
-        label_visibility="collapsed", key="job_title_search",
-    ).strip().casefold()
+    with search:
+        query = job_title_search("job_title_search")
     visible = [
         job for job in vacancies
         if (status != "Archived" or job.status == status) and query in job.title.casefold()
