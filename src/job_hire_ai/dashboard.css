@@ -662,19 +662,101 @@ div[data-testid="stMetric"] {
 .ats-more-evidence .ats-quote-list { margin-top: .45rem; }
 
 
-.st-key-ats_job_directory { gap: 0; }
+/* Keep the Jobs directory and its controls on the same compact measure. */
+.stApp:has(.st-key-job_title_search) { --ats-directory-width: 48rem; }
+[data-testid="stHorizontalBlock"]:has(.st-key-jobs_create, .st-key-job_title_search) {
+    max-width: var(--ats-directory-width, 48rem);
+}
+.st-key-jobs_create button {
+    max-width: 8rem;
+    margin-inline-start: auto;
+}
+
+/* One grid for the Jobs directory headings and entries. */
+.st-key-ats_job_directory {
+    --job-directory-columns: minmax(0, 1fr) 4.7rem 5.3rem 10.5rem;
+    container: ats-job-directory / inline-size;
+    max-width: var(--ats-directory-width, 48rem);
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+}
+
+.st-key-ats_job_directory :is(.st-key-job_directory_header, [class*="st-key-job_directory_row_"]) {
+    padding: .3rem .8rem;
+}
 
 .st-key-job_directory_header {
-    background: var(--ats-table-top);
-    border-bottom: 1px solid var(--ats-blue-border);
+    background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
     color: var(--ats-blue-ink);
-    border-radius: var(--ats-tile-radius) 8px 0 0;
-    padding: .65rem .75rem;
+}
+
+.st-key-ats_job_directory
+:is(.st-key-job_directory_header, [class*="st-key-job_directory_row_"])
+> [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: var(--job-directory-columns);
+    align-items: center;
+    gap: .65rem;
+}
+
+.st-key-ats_job_directory [data-testid="stColumn"] {
+    width: auto !important;
+    min-width: 0 !important;
+}
+
+.st-key-job_directory_header [data-testid="stMarkdownContainer"] strong {
+    color: var(--ats-blue-ink);
+    font-size: .75rem;
+    font-weight: 400;
+    letter-spacing: .035em;
+    text-transform: uppercase;
 }
 
 [class*="st-key-job_directory_row_"] {
-    padding: .75rem;
     border-top: 1px solid var(--ats-divider);
+    font-size: .86rem;
+    line-height: 1.28;
+}
+.st-key-ats_job_directory :is(.job-directory-title, .job-directory-count) { font-weight: 400; }
+.st-key-ats_job_directory .job-directory-meta { font-size: .74rem; }
+
+.st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .35rem;
+}
+
+.st-key-ats_job_directory button {
+    min-height: 2rem;
+    padding: .22rem .4rem;
+}
+.st-key-ats_job_directory button [data-testid="stMarkdownContainer"] p {
+    font-size: .83rem;
+    font-weight: 400;
+}
+.st-key-ats_job_directory button[data-testid="stBaseButton-secondary"] { max-width: 4.6rem; }
+
+@container ats-job-directory (max-width: 36rem) {
+    .st-key-job_directory_header { display: none; }
+    .st-key-ats_job_directory [class*="st-key-job_directory_row_"] {
+        padding: .55rem .8rem;
+    }
+    .st-key-ats_job_directory [class*="st-key-job_directory_row_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .42rem .65rem;
+    }
+    .st-key-ats_job_directory [class*="st-key-job_directory_row_"]
+    > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:first-child, :last-child) {
+        grid-column: 1 / -1;
+    }
+    .st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(2, minmax(0, 5rem));
+    }
+    .st-key-ats_job_directory .job-directory-count::before {
+        content: "Applicants: ";
+        color: var(--ats-muted);
+    }
 }
 
 .job-directory-title { font-weight: 500; overflow-wrap: anywhere; }
@@ -687,10 +769,6 @@ div[data-testid="stMetric"] {
     [class*="st-key-ats_cv_radio_"] [role="radiogroup"] {
         grid-template-columns: minmax(0, 1fr);
     }
-}
-
-@media (max-width: 730px) {
-    .st-key-job_directory_header { display: none; }
 }
 
 /* Stack job cards according to their available width, not the window width. */
