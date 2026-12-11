@@ -230,7 +230,8 @@ def jobs(ats):
                 ):
                     _set_job_status(ats, job)
                 view.button(
-                    "View", key=f"jobs_view_{job.id}", help=f"View {job.title}",
+                    "View", icon=":material/arrow_forward:", key=f"jobs_view_{job.id}",
+                    help=f"View {job.title}",
                     on_click=open_job_page, args=("Jobs", job.id), width="stretch",
                 )
     st.caption(f"Showing {len(visible):,} of {len(vacancies):,} jobs")

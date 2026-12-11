@@ -402,7 +402,7 @@ def _jobs_table(jobs, summaries):
                         width="stretch",
                     )
                     view.button(
-                        "View", icon=":material/visibility:", help=f"View {job.title}",
+                        "View", icon=":material/arrow_forward:", help=f"View {job.title}",
                         key=f"open_job_{job.id}",
                         on_click=open_job_page, args=("Dashboard", job.id), width="stretch",
                     )

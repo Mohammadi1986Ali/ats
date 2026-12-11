@@ -740,7 +740,17 @@ div[data-testid="stMetric"] {
     font-size: .83rem;
     font-weight: 400;
 }
-.st-key-ats_job_directory button[data-testid="stBaseButton-secondary"] { max-width: 4.6rem; }
+/* The job-opening action looks the same in both tables. */
+.stApp :is([class*="st-key-open_job_"], [class*="st-key-jobs_view_"]) button {
+    max-width: 5rem;
+    min-height: 2rem;
+    padding: .22rem .4rem;
+}
+.stApp :is([class*="st-key-open_job_"], [class*="st-key-jobs_view_"])
+button [data-testid="stMarkdownContainer"] p {
+    font-size: .83rem;
+    font-weight: 400;
+}
 
 @container ats-job-directory (max-width: 36rem) {
     .st-key-job_directory_header { display: none; }
