@@ -170,19 +170,21 @@ def _overview(ats, jobs):
         for column, (label, value) in zip(st.columns(len(metrics)), metrics, strict=True):
             column.metric(label, value)
 
-    with st.container(key="ats_dashboard_filters"):
-        label, tabs, search = st.columns([.78, 2.45, 3.2], gap="small", vertical_alignment="center")
-        label.subheader("Jobs", anchor=False)
-        status = tabs.segmented_control(
+    with st.container(
+        key="ats_dashboard_filters", horizontal=True, vertical_alignment="center", gap="small",
+    ):
+        st.html('<h3 class="ats-jobs-toolbar-title">Jobs</h3>', width="content")
+        status = st.segmented_control(
             "Job status", ["All jobs", "Active", "Archived"], default="All jobs",
             label_visibility="collapsed", key="dashboard_job_status",
             on_change=_set_state, args=("dashboard_job_page", 1),
         )
-        query = search.text_input(
-            "Search by job title", placeholder="Search by job title", icon=":material/search:",
-            label_visibility="collapsed", key="dashboard_job_search",
-            on_change=_set_state, args=("dashboard_job_page", 1),
-        ).strip().casefold()
+        with st.container(key="ats_dashboard_search"):
+            query = st.text_input(
+                "Search by job title", placeholder="Search by job title", icon=":material/search:",
+                label_visibility="collapsed", key="dashboard_job_search",
+                on_change=_set_state, args=("dashboard_job_page", 1),
+            ).strip().casefold()
     matching = [
         job for job in jobs
         if status in {None, "All jobs", job.status} and query in job.title.casefold()

@@ -828,7 +828,26 @@ div[data-testid="stMetric"] {
 /* Fit more of the dashboard above the fold without shrinking its labels. */
 .st-key-ats_dashboard:has(.st-key-ats_dashboard_header) { gap: .65rem; }
 .st-key-ats_dashboard_header h1 { padding-block: .2rem .3rem; }
-.st-key-ats_dashboard_filters h3 { padding-block: .12rem; }
+/* Let the title and status controls use their natural widths in one toolbar. */
+.st-key-ats_dashboard_filters .ats-jobs-toolbar-title {
+    margin: 0;
+    padding: 0;
+    font-size: 1.35rem;
+    font-weight: 500;
+    line-height: 1.2;
+}
+.st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_search) {
+    flex: 1 1 14rem;
+    width: auto;
+    min-width: min(100%, 14rem);
+    max-width: 32rem;
+    margin-inline-start: auto;
+}
+@media (max-width: 620px) {
+    .st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_search) {
+        max-width: none;
+    }
+}
 .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] { gap: .65rem; }
 .st-key-ats_dashboard :is(.ats-job-data, .ats-chart, .ats-analytics-progress) strong {
     font-weight: 500;
