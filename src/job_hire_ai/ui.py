@@ -226,6 +226,7 @@ def jobs(ats):
                 toggle, view = actions.columns(2, gap="small")
                 if toggle.button(
                     "Archive" if active else "Reactivate", key=f"jobs_status_{job.id}",
+                    icon=":material/archive:" if active else ":material/unarchive:",
                     help=f"{'Archive' if active else 'Reactivate'} {job.title}", type="tertiary",
                 ):
                     _set_job_status(ats, job)

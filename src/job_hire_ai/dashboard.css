@@ -680,7 +680,7 @@ div[data-testid="stMetric"] {
 
 /* One grid for the Jobs directory headings and entries. */
 .st-key-ats_job_directory {
-    --job-directory-columns: minmax(0, 1fr) 4.7rem 5.3rem 10.5rem;
+    --job-directory-columns: minmax(0, 1fr) 4.7rem 5.3rem 12rem;
     container: ats-job-directory / inline-size;
     padding: 0;
     gap: 0;
@@ -728,7 +728,7 @@ div[data-testid="stMetric"] {
 
 .st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 6.6rem) minmax(0, 5rem);
     gap: .35rem;
 }
 
@@ -764,9 +764,6 @@ button [data-testid="stMarkdownContainer"] p {
     .st-key-ats_job_directory [class*="st-key-job_directory_row_"]
     > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:first-child, :last-child) {
         grid-column: 1 / -1;
-    }
-    .st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
-        grid-template-columns: repeat(2, minmax(0, 5rem));
     }
     .st-key-ats_job_directory .job-directory-count::before {
         content: "Applicants: ";
