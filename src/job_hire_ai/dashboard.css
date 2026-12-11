@@ -33,7 +33,7 @@
 
 div[data-testid="stMetric"],
 [data-testid="stExpander"] > details,
-[data-testid="stForm"],
+[data-testid="stForm"]:not(.st-key-ats_edit_job_form *),
 .st-key-create_vacancy,
 .st-key-ats_edit_job_form {
     border: 1px solid var(--ats-border);
