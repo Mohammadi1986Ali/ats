@@ -195,7 +195,7 @@ def _overview(ats, jobs):
 
     if total:
         analytics = st.expander(
-            "Scoring analytics", icon=":material/monitoring:",
+            "Scoring analytics", expanded=True, icon=":material/monitoring:",
             key="dashboard_analytics", on_change="rerun",
         )
         if analytics.open:
