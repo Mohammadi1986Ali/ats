@@ -151,19 +151,6 @@ def render_ai_requirements(ats, vacancy):
             ):
                 _create_draft(ats, vacancy.id)
 
-    if history:
-        with st.expander("Version history"):
-            by_version = {c.version: c for c in history}
-            version = st.selectbox(
-                "Criteria version", list(by_version),
-                format_func=lambda v: (
-                    f"Version {v} · {_version_status(by_version[v], current_hash)}"
-                ),
-                key=f"history_{vacancy.id}",
-            )
-            _show_version(by_version[version], history)
-
-
 def _open_logs(vacancy_id):
     st.session_state.navigation = "Troubleshooting"
     st.session_state.troubleshooting_tab = "Logs"
@@ -325,65 +312,6 @@ def _active_summary(configuration):
             for c in configuration.criteria
         ]), hide_index=True, width="stretch",
     )
-
-
-def _version_status(configuration, current_hash):
-    if configuration.status == "DRAFT":
-        return "Draft"
-    if configuration.status == "APPROVED":
-        return "In use" if configuration.job_description_hash == current_hash else "Not in use"
-    return "Replaced"
-
-
-def _display_time(timestamp):
-    return timestamp.strftime("%d %b %Y, %H:%M UTC")
-
-
-def _version_changes(configuration, history):
-    previous = next(
-        (c for c in history if c.version < configuration.version and c.approved_at), None,
-    )
-    if previous is None:
-        return ["First version." if configuration.version == 1
-                else "No earlier approved version to compare."]
-    old = {c.name.casefold(): c for c in previous.criteria}
-    new = {c.name.casefold(): c for c in configuration.criteria}
-    fields = ("requirement_type", "weight", "source_excerpt", "description", "category")
-    changes = []
-    if configuration.job_description_hash != previous.job_description_hash:
-        changes.append("Job description changed.")
-    for label, rows in (
-        ("Added", [c.name for key, c in new.items() if key not in old]),
-        ("Removed", [c.name for key, c in old.items() if key not in new]),
-        ("Updated", [c.name for key, c in new.items() if key in old and any(
-            getattr(c, field) != getattr(old[key], field) for field in fields
-        )]),
-    ):
-        if rows:
-            changes.append(f"{label}: {', '.join(rows)}.")
-    return changes or ["No changes to requirements, quotes, or weights."]
-
-
-def _show_version(configuration, history):
-    name = configuration.approved_by
-    reviewer = {
-        "SYSTEM_DEFAULT_NOT_HR": "System defaults (not reviewed)",
-        "USER_ENTERED_JD_WEIGHTS": "Manually entered weights",
-    }.get(name, f"Approved by {name}" if name else "Reviewer not recorded")
-    if configuration.approved_at:
-        st.caption(
-            f"Activated {_display_time(configuration.approved_at)} · {_literal(reviewer)}"
-        )
-    else:
-        st.caption(f"Created {_display_time(configuration.created_at)} · Not approved")
-    for change in _version_changes(configuration, history):
-        st.markdown(f"- {_literal(change)}")
-    if configuration.criteria:
-        _active_summary(configuration)
-    else:
-        st.caption("No criteria in this version.")
-    with st.expander("Job description at the time"):
-        st.text(configuration.job_description_snapshot)
 
 
 def _quote_fixes(records, draft, description):

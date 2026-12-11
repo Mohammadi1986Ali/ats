@@ -3,8 +3,9 @@ from datetime import timedelta
 import streamlit as st
 
 from job_hire_ai.ai.provider import ProviderError
+from job_hire_ai.ai_ui import _literal
 from job_hire_ai.dashboard_view import stage_details
-from job_hire_ai.services.criteria_service import criterion_input
+from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
 
 @st.fragment(run_every=timedelta(seconds=4))
@@ -74,13 +75,112 @@ def troubleshooting_logs(ats):
         ], hide_index=True, width="stretch")
     else:
         st.info("No extraction runs recorded for this job yet.")
-    history = {configuration.version: configuration for configuration in ats.criteria.history(
-        job_id,
-    )}
-    if history:
-        with st.expander("Raw scoring records"):
-            version = st.selectbox("Criteria version", list(history), key=f"log_version_{job_id}")
-            configuration = history[version]
+    panel = st.expander(
+        "Scoring history", key="scoring_history_open", on_change="rerun",
+    )
+    if panel.open:
+        with panel:
+            _scoring_history(ats, jobs_by_id[job_id])
+
+
+def _version_status(configuration, current_hash):
+    if configuration.status == "DRAFT":
+        return "Draft (not in use)"
+    if configuration.status == "APPROVED" and configuration.job_description_hash == current_hash:
+        return "In use"
+    return "Past version"
+
+
+def _criterion_changes(before, after):
+    changes = []
+    if before.requirement_type != after.requirement_type:
+        changes.append(f"{before.requirement_type.title()} → {after.requirement_type.title()}")
+    if before.weight != after.weight:
+        old_weight = "not set" if before.weight is None else f"{before.weight}%"
+        new_weight = "not set" if after.weight is None else f"{after.weight}%"
+        changes.append(f"weight {old_weight} → {new_weight}")
+    if before.source_excerpt != after.source_excerpt:
+        changes.append("quote changed")
+    if before.description != after.description or before.category != after.category:
+        changes.append("details changed")
+    return changes
+
+
+def _version_changes(configuration, previous):
+    if previous is None:
+        return []
+    old = {row.name.casefold(): row for row in previous.criteria}
+    new = {row.name.casefold(): row for row in configuration.criteria}
+    changes = []
+    if configuration.job_description_hash != previous.job_description_hash:
+        changes.append("Job description changed.")
+    for key, row in new.items():
+        if key not in old:
+            changes.append(f"{row.name}: added as {row.requirement_type.lower()}.")
+        elif edits := _criterion_changes(old[key], row):
+            changes.append(f"{row.name}: {', '.join(edits)}.")
+    for key, row in old.items():
+        if key not in new:
+            changes.append(f"{row.name}: removed.")
+    return changes
+
+
+def _scoring_history(ats, job):
+    history = {version.version: version for version in ats.criteria.history(job.id)}
+    if not history:
+        st.caption("No saved scoring versions for this job yet.")
+        return
+    current_hash = description_hash(job.description)
+    version = st.selectbox(
+        "Scoring version", list(history),
+        format_func=lambda value: (
+            f"Version {value} · {_version_status(history[value], current_hash)}"
+        ),
+        key=f"log_version_{job.id}",
+    )
+    configuration = history[version]
+    state = _version_status(configuration, current_hash)
+    st.badge(state, color="green" if state == "In use" else "gray")
+    name = configuration.approved_by
+    reviewer = {
+        "SYSTEM_DEFAULT_NOT_HR": "System defaults (not reviewed)",
+        "USER_ENTERED_JD_WEIGHTS": "Manually entered weights",
+    }.get(name, f"Approved by {name}" if name else "Reviewer not recorded")
+    if configuration.approved_at:
+        date = configuration.approved_at.strftime("%d %b %Y, %H:%M UTC")
+        st.caption(f"Activated {date} · {_literal(reviewer)}")
+    else:
+        date = configuration.created_at.strftime("%d %b %Y, %H:%M UTC")
+        st.caption(f"Created {date} · Not approved")
+
+    previous = next(
+        (saved for number, saved in history.items() if number < version and saved.approved_at),
+        None,
+    )
+    if previous:
+        st.markdown(f"**Changes from version {previous.version}**")
+        if changes := _version_changes(configuration, previous):
+            st.markdown("\n".join(f"- {_literal(change)}" for change in changes))
+        else:
+            st.caption("No changes to the job description or scoring criteria.")
+    else:
+        st.caption("No earlier approved version to compare.")
+    if configuration.criteria:
+        st.dataframe([
+            {"Requirement": row.name, "Priority": row.requirement_type.title(),
+             "Weight (%)": row.weight}
+            for row in configuration.criteria
+        ], hide_index=True, width="stretch")
+    else:
+        st.caption("No criteria in this version.")
+
+    with st.expander("Job description at the time"):
+        st.text(configuration.job_description_snapshot)
+    technical = st.expander(
+        "Raw scoring records", key=f"raw_scoring_history_{job.id}", on_change="rerun",
+    )
+    if technical.open:
+        with technical:
             st.caption("Job description fingerprint")
             st.code(configuration.job_description_hash, language=None)
             st.dataframe([

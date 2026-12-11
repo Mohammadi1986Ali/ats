@@ -685,7 +685,9 @@ def test_manual_quote_issue_can_be_fixed_or_removed_in_place(ats, fix):
     assert not app.button(key=f"approve_{draft_id}").disabled
 
 
-def test_history_describes_changes_without_exposing_raw_ids(ats, vacancy):
+def test_scoring_history_moves_to_logs_and_shows_changes_read_only(ats, vacancy, monkeypatch):
+    import streamlit as st
+
     from job_hire_ai.services.criteria_service import criterion_input
 
     first = ats.criteria.create_draft(vacancy.id)
@@ -702,14 +704,34 @@ def test_history_describes_changes_without_exposing_raw_ids(ats, vacancy):
     data["requirement_type"] = "PREFERRED"
     revision = ats.criteria.save_draft(second, [data], second_draft.revision)
     ats.criteria.approve(second, revision, "Reviewer B")
-    app = open_scoring(page(ats, "jobs"), vacancy)
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_jobs").click().run()
+    open_scoring(app, vacancy)
+    assert not app.exception
+    assert not any(e.label in {"Scoring history", "Version history"} for e in app.expander)
+    assert any("Scoring is active" in w.value for w in app.caption)
+
+    app.sidebar.button(key="nav_troubleshooting").click().run()
+    app.session_state.troubleshooting_tab = "Logs"
+    app.run()
+    assert any(e.label == "Scoring history" for e in app.expander)
+    assert not any(w.label == "Scoring version" for w in app.selectbox)
+    app.session_state.scoring_history_open = True
+    app.run()
     assert not app.exception
     assert any("Approved by Reviewer B" in w.value for w in app.caption)
-    assert any("Updated" in w.value and "Java" in w.value for w in app.markdown)
+    assert any("Java" in w.value and "Required → Preferred" in w.value for w in app.markdown)
     assert not app.code
-    app.selectbox(key=f"history_{vacancy.id}").set_value(1).run()
+    app.selectbox(key=f"log_version_{vacancy.id}").set_value(1).run()
     assert any("Approved by Reviewer A" in w.value for w in app.caption)
     assert not app.code
+    app.session_state[f"raw_scoring_history_{vacancy.id}"] = True
+    app.run()
+    assert app.code[0].value == ats.criteria.get(first).job_description_hash
+    assert ats.criteria.get(second).status == "APPROVED"
+    st.cache_resource.clear()
 
 
 def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypatch):
