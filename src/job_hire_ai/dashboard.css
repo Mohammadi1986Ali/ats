@@ -701,7 +701,8 @@ div[data-testid="stMetric"] {
     padding: .3rem .8rem;
 }
 
-.st-key-job_directory_header {
+.st-key-job_directory_header,
+.st-key-ats_pipeline_monitor_header {
     background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
     color: var(--ats-blue-ink);
 }
@@ -720,7 +721,8 @@ div[data-testid="stMetric"] {
     min-width: 0 !important;
 }
 
-.st-key-job_directory_header [data-testid="stMarkdownContainer"] strong {
+:is(.st-key-job_directory_header, .st-key-ats_pipeline_monitor_header)
+[data-testid="stMarkdownContainer"] strong {
     color: var(--ats-blue-ink);
     font-size: .75rem;
     font-weight: 400;
@@ -1143,16 +1145,22 @@ button [data-testid="stMarkdownContainer"] p {
 }
 
 /* Pipeline stages use real buttons so details can open without selecting a grid cell. */
-.st-key-ats_pipeline_monitor_table [data-testid="stVerticalBlock"] {
-    gap: .22rem;
+.st-key-ats_pipeline_monitor_table {
+    background: var(--ats-card);
+    border-radius: var(--ats-card-radius);
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
 }
-.st-key-ats_pipeline_monitor_header {
-    border-bottom: 1px solid var(--ats-border);
-    padding-block: .2rem .38rem;
+.st-key-ats_pipeline_monitor_header,
+[class*="st-key-ats_pipeline_monitor_row_"][data-testid="stVerticalBlock"] {
+    padding: .35rem .8rem;
 }
 [class*="st-key-ats_pipeline_monitor_row_"][data-testid="stVerticalBlock"] {
-    border-bottom: 1px solid var(--ats-border);
-    padding-block: .35rem;
+    border-top: 1px solid var(--ats-divider);
+}
+.st-key-ats_pipeline_monitor_table [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
+    gap: .15rem;
 }
 [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stMarkdownContainer"] {
     overflow-wrap: anywhere;

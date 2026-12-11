@@ -11,6 +11,10 @@ from job_hire_ai.services.criteria_service import criterion_input, description_h
 
 MONITOR_PAGE_SIZE = 12
 MONITOR_COLUMNS = [3, 2, 1.5, 1.65]
+MONITOR_STATUS_COLORS = {
+    "Complete": "green", "Running": "blue", "Queued": "gray",
+    "Waiting": "amber", "Failed": "alert",
+}
 
 
 @st.fragment(run_every=timedelta(seconds=4))
@@ -47,14 +51,16 @@ def pipeline_monitor(ats):
                 st.columns(MONITOR_COLUMNS),
                 ("CV / Job", "Stage", "Status", "Details"), strict=True,
             ):
-                column.caption(label)
+                column.markdown(f"**{label}**")
         for (cv_id, index), row in rows[start:start + MONITOR_PAGE_SIZE]:
             with st.container(key=f"ats_pipeline_monitor_row_{cv_id}_{index}"):
                 cv, stage, status, action = st.columns(MONITOR_COLUMNS, vertical_alignment="center")
                 cv.markdown(_literal(row["CV"]))
                 cv.caption(_literal(row["Job"]))
                 stage.markdown(row["Stage"])
-                status.markdown(row["Status"])
+                state = row["Status"]
+                color = MONITOR_STATUS_COLORS.get(state, "gray")
+                status.html(f'<span class="ats-job-status ats-{color}">{escape(state)}</span>')
                 if row["Attempts"] is not None:
                     attempts = row["Attempts"]
                     status.caption(f"{attempts} {'attempt' if attempts == 1 else 'attempts'}")
