@@ -4,6 +4,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobCriterion, Vacancy, now
 from job_hire_ai.errors import ATSError
@@ -241,8 +242,12 @@ class CriteriaService:
         issues = []
         if configuration.job_description_hash != description_hash(current_description):
             issues.append("The job description changed. Re-analyze it before approving this draft.")
+        if declares_no_requirements(current_description):
+            issues.append("Add actual requirements to the job description before enabling scoring.")
         if not configuration.criteria:
             issues.append("Add at least one criterion.")
+        if any(is_absence_criterion(row) for row in configuration.criteria):
+            issues.append("Remove statements that say no qualification is required.")
         if any(row.weight is None for row in configuration.criteria):
             issues.append("Assign a whole-number percentage weight to every criterion.")
         if sum(row.weight or 0 for row in configuration.criteria) != 100:
@@ -300,8 +305,10 @@ class CriteriaService:
             if draft.job_description_hash != description_hash(vacancy.description):
                 raise ATSError("The JD changed during criteria extraction. Analyze again.")
             criteria = sorted(draft.criteria, key=lambda row: row.display_order)
-            if not criteria:
-                raise ATSError("The model extracted no job requirements.")
+            if not criteria or declares_no_requirements(vacancy.description):
+                raise ATSError("No job requirements are defined.")
+            if any(is_absence_criterion(row) for row in criteria):
+                raise ATSError("Remove statements that say no qualification is required.")
             if manual is not None:
                 names = [row.name.casefold() for row in criteria]
                 if len(names) != len(set(names)) or set(names) != set(manual):

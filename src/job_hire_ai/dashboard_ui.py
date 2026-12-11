@@ -7,6 +7,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
+from job_hire_ai.ai.requirement_text import is_absence_criterion
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_html, cv_summary_warnings
 from job_hire_ai.dashboard_charts import (
     cv_status_strip,
@@ -437,7 +438,8 @@ def _job_details(ats, job):
         reviewed=ats.hr_scores.current_for_evidence_scores(scores),
     )
     summary = _summary(results)
-    criteria = (approved or draft).criteria if approved or draft else []
+    config = approved or draft
+    criteria = [row for row in config.criteria if not is_absence_criterion(row)] if config else []
     with st.container(border=True, key="ats_detail_progress"):
         _pipeline_chart(items, results)
 
@@ -461,14 +463,21 @@ def _job_details(ats, job):
     if jd.open:
         with jd, st.container(border=True):
             st.markdown("#### Job requirements")
-            state = "Approved" if approved else "Draft" if draft else "Awaiting analysis"
-            st.caption(
-                f'{state} · {len(criteria)} requirements · '
-                f'{sum(c.weight or 0 for c in criteria)}% total weight'
-            )
-            if not approved:
-                st.info("Approve requirements in Edit Job to enable scoring.")
-            if criteria:
+            if not criteria:
+                st.info(
+                    "No requirements defined. CV scoring stays off until job requirements "
+                    "are added and approved in Edit Job."
+                )
+            else:
+                state = "Approved" if approved else "Draft"
+                count = len(criteria)
+                label = "requirement" if count == 1 else "requirements"
+                st.caption(
+                    f"{state} · {count} {label} · "
+                    f"{sum(c.weight or 0 for c in criteria)}% total weight"
+                )
+                if not approved:
+                    st.info("Approve requirements in Edit Job to enable scoring.")
                 _dataframe([
                     {"Requirement": c.name, "Weight": c.weight, "Type": c.requirement_type.title(),
                      "Description": c.description}

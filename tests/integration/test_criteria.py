@@ -56,7 +56,7 @@ def test_analysis_creates_unapproved_grounded_draft(ats, analyzed):
     assert all(c.evidence_status == "VERIFIED" for c in draft.criteria)
     run = ats.job_analysis.runs(vacancy.id)[0]
     assert run.status == "SUCCEEDED" and run.model_digest == "test-digest"
-    assert run.prompt_version == "job-requirements-v1" and run.duration_ms >= 0
+    assert run.prompt_version == "job-requirements-v2" and run.duration_ms >= 0
 
 
 def test_reanalysis_keeps_requirement_keys_and_past_versions(ats, analyzed):

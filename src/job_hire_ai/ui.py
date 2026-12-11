@@ -7,6 +7,7 @@ import streamlit as st
 from docx import Document
 from pydantic import ValidationError
 
+from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
 from job_hire_ai.dashboard_ui import open_job_page
@@ -78,6 +79,10 @@ def validated_vacancy(title, department, description, default_weights=True, rule
 def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
     """Analyze the saved JD and apply the weighting choice made on the JD form."""
     vacancy = next(v for v in ats.vacancies.list() if v.id == vacancy_id)
+    if declares_no_requirements(vacancy.description):
+        if vacancy.weighting_mode == "MANUAL":
+            raise ATSError("Add job requirements before applying manual weights.")
+        return
     history = ats.criteria.history(vacancy_id)
     existing = next((c for c in history if c.status == "DRAFT"), None)
     with st.spinner("Preparing JD requirements and applying weights…"):

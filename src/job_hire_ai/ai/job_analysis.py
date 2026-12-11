@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from job_hire_ai.ai.prompts import PROMPT_VERSION
 from job_hire_ai.ai.provider import ProviderError
+from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobAnalysisRun, now
 from job_hire_ai.errors import ATSError
@@ -16,8 +17,12 @@ def _criterion_identity(criterion):
 
 
 def _unique_requirements(criteria, description):
+    if declares_no_requirements(description):
+        return []
     unique = {}
     for row in criteria:
+        if is_absence_criterion(row):
+            continue
         key = (*_criterion_identity(row), row.requirement_type,
                " ".join(row.description.casefold().split()))
         prior = unique.get(key)
