@@ -49,17 +49,34 @@ def test_empty_dashboard_ui(ats):
     assert any(button.label == "New job" for button in app.button)
 
 
-def test_create_and_edit_vacancy_ui(ats):
+def test_create_and_edit_vacancy_ui(ats, monkeypatch):
+    configured = []
+    monkeypatch.setattr(
+        "job_hire_ai.ui._configure_jd_weighting",
+        lambda _ats, vacancy_id, **_kwargs: configured.append(vacancy_id),
+    )
     app = page(ats, "jobs")
     app.button(key="jobs_create").click().run()
     assert [heading.value for heading in app.title] == ["New job"]
     app.text_input(key="new_t").input("Senior Java Developer")
+    app.text_input(key="new_d").input("Engineering")
     app.text_area(key="new_desc").input("Develop Java applications.")
     next(button for button in app.button if button.label == "Create vacancy").click().run()
     assert not app.exception
     vacancy = ats.vacancies.list()[0]
-    assert [heading.value for heading in app.title] == ["Edit job"]
+    assert [heading.value for heading in app.title] == ["Jobs"]
     assert vacancy.title == "Senior Java Developer"
+    assert configured == [vacancy.id]
+    assert not app.warning
+    app.button(key="jobs_create").click().run()
+    assert not app.text_input(key="new_t").value
+    assert not app.text_input(key="new_d").value
+    assert not app.text_area(key="new_desc").value
+    app.button(key="jobs_back").click().run()
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    assert [heading.value for heading in app.title] == ["Edit job"]
+    assert app.text_input(key=f"edit_{vacancy.id}_t").value == vacancy.title
+    assert app.text_area(key=f"edit_{vacancy.id}_desc").value == vacancy.description
     app.text_input(key=f"edit_{vacancy.id}_t").input("Lead Java Developer")
     next(button for button in app.button if button.label == "Save changes").click().run()
     assert not app.exception
@@ -70,6 +87,23 @@ def test_create_and_edit_vacancy_ui(ats):
     next(button for button in app.button if button.label == "Reactivate vacancy").click().run()
     assert not app.exception
     assert ats.vacancies.list()[0].status == "Active"
+
+
+def test_created_job_with_incomplete_scoring_setup_remains_visible(ats, monkeypatch):
+    def fail_setup(*_args, **_kwargs):
+        raise ATSError("Model offline.")
+
+    monkeypatch.setattr("job_hire_ai.ui._configure_jd_weighting", fail_setup)
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    app.text_input(key="new_t").input("Java Developer")
+    app.text_area(key="new_desc").input("Develop Java applications.")
+    next(button for button in app.button if button.label == "Create vacancy").click().run()
+    assert [heading.value for heading in app.title] == ["Jobs"]
+    assert any("scoring setup could not finish" in warning.value for warning in app.warning)
+    vacancy = ats.vacancies.list()[0]
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    assert app.button(key=f"retry_jd_{vacancy.id}").label.startswith("Retry JD extraction")
 
 
 def test_weighting_modes_only_show_manual_fields_when_needed(ats):
@@ -100,6 +134,13 @@ def test_weighting_modes_only_show_manual_fields_when_needed(ats):
     vacancy = ats.vacancies.list()[0]
     assert vacancy.weighting_mode == "MANUAL"
     assert vacancy.weighting_rules == "Java = 100"
+    assert [heading.value for heading in app.title] == ["Jobs"]
+    app.button(key="jobs_create").click().run()
+    assert app.radio(key=mode_key).value == "Automatic (recommended)"
+    app.radio(key=mode_key).set_value("Manual").run()
+    assert app.text_area(key=rules_key).value == ""
+    app.button(key="jobs_back").click().run()
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
     assert app.text_area(key=f"edit_{vacancy.id}_weight_rules").value == "Java = 100"
 
 

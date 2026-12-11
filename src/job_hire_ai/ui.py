@@ -164,11 +164,11 @@ def jobs(ats):
         if vacancy is None:
             _create_job(ats)
         else:
-            if warning := st.session_state.pop("job_creation_warning", None):
-                st.warning(warning)
             _job_details(ats, vacancy)
         return
 
+    if warning := st.session_state.pop("job_creation_warning", None):
+        st.warning(warning)
     heading, action = st.columns([4, 1], vertical_alignment="center")
     heading.title("Jobs")
     action.button(
@@ -257,16 +257,18 @@ def _create_job(ats):
         st.error(str(exc))
         return
     st.session_state.pop("new_weight_draft", None)
-    open_job_page("Jobs", vacancy.id)
     try:
         _configure_jd_weighting(ats, vacancy.id)
     except ATSError as exc:
         st.session_state.job_creation_warning = (
-            f"Job saved, but JD criteria could not be activated: {exc}. "
-            "Use the retry control below after reviewing the draft."
+            f"The job was saved, but scoring setup could not finish: {exc} "
+            "Open the new job with View to review the draft or retry."
         )
-        st.rerun()
-    notify("Job created with JD-time weighting configuration.")
+    # Return to the unfiltered directory so the new active job is visible.
+    open_job_page("Jobs")
+    st.session_state.job_directory_status = "All"
+    st.session_state.job_title_search = {"value": ""}
+    notify("Job created.")
 
 
 def _job_details(ats, vacancy):
