@@ -9,7 +9,7 @@ from job_hire_ai.ai_ui import _literal
 from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
-MONITOR_PAGE_SIZE = 12
+MONITOR_PAGE_SIZE = 15
 MONITOR_COLUMNS = [3, 2, 1.5, 1.65]
 MONITOR_STATUS_COLORS = {
     "Complete": "green", "Running": "blue", "Queued": "gray",
@@ -55,15 +55,23 @@ def pipeline_monitor(ats):
         for (cv_id, index), row in rows[start:start + MONITOR_PAGE_SIZE]:
             with st.container(key=f"ats_pipeline_monitor_row_{cv_id}_{index}"):
                 cv, stage, status, action = st.columns(MONITOR_COLUMNS, vertical_alignment="center")
-                cv.markdown(_literal(row["CV"]))
-                cv.caption(_literal(row["Job"]))
+                cv.html(
+                    f'<div class="ats-monitor-primary">{escape(row["CV"])}</div>'
+                    f'<div class="ats-monitor-meta">{escape(row["Job"])}</div>'
+                )
                 stage.markdown(row["Stage"])
                 state = row["Status"]
                 color = MONITOR_STATUS_COLORS.get(state, "gray")
-                status.html(f'<span class="ats-job-status ats-{color}">{escape(state)}</span>')
-                if row["Attempts"] is not None:
-                    attempts = row["Attempts"]
-                    status.caption(f"{attempts} {'attempt' if attempts == 1 else 'attempts'}")
+                attempts = row["Attempts"]
+                attempt_label = (
+                    f'<div class="ats-monitor-meta">{attempts} '
+                    f'{"attempt" if attempts == 1 else "attempts"}</div>'
+                    if attempts is not None else ""
+                )
+                status.html(
+                    f'<span class="ats-job-status ats-{color}">{escape(state)}</span>'
+                    + attempt_label
+                )
                 if row["Details"] and action.button(
                     "View details", key=f"pipeline_view_details_{cv_id}_{index}",
                     help=f"{row['Stage']} for {row['CV']}",
@@ -278,7 +286,7 @@ def troubleshooting_workspace(ats):
         with connection:
             model_connection(ats)
     if monitor.open:
-        with monitor:
+        with monitor, st.container(key="ats_pipeline_monitor_workspace"):
             pipeline_monitor(ats)
         if row := st.session_state.pop("pipeline_monitor_dialog", None):
             _show_pipeline_details(row)

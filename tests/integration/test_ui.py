@@ -818,9 +818,11 @@ troubleshooting_workspace(ats)
         for number in range(10, 14)
     )
     app.run()
-    assert any(w.value == "1 of 3" for w in app.caption)
-    app.button(key="pipeline_next_page").click().run()
-    assert any(w.value == "2 of 3" for w in app.caption)
+    for page_number, count in [(1, 15), (2, 15), (3, 6)]:
+        assert any(w.value == f"{page_number} of 3" for w in app.caption)
+        assert sum('class="ats-monitor-primary"' in w.value for w in app.get("html")) == count
+        if page_number < 3:
+            app.button(key="pipeline_next_page").click().run()
     app.checkbox(key="pipeline_monitor_only_messages").check().run()
     assert [b.key for b in app.button if b.label == "View details"] == [
         "pipeline_view_details_4_0",

@@ -673,7 +673,7 @@ div[data-testid="stMetric"] {
 
 
 /* Match the Dashboard's page gutters without capping the Jobs list. */
-.stApp:has(.st-key-jobs_create) .stMainBlockContainer {
+.stApp:has(.st-key-jobs_create, .st-key-ats_pipeline_monitor_workspace) .stMainBlockContainer {
     max-width: none;
     padding-inline: clamp(.9rem, 1.8vw, 2rem);
 }
@@ -1152,29 +1152,43 @@ button [data-testid="stMarkdownContainer"] p {
     gap: 0;
     overflow: hidden;
 }
-.st-key-ats_pipeline_monitor_header,
-[class*="st-key-ats_pipeline_monitor_row_"][data-testid="stVerticalBlock"] {
-    padding: .35rem .8rem;
+.st-key-ats_pipeline_monitor_header {
+    padding: .3rem .8rem;
 }
 [class*="st-key-ats_pipeline_monitor_row_"][data-testid="stVerticalBlock"] {
     border-top: 1px solid var(--ats-divider);
+    padding: .21rem .8rem;
 }
-.st-key-ats_pipeline_monitor_table [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
-    gap: .15rem;
-}
-[class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stMarkdownContainer"] {
+[class*="st-key-ats_pipeline_monitor_row_"] :is([data-testid="stMarkdownContainer"], .ats-monitor-primary, .ats-monitor-meta) {
     overflow-wrap: anywhere;
 }
+[class*="st-key-ats_pipeline_monitor_row_"] :is([data-testid="stMarkdownContainer"] p, .ats-monitor-primary) {
+    font-size: .86rem;
+    line-height: 1.24;
+    margin: 0;
+}
+.ats-monitor-meta {
+    color: var(--ats-muted);
+    font-size: .73rem;
+    line-height: 1.25;
+    margin-top: .11rem;
+}
 [class*="st-key-ats_pipeline_monitor_row_"] button {
+    min-height: 1.85rem;
+    padding: .18rem .52rem;
     white-space: normal;
 }
-@media (max-width: 700px) {
+[class*="st-key-ats_pipeline_monitor_row_"] button [data-testid="stMarkdownContainer"] p {
+    font-size: .78rem;
+}
+.st-key-ats_pipeline_monitor_table { container: ats-monitor / inline-size; }
+@container ats-monitor (max-width: 38rem) {
     .st-key-ats_pipeline_monitor_header { display: none; }
     [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stHorizontalBlock"] {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
-        gap: .28rem .7rem;
+        gap: .24rem .7rem;
     }
     [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stColumn"] {
         width: 100% !important;
