@@ -270,17 +270,17 @@ def _analytics(scored, total, classifications, dates, *, review_rows=None):
                 key="dashboard_review_queue_toggle", on_click=_toggle_review_queue,
                 help="Show or hide the CVs whose score classification could change after review.",
             )
-        st.html(
-            '<div class="ats-analytics-progress">'
-            f'<span>Scoring progress</span><strong>{scored} of {total}</strong></div>'
-            + _bar(round(100 * scored / total) if total else 0, "CV scoring progress")
-        )
     with activity, st.container(border=True, key="ats_overall_trend"):
         st.html('<h4 class="ats-section-heading">CVs scored in the last 7 days</h4>')
         days = scoring_days(dates)
         st.html(
             inline_chart(scoring_trend(days), "ats-scoring-trend") + scoring_period_details(days),
             unsafe_allow_javascript=True,
+        )
+        st.html(
+            '<div class="ats-analytics-progress">'
+            f'<span>Scoring progress</span><strong>{scored} of {total}</strong></div>'
+            + _bar(round(100 * scored / total) if total else 0, "CV scoring progress")
         )
 
     if review_rows is not None and st.session_state.get("dashboard_review_queue_open"):
@@ -394,7 +394,7 @@ def _jobs_table(jobs, summaries):
                     f'{_bar(percent, "CV scoring progress")}</div></div>'
                 )
                 with st.container(key=f"ats_job_actions_{job.id}"):
-                    edit, view = st.columns([1, 1.35], gap="small")
+                    edit, view = st.columns(2, gap="small")
                     edit.button(
                         "Edit", icon=":material/edit:", help=f"Edit {job.title}",
                         key=f"configure_{job.id}",

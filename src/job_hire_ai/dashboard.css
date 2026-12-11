@@ -257,8 +257,8 @@ div[data-testid="stMetric"] {
 
 /* Job table structure only. */
 .st-key-ats_jobs_panel {
-    --job-fields: minmax(0, 3.3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
-    --job-actions: minmax(8.2rem, 1.12fr);
+    --job-fields: minmax(0, 3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
+    --job-actions: minmax(11rem, 1.4fr);
     container: ats-jobs / inline-size;
     padding: 0;
     gap: 0;
@@ -470,6 +470,34 @@ div[data-testid="stMetric"] {
     font-size: .8rem;
 }
 .ats-analytics-progress strong { color: var(--ats-ink); }
+
+/* Put progress beneath the weekly chart and align the two cards on wide layouts. */
+.st-key-ats_detail_classes,
+.st-key-ats_overall_trend { gap: .55rem; }
+.st-key-ats_detail_classes .ats-section-heading,
+.st-key-ats_overall_trend .ats-section-heading { margin-bottom: .15rem; }
+.st-key-ats_detail_classes .ats-ring-svg { width: min(100%, 11rem); }
+@media (min-width: 1001px) {
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ats_overall_trend) {
+        align-items: stretch;
+    }
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(> :is(.st-key-ats_detail_classes, .st-key-ats_overall_trend),
+        > [data-testid="stLayoutWrapper"] > :is(.st-key-ats_detail_classes, .st-key-ats_overall_trend)),
+    [data-testid="stLayoutWrapper"]:has(> :is(.st-key-ats_detail_classes, .st-key-ats_overall_trend)) {
+        height: 100%;
+    }
+    :is(.st-key-ats_detail_classes, .st-key-ats_overall_trend) { height: 100%; }
+    .st-key-ats_detail_classes > [data-testid="stElementContainer"]:has(.ats-chart) { margin-block: auto; }
+    .st-key-ats_overall_trend > [data-testid="stElementContainer"]:last-child { margin-top: auto; }
+}
+@media (max-width: 1000px) {
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ats_overall_trend) {
+        flex-direction: column;
+    }
+    [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-ats_overall_trend) > [data-testid="stColumn"] {
+        width: 100% !important;
+    }
+}
 .ats-trend-svg { width: 100%; height: auto; overflow: visible; }
 .ats-trend-grid line { stroke: var(--ats-divider); }
 .ats-trend-grid text, .ats-trend-date { fill: var(--ats-muted); font-size: 11px; }
@@ -828,7 +856,7 @@ div[data-testid="stMetric"] {
     background: var(--ats-amber-tint) !important;
     color: var(--ats-amber-ink);
     border-color: var(--ats-alert-tint) !important;
-    font-weight: 600;
+    font-weight: 400;
 }
 .stApp .st-key-dashboard_review_queue_toggle button[data-testid="stBaseButton-secondary"]:not(:disabled):hover {
     background: var(--ats-alert-tint) !important;
@@ -893,13 +921,24 @@ div[data-testid="stMetric"] {
 .stApp:has(.st-key-ats_dashboard_header) .stMainBlockContainer { padding-top: 4rem !important; }
 
 
-/* Reuse the regular text weight from the analytics disclosure row. */
+/* Use the app's regular-weight sans-serif throughout the dashboard. */
+.stApp .st-key-ats_dashboard_header [data-testid="stHeading"] h1,
+.st-key-ats_dashboard .ats-jobs-toolbar-title,
 .st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p,
+.st-key-ats_dashboard_metrics [data-testid="stMetricValue"] p,
 .st-key-ats_dashboard .ats-table-heading,
 .st-key-ats_dashboard .ats-job-data .job-directory-title,
-.st-key-ats_dashboard .ats-job-data strong {
+.st-key-ats_dashboard .ats-job-data strong,
+.st-key-ats_dashboard .ats-cv-status-counts dd,
+.st-key-ats_dashboard :is(.ats-section-heading, .ats-chart li strong, .ats-analytics-progress strong, .ats-trend-insights dd),
+.st-key-ats_dashboard_header button [data-testid="stMarkdownContainer"] p {
+    font-family: inherit;
     font-weight: 400;
 }
+.st-key-ats_dashboard_metrics [data-testid="stMetricValue"],
+.st-key-ats_dashboard_header button { font-weight: 400; }
+.st-key-ats_dashboard .ats-cv-status-counts dt,
+.st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p { font-size: .75rem; }
 .st-key-ats_dashboard_metrics [data-testid="stMetricIcon"] {
     color: var(--ats-blue-ink);
     font-size: .95rem;
