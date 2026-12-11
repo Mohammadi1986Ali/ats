@@ -10,7 +10,7 @@ from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
 MONITOR_PAGE_SIZE = 15
-MONITOR_COLUMNS = [3, 2, 1.5, 1.65]
+MONITOR_COLUMNS = [3, 2, 1.3, 1.05, 1.6]
 MONITOR_STATUS_COLORS = {
     "Complete": "green", "Running": "blue", "Queued": "gray",
     "Waiting": "amber", "Failed": "alert",
@@ -49,12 +49,14 @@ def pipeline_monitor(ats):
         with st.container(key="ats_pipeline_monitor_header"):
             for column, label in zip(
                 st.columns(MONITOR_COLUMNS),
-                ("CV / Job", "Stage", "Status", "Details"), strict=True,
+                ("CV / Job", "Stage", "Status", "Attempts", "Details"), strict=True,
             ):
                 column.markdown(f"**{label}**")
         for (cv_id, index), row in rows[start:start + MONITOR_PAGE_SIZE]:
             with st.container(key=f"ats_pipeline_monitor_row_{cv_id}_{index}"):
-                cv, stage, status, action = st.columns(MONITOR_COLUMNS, vertical_alignment="center")
+                cv, stage, status, attempts, action = st.columns(
+                    MONITOR_COLUMNS, vertical_alignment="center",
+                )
                 cv.html(
                     f'<div class="ats-monitor-primary">{escape(row["CV"])}</div>'
                     f'<div class="ats-monitor-meta">{escape(row["Job"])}</div>'
@@ -62,15 +64,14 @@ def pipeline_monitor(ats):
                 stage.markdown(row["Stage"])
                 state = row["Status"]
                 color = MONITOR_STATUS_COLORS.get(state, "gray")
-                attempts = row["Attempts"]
-                attempt_label = (
-                    f'<div class="ats-monitor-meta">{attempts} '
-                    f'{"attempt" if attempts == 1 else "attempts"}</div>'
-                    if attempts is not None else ""
-                )
-                status.html(
-                    f'<span class="ats-job-status ats-{color}">{escape(state)}</span>'
-                    + attempt_label
+                status.html(f'<span class="ats-job-status ats-{color}">{escape(state)}</span>')
+                count = row["Attempts"]
+                label = "attempt" if count == 1 else "attempts"
+                attempts.html(
+                    f'<span class="ats-monitor-attempts">{count}'
+                    f'<span class="ats-monitor-attempts-label"> {label}</span></span>'
+                    if count is not None
+                    else '<span class="ats-monitor-attempts" aria-label="Not recorded">—</span>'
                 )
                 if row["Details"] and action.button(
                     "View details", key=f"pipeline_view_details_{cv_id}_{index}",

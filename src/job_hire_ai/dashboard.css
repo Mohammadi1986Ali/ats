@@ -1167,6 +1167,12 @@ button [data-testid="stMarkdownContainer"] p {
     line-height: 1.24;
     margin: 0;
 }
+.ats-monitor-attempts {
+    font-size: .86rem;
+    line-height: 1.24;
+    font-variant-numeric: tabular-nums;
+}
+.ats-monitor-attempts-label { display: none; }
 .ats-monitor-meta {
     color: var(--ats-muted);
     font-size: .73rem;
@@ -1174,24 +1180,42 @@ button [data-testid="stMarkdownContainer"] p {
     margin-top: .11rem;
 }
 [class*="st-key-ats_pipeline_monitor_row_"] button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 1.85rem;
     padding: .18rem .52rem;
+    text-align: center;
     white-space: normal;
+}
+[class*="st-key-ats_pipeline_monitor_row_"] button [data-testid="stMarkdownContainer"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
 }
 [class*="st-key-ats_pipeline_monitor_row_"] button [data-testid="stMarkdownContainer"] p {
     font-size: .78rem;
+    line-height: 1.2;
+    margin: 0;
+    padding: 0;
 }
 .st-key-ats_pipeline_monitor_table { container: ats-monitor / inline-size; }
 @container ats-monitor (max-width: 38rem) {
     .st-key-ats_pipeline_monitor_header { display: none; }
     [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stHorizontalBlock"] {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: start;
+        grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.25fr);
+        align-items: center;
         gap: .24rem .7rem;
     }
     [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stColumn"] {
         width: 100% !important;
         min-width: 0;
     }
+    [class*="st-key-ats_pipeline_monitor_row_"] [data-testid="stColumn"]:first-child {
+        grid-column: span 2;
+    }
+    .ats-monitor-attempts-label { display: inline; }
 }

@@ -805,6 +805,8 @@ troubleshooting_workspace(ats)
     buttons = [b for b in app.button if b.label == "View details"]
     assert [b.key for b in buttons] == ["pipeline_view_details_4_0"]
     assert any('class="ats-job-status ats-alert">Failed' in w.value for w in app.get("html"))
+    assert any(w.value == "**Attempts**" for w in app.markdown)
+    assert any('class="ats-monitor-attempts">2<' in w.value for w in app.get("html"))
     assert not any(escape(message) in w.value for w in app.get("html"))
     buttons[0].click().run()
     assert not app.exception
