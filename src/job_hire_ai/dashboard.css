@@ -300,8 +300,6 @@ div[data-testid="stMetric"] {
 
 .ats-job-data .job-directory-meta { font-size: .74rem; }
 
-.ats-job-data .ats-pill { padding-block: .15rem; }
-
 .ats-job-data .ats-bar {
     height: .25rem;
     margin-top: .23rem;
@@ -319,6 +317,18 @@ div[data-testid="stMetric"] {
     border-radius: 999px;
     padding: .24rem .65rem;
     font: 500 .76rem / 1.25 var(--ats-mono);
+    white-space: nowrap;
+}
+
+/* The same compact job status chip in Dashboard and the Jobs directory. */
+.ats-job-status {
+    display: inline-block;
+    border-radius: .28125rem;
+    padding-inline: .25rem;
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.28;
     white-space: nowrap;
 }
 

@@ -92,7 +92,7 @@ def _dashboard_page(ats):
         with heading:
             st.title(_literal_markdown(job.title))
             st.html(
-                _status(job.status) + '<span class="ats-job-meta">'
+                job_status_badge(job.status) + '<span class="ats-job-meta">'
                 f'JOB-{job.id:03d} · Created {job.created_at:%b %d, %Y}</span>'
             )
         edit, upload = actions.columns(2)
@@ -219,6 +219,11 @@ def _pill(label, color):
 
 def _literal_markdown(text):
     return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>$~:])", r"\\\1", text)
+
+
+def job_status_badge(status):
+    color, label = STATUSES[status]
+    return f'<span class="ats-job-status ats-{color}">{escape(label)}</span>'
 
 
 def _status(status):
@@ -388,7 +393,7 @@ def _jobs_table(jobs, summaries):
                     '<div class="ats-job-grid ats-job-data">'
                     f'<div><div class="job-directory-title">{escape(job.title)}</div>'
                     f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div></div>'
-                    f'<span data-label="Status">{_status(job.status)}</span>'
+                    f'<span data-label="Status">{job_status_badge(job.status)}</span>'
                     f'<strong data-label="CVs">{total:,}</strong>'
                     f'<div data-label="Scoring"><span>{scored:,} of {total:,}</span>'
                     f'{_bar(percent, "CV scoring progress")}</div></div>'

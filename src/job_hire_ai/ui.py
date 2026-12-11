@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
-from job_hire_ai.dashboard_ui import open_job_page
+from job_hire_ai.dashboard_ui import job_status_badge, open_job_page
 from job_hire_ai.errors import ATSError
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
@@ -219,7 +219,7 @@ def jobs(ats):
                     f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div>'
                 )
                 active = job.status == "Active"
-                state.badge(job.status, color="green" if active else "gray")
+                state.html(job_status_badge(job.status))
                 count = counts.get(job.id, 0)
                 count_label = "applicant" if count == 1 else "applicants"
                 applicants.html(
