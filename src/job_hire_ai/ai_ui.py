@@ -1,4 +1,6 @@
 import math
+import re
+from collections import Counter
 from decimal import Decimal
 
 import pandas as pd
@@ -6,10 +8,16 @@ import streamlit as st
 from pydantic import ValidationError
 from sqlalchemy.orm.exc import StaleDataError
 
-from job_hire_ai.ai.requirement_text import declares_no_requirements
+from job_hire_ai.ai.jd_grounding import independent_criteria_needed
+from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import Category, CriterionInput, RequirementType, verify_evidence
 from job_hire_ai.errors import ATSError
-from job_hire_ai.services.criteria_service import criterion_input, description_hash
+from job_hire_ai.services.criteria_service import (
+    criterion_input,
+    default_weights,
+    description_hash,
+    parse_manual_weights,
+)
 
 
 def _notice(message):
@@ -52,20 +60,30 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
         st.success("New scoring criteria are active.")
 
     if stale and not no_requirements:
-        st.info("This draft uses the previous job description. Refresh it before editing criteria.")
-    if duplicates and not stale:
-        st.info("This draft has duplicate suggestions. Refresh it or remove duplicates.")
+        st.info("The job description changed. Refresh criteria to review the new version.")
+    elif duplicates:
+        st.info("This draft has duplicates from an older extraction. Refresh it before reviewing.")
     if not no_requirements and (retry_needed or stale or duplicates or draft is None):
-        replace = not draft or st.checkbox(
-            "Replace the saved draft", key=f"replace_draft_{vacancy.id}",
-            help="A fresh extraction replaces the draft and any unsaved table edits.",
-        )
-        label = ("Retry extraction" if retry_needed else "Refresh criteria" if stale or duplicates
+        label = ("Retry extraction" if retry_needed else "Refresh criteria" if draft
                  else "Analyze Job Description")
-        if st.button(
-            label, disabled=not replace, type="primary",
-            key=f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}",
-        ):
+        button_key = f"retry_jd_{vacancy.id}" if retry_needed else f"analyze_{vacancy.id}"
+        refresh_key = f"confirm_refresh_criteria_{vacancy.id}"
+        confirmed = False
+        if st.button(label, type="primary", key=button_key):
+            if draft:
+                st.session_state[refresh_key] = draft.id, draft.revision
+            else:
+                confirmed = True
+        if draft and st.session_state.get(refresh_key) == (draft.id, draft.revision):
+            st.caption("Refreshing replaces this draft and its edits, not any approved criteria.")
+            with st.container(horizontal=True):
+                if st.button("Replace draft and refresh", key=f"refresh_yes_{vacancy.id}"):
+                    st.session_state.pop(refresh_key, None)
+                    confirmed = True
+                if st.button("Keep draft", key=f"refresh_no_{vacancy.id}"):
+                    st.session_state.pop(refresh_key, None)
+                    st.rerun()
+        if confirmed:
             if retry_needed and retry is not None:
                 retry()
             try:
@@ -77,7 +95,10 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
                 st.rerun()
 
     if draft and not stale and not no_requirements:
-        _editor(ats, vacancy, draft)
+        if draft.criteria and not duplicates:
+            _checklist(ats, vacancy, draft)
+        with st.expander("Edit full criteria table"):
+            _editor(ats, vacancy, draft)
     elif active:
         _active_summary(approved)
 
@@ -109,6 +130,125 @@ def render_ai_requirements(ats, vacancy, *, retry=None, retry_needed=False):
                      "Started (UTC)": r.started_at, "Status": r.status, "Error": r.error_summary}
                     for r in runs
                 ]), hide_index=True,
+            )
+
+
+def _literal(text):
+    return re.sub(r"([\\\`*_{}\[\]()#+\-.!|<>$~:])", r"\\\1", str(text))
+
+
+def _checklist(ats, vacancy, draft):
+    st.subheader("Review draft")
+    st.caption("Choose Required, Preferred, or Ignore. Ignored items won’t be used for scoring.")
+    manual = vacancy.weighting_mode == "MANUAL" and bool(vacancy.weighting_rules.strip())
+    try:
+        manual_weights = parse_manual_weights(vacancy.weighting_rules) if manual else {}
+    except ATSError:
+        manual_weights = {}
+    kept, needs_priority, needs_quote, needs_split = [], [], [], []
+    original = list(draft.criteria)
+    for row in original:
+        data = criterion_input(row)
+        key = f"quick_criterion_{draft.id}_{draft.revision}_{row.criterion_key}"
+        with st.container(border=True, key=key):
+            name, priority = st.columns([1, 2], vertical_alignment="center")
+            name.markdown(_literal(row.name))
+            current = {
+                "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
+            }[row.requirement_type]
+            choice = priority.segmented_control(
+                f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
+                default=current, key=f"{key}_priority", label_visibility="collapsed",
+            )
+            if choice == "Ignore":
+                continue
+            if not choice:
+                needs_priority.append(row.name)
+            else:
+                data.requirement_type = RequirementType(choice.upper())
+
+            quote = row.source_excerpt
+            if verify_evidence(quote, vacancy.description) == "VERIFIED":
+                st.caption(f"From the job description: {_literal(quote)}")
+            else:
+                quote = st.text_input(
+                    f"Exact quote for {row.name}", value=quote, key=f"{key}_quote",
+                )
+                if verify_evidence(quote, vacancy.description) != "VERIFIED":
+                    needs_quote.append(row.name)
+                if quote != data.source_excerpt:
+                    data.evidence_acknowledged = False
+                    data.acknowledgement_note = ""
+                data.source_excerpt = quote
+            if is_absence_criterion(data) or (
+                data.category == Category.TECHNICAL_SKILLS and independent_criteria_needed(
+                    data.name, data.description, data.source_excerpt,
+                )
+            ):
+                needs_split.append(row.name)
+            if manual:
+                data.weight = st.number_input(
+                    f"Weight for {row.name} (%)", min_value=0, max_value=100, step=1,
+                    value=row.weight if row.weight is not None else manual_weights.get(
+                        row.name.casefold(), 0,
+                    ), key=f"{key}_weight",
+                )
+            kept.append(data)
+
+    repeated = [
+        name for name, count in Counter(item.name.casefold() for item in kept).items() if count > 1
+    ]
+    total = sum(item.weight or 0 for item in kept)
+    if not kept:
+        message = "Keep at least one criterion to turn on scoring."
+    elif needs_priority:
+        message = "Choose a priority for: " + ", ".join(needs_priority) + "."
+    elif needs_quote:
+        message = "Paste the exact words from the job description for: " + ", ".join(
+            needs_quote,
+        ) + "."
+    elif repeated:
+        message = "Choose Ignore on duplicate criteria: " + ", ".join(repeated) + "."
+    elif needs_split:
+        message = (
+            "Ignore grouped or invalid suggestions, or fix them in the full table: "
+            + ", ".join(needs_split) + "."
+        )
+    elif manual and total != 100:
+        message = f"Manual weights total {total}%. Change them to add up to 100%."
+    else:
+        message = ""
+
+    if message:
+        st.info(_literal(message))
+    elif not manual:
+        same_priorities = len(kept) == len(original) and all(
+            item.requirement_type == old.requirement_type
+            for item, old in zip(kept, original, strict=True)
+        )
+        if total != 100 or not same_priorities or any(item.weight is None for item in kept):
+            weights = default_weights(kept)
+            for item, weight in zip(kept, weights, strict=True):
+                item.weight = weight
+        preview = " · ".join(f"{_literal(item.name)} {item.weight}%" for item in kept)
+        st.caption(f"Weights that will be applied: {preview}")
+    else:
+        st.caption("Manual weights total 100%.")
+
+    if st.button(
+        "Use these criteria for scoring", disabled=bool(message), type="primary",
+        key=f"apply_quick_criteria_{draft.id}",
+    ):
+        try:
+            revision = ats.criteria.save_draft(
+                draft.id, [item.model_dump(mode="json") for item in kept], draft.revision,
+            )
+            ats.criteria.approve(draft.id, revision)
+            st.session_state[f"criteria_feedback_{vacancy.id}"] = "active"
+            st.rerun()
+        except (ATSError, StaleDataError, ValidationError) as exc:
+            st.error(
+                str(exc) if isinstance(exc, ATSError) else "The draft changed. Refresh and retry."
             )
 
 
@@ -170,7 +310,6 @@ def _clean_records(frame):
 
 
 def _editor(ats, vacancy, draft):
-    st.subheader("Review draft")
     st.caption("Check each requirement and its quote. Save the draft before approving it.")
     columns = list(CriterionInput.model_fields)
     records = [criterion_input(c).model_dump(mode="json") for c in draft.criteria]

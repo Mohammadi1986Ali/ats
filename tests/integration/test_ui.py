@@ -483,7 +483,73 @@ def test_stale_draft_shows_refresh_not_unrelated_edit_warnings(ats, vacancy):
     app = page(ats, "jobs")
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
     assert not app.exception and not app.warning
-    assert any("previous job description" in info.value for info in app.info)
+    assert any("job description changed" in info.value for info in app.info)
     assert app.button(key=f"analyze_{vacancy.id}").label == "Refresh criteria"
-    assert app.button(key=f"analyze_{vacancy.id}").disabled
+    assert not app.button(key=f"analyze_{vacancy.id}").disabled
+    app.button(key=f"analyze_{vacancy.id}").click().run()
+    assert app.button(key=f"refresh_yes_{vacancy.id}").label == "Replace draft and refresh"
     assert not app.data_editor
+
+
+def _checklist_draft(ats, *, manual=False):
+    vacancy = ats.vacancies.create(VacancyInput(
+        title="Backend engineer",
+        description="Java\nRedis\nSpring",
+        weighting_mode="MANUAL" if manual else "DEFAULT",
+        weighting_rules="Java = 70\nRedis = 30\nSpring = 0" if manual else "",
+    ))
+    draft_id = ats.criteria.create_draft(vacancy.id)
+    ats.criteria.save_draft(draft_id, [
+        CriterionInput(
+            name=name, category="Technical skills", description=name,
+            requirement_type="UNCLEAR", source_excerpt=name, display_order=order,
+        ).model_dump()
+        for order, name in enumerate(("Java", "Redis", "Spring"), 1)
+    ], 1)
+    app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    return app, vacancy, draft_id
+
+
+@pytest.mark.parametrize("manual,expected", [(False, [75, 25]), (True, [70, 30])])
+def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, manual, expected):
+    app, vacancy, draft_id = _checklist_draft(ats, manual=manual)
+    apply_key = f"apply_quick_criteria_{draft_id}"
+    assert app.button(key=apply_key).disabled
+    for name, value in (("Java", "Required"), ("Redis", "Preferred"), ("Spring", "Ignore")):
+        next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(value)
+    app.run()
+    assert not app.exception
+    assert not app.button(key=apply_key).disabled
+    assert not ats.job_matching.ready(vacancy.id)
+    app.button(key=apply_key).click().run()
+    assert not app.exception
+    result = ats.criteria.get(draft_id)
+    assert result.status == "APPROVED"
+    assert [(r.name, r.requirement_type) for r in result.criteria] == [
+        ("Java", "REQUIRED"), ("Redis", "PREFERRED"),
+    ]
+    assert [r.weight for r in result.criteria] == expected
+    assert ats.job_matching.ready(vacancy.id)
+    assert any("scoring criteria are active" in w.value for w in app.success)
+
+
+def test_quick_review_requires_an_exact_quote(ats):
+    _, vacancy, draft_id = _checklist_draft(ats)
+    draft = ats.criteria.get(draft_id)
+    from job_hire_ai.services.criteria_service import criterion_input
+
+    rows = [criterion_input(r).model_dump() for r in draft.criteria]
+    rows[0]["source_excerpt"] = "Java is a programming language."
+    ats.criteria.save_draft(draft.id, rows, draft.revision)
+    app = page(ats, "jobs")
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    for name in ("Java", "Redis", "Spring"):
+        next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(
+            "Required",
+        )
+    app.run()
+    apply_key = f"apply_quick_criteria_{draft_id}"
+    assert app.button(key=apply_key).disabled
+    next(w for w in app.text_input if w.label == "Exact quote for Java").input("Java").run()
+    assert not app.button(key=apply_key).disabled
