@@ -86,16 +86,24 @@ div[data-testid="stMetric"] {
 /* Keep the collapse/reopen affordance on narrow screens. On desktop hide
    only the expanded sidebar chevron, not the control that reopens it. */
 @media (min-width: 769px) {
+    [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
+        width: clamp(11.5rem, 15vw, 13rem) !important;
+        min-width: clamp(11.5rem, 15vw, 13rem) !important;
+        max-width: clamp(11.5rem, 15vw, 13rem) !important;
+    }
+
     [data-testid="stSidebar"]:has(.st-key-ats_navigation) [data-testid="stSidebarCollapseButton"] {
         display: none;
     }
 }
 
+.st-key-ats_navigation { gap: .3rem; }
+
 .ats-brand {
     display: flex;
     align-items: center;
     gap: .6rem;
-    margin: .2rem .15rem 1rem;
+    margin: .12rem .15rem .65rem;
     font-weight: 600;
 }
 
@@ -144,7 +152,8 @@ div[data-testid="stMetric"] {
     justify-content: flex-start;
     direction: ltr;
     text-align: left;
-    padding-inline: .8rem;
+    min-height: 2.2rem;
+    padding: .3rem .6rem;
     border: 1px solid transparent;
     border-radius: var(--ats-tile-radius) !important;
 }
@@ -249,7 +258,8 @@ div[data-testid="stMetric"] {
 /* Job table structure only. */
 .st-key-ats_jobs_panel {
     --job-fields: minmax(0, 3.3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
-    --job-actions: minmax(8.8rem, 1.35fr);
+    --job-actions: minmax(8.2rem, 1.12fr);
+    container: ats-jobs / inline-size;
     padding: 0;
     gap: 0;
     overflow: hidden;
@@ -264,18 +274,17 @@ div[data-testid="stMetric"] {
 
 .ats-table-heading {
     grid-template-columns: var(--job-fields) var(--job-actions);
-    padding: .56rem .9rem;
-    background: var(--ats-table-top);
-    border-bottom: 1px solid var(--ats-blue-border);
+    padding: .44rem .8rem;
+    background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
     color: var(--ats-blue-ink);
-    font-size: .82rem;
+    font-size: .75rem;
     font-weight: 500;
     letter-spacing: .035em;
 }
 
 [class*="st-key-ats_job_row_"] {
     grid-template-columns: var(--job-fields) var(--job-actions);
-    padding: .55rem .9rem;
+    padding: .3rem .8rem;
     border-top: 1px solid var(--ats-divider);
 }
 
@@ -285,11 +294,17 @@ div[data-testid="stMetric"] {
 .ats-job-data {
     grid-template-columns: var(--job-fields);
     color: var(--ats-ink);
-    font-size: .9rem;
+    font-size: .86rem;
+    line-height: 1.28;
 }
 
+.ats-job-data .job-directory-meta { font-size: .74rem; }
+
+.ats-job-data .ats-pill { padding-block: .15rem; }
+
 .ats-job-data .ats-bar {
-    height: .3rem;
+    height: .25rem;
+    margin-top: .23rem;
     max-width: 9rem;
 }
 
@@ -647,12 +662,15 @@ div[data-testid="stMetric"] {
 }
 
 @media (max-width: 730px) {
-    .ats-table-heading,
-    .st-key-job_directory_header {
-        display: none;
-    }
+    .st-key-job_directory_header { display: none; }
+}
+
+/* Stack job cards according to their available width, not the window width. */
+@container ats-jobs (max-width: 39rem) {
+    .ats-table-heading { display: none; }
 
     [class*="st-key-ats_job_row_"] {
+        padding: .5rem .75rem;
         grid-template-columns: minmax(0, 1fr);
         gap: .55rem;
     }
@@ -854,8 +872,8 @@ div[data-testid="stMetric"] {
 }
 @media (min-width: 731px) {
     [class*="st-key-ats_job_actions_"] button {
-        min-height: 2.15rem;
-        padding-block: .3rem;
+        min-height: 2rem;
+        padding: .22rem .4rem;
     }
 }
 @media (max-width: 730px) {
