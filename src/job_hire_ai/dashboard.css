@@ -662,10 +662,10 @@ div[data-testid="stMetric"] {
 .ats-more-evidence .ats-quote-list { margin-top: .45rem; }
 
 
-/* Keep the Jobs directory and its controls on the same compact measure. */
-.stApp:has(.st-key-job_title_search) { --ats-directory-width: 48rem; }
-[data-testid="stHorizontalBlock"]:has(.st-key-jobs_create, .st-key-job_title_search) {
-    max-width: var(--ats-directory-width, 48rem);
+/* Match the Dashboard's page gutters without capping the Jobs list. */
+.stApp:has(.st-key-jobs_create) .stMainBlockContainer {
+    max-width: none;
+    padding-inline: clamp(.9rem, 1.8vw, 2rem);
 }
 .st-key-jobs_create button {
     max-width: 8rem;
@@ -676,7 +676,6 @@ div[data-testid="stMetric"] {
 .st-key-ats_job_directory {
     --job-directory-columns: minmax(0, 1fr) 4.7rem 5.3rem 10.5rem;
     container: ats-job-directory / inline-size;
-    max-width: var(--ats-directory-width, 48rem);
     padding: 0;
     gap: 0;
     overflow: hidden;
