@@ -289,6 +289,9 @@ def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     open_scoring(app, vacancy)
     assert not app.exception
     assert not app.warning
+    assert not any(b.key == f"check_model_{vacancy.id}" for b in app.button)
+    app.session_state[f"criteria_technical_{vacancy.id}"] = True
+    app.run()
     app.button(key=f"check_model_{vacancy.id}").click().run()
     assert any("Ollama disconnected" in warning.value for warning in app.warning)
     next(button for button in app.button if button.label == "Create New Draft").click().run()
@@ -582,7 +585,7 @@ def test_quick_review_requires_an_exact_quote(ats):
     app.run()
     apply_key = f"apply_quick_criteria_{draft_id}"
     assert app.button(key=apply_key).disabled
-    next(w for w in app.text_input if w.label == "Exact quote for Java").input("Java").run()
+    next(w for w in app.text_area if w.label == "Exact quote for Java").input("Java").run()
     assert not app.button(key=apply_key).disabled
 
 
@@ -631,3 +634,65 @@ def test_metadata_edit_preserves_active_scoring_and_description_edit_pauses_it(a
     assert ats.criteria.get(draft_id).status == "APPROVED"  # History is retained.
     assert not ats.job_analysis.runs(vacancy.id)
     assert app.button(key=f"analyze_{vacancy.id}").label == "Suggest scoring criteria"
+
+
+@pytest.mark.parametrize("fix", ["quote", "remove"])
+def test_manual_quote_issue_can_be_fixed_or_removed_in_place(ats, fix):
+    _, vacancy, draft_id = _checklist_draft(ats)
+    draft = ats.criteria.get(draft_id)
+    from job_hire_ai.services.criteria_service import criterion_input
+
+    records = [criterion_input(row).model_dump() for row in draft.criteria]
+    records[0]["source_excerpt"] = "Java is a programming language."
+    records[0]["weight"] = 0
+    records[1]["weight"] = 100
+    records[2]["weight"] = 0
+    ats.criteria.save_draft(draft.id, records, draft.revision)
+    app = open_scoring(page(ats, "jobs"), vacancy)
+    app.button(key=f"open_manual_editor_{draft_id}").click().run()
+    assert not app.exception
+    assert app.button(key=f"approve_{draft_id}").disabled
+    assert not any(w.label == "Reviewer name or ID" for w in app.text_input)
+    assert not any(w.label == "Approval details" for w in app.expander)
+    if fix == "quote":
+        next(w for w in app.text_area if w.label == "Fix quote for Java").input("Java").run()
+    else:
+        next(w for w in app.checkbox if w.label == "Remove Java from the draft").check().run()
+    app.button(key=f"save_draft_{draft_id}").click().run()
+    assert not app.exception
+    assert any(w.label == "Reviewer name or ID" for w in app.text_input)
+    revised = ats.criteria.get(draft_id)
+    assert revised.status == "DRAFT"
+    assert [(r.name, r.source_excerpt) for r in revised.criteria] == (
+        [("Java", "Java"), ("Redis", "Redis"), ("Spring", "Spring")]
+        if fix == "quote" else [("Redis", "Redis"), ("Spring", "Spring")]
+    )
+    next(w for w in app.checkbox if w.label.startswith("I checked")).check().run()
+    assert not app.button(key=f"approve_{draft_id}").disabled
+
+
+def test_history_describes_changes_without_exposing_raw_ids(ats, vacancy):
+    from job_hire_ai.services.criteria_service import criterion_input
+
+    first = ats.criteria.create_draft(vacancy.id)
+    value = CriterionInput(
+        name="Java", category="Technical skills", description="Java",
+        requirement_type="REQUIRED", weight=100, source_excerpt="Java services", display_order=1,
+    )
+    revision = ats.criteria.save_draft(first, [value.model_dump()], 1)
+    ats.criteria.approve(first, revision, "Reviewer A")
+    second = ats.criteria.create_draft(vacancy.id)
+    second_draft = ats.criteria.get(second)
+    row, = second_draft.criteria
+    data = criterion_input(row).model_dump()
+    data["requirement_type"] = "PREFERRED"
+    revision = ats.criteria.save_draft(second, [data], second_draft.revision)
+    ats.criteria.approve(second, revision, "Reviewer B")
+    app = open_scoring(page(ats, "jobs"), vacancy)
+    assert not app.exception
+    assert any("Approved by Reviewer B" in w.value for w in app.caption)
+    assert any("Updated" in w.value and "Java" in w.value for w in app.markdown)
+    assert not app.code
+    app.selectbox(key=f"history_{vacancy.id}").set_value(1).run()
+    assert any("Approved by Reviewer A" in w.value for w in app.caption)
+    assert not app.code

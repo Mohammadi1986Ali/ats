@@ -1,7 +1,6 @@
 import math
 import re
 from collections import Counter
-from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
@@ -109,40 +108,44 @@ def render_ai_requirements(ats, vacancy):
         if not draft and st.button("Edit scoring criteria", key=f"edit_criteria_{vacancy.id}"):
             _create_draft(ats, vacancy.id)
 
-    with st.expander("Advanced scoring details"):
-        if can_edit and not manual_editor and st.button(
-            "Edit criteria manually", key=f"open_manual_editor_{draft.id}",
-        ):
-            prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
-            st.session_state[f"restore_checklist_{draft.id}"] = {
-                key: value for key, value in st.session_state.items() if key.startswith(prefix)
-            }
-            st.session_state[editor_key] = True
-            st.rerun()
-        if not draft and not no_requirements and not active and st.button(
-            "Create New Draft", key=f"new_draft_{vacancy.id}",
-        ):
-            _create_draft(ats, vacancy.id)
-        st.caption(f"Local model: {ats.ollama_settings.model}")
-        if st.button("Check Ollama connection", key=f"check_model_{vacancy.id}"):
-            status = ats.provider.check()
-            (st.success if status.available else st.warning)(status.message)
-        if history:
-            chosen = st.selectbox(
-                "Criteria version", history,
-                format_func=lambda c: f"Version {c.version} · {c.status}",
+    can_open_editor = can_edit and not manual_editor
+    can_create_empty = not draft and not no_requirements and not active
+    if can_open_editor or can_create_empty:
+        with st.expander("More scoring options"):
+            if can_open_editor and st.button(
+                "Edit criteria manually", key=f"open_manual_editor_{draft.id}",
+            ):
+                prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
+                st.session_state[f"restore_checklist_{draft.id}"] = {
+                    key: value for key, value in st.session_state.items() if key.startswith(prefix)
+                }
+                st.session_state[editor_key] = True
+                st.rerun()
+            if can_create_empty and st.button(
+                "Create New Draft", key=f"new_draft_{vacancy.id}",
+            ):
+                _create_draft(ats, vacancy.id)
+
+    chosen = None
+    if history:
+        with st.expander("Version history"):
+            by_version = {c.version: c for c in history}
+            version = st.selectbox(
+                "Criteria version", list(by_version),
+                format_func=lambda v: (
+                    f"Version {v} · {_version_status(by_version[v], current_hash)}"
+                ),
                 key=f"history_{vacancy.id}",
             )
-            _read_only(chosen)
-        if runs:
-            st.caption("Recent extraction runs")
-            st.dataframe(
-                pd.DataFrame([
-                    {"Run": r.id, "Model": r.model_name, "Prompt": r.prompt_version,
-                     "Started (UTC)": r.started_at, "Status": r.status, "Error": r.error_summary}
-                    for r in runs
-                ]), hide_index=True,
-            )
+            chosen = by_version[version]
+            _show_version(chosen, history)
+
+    technical = st.expander(
+        "Technical details", key=f"criteria_technical_{vacancy.id}", on_change="rerun",
+    )
+    if technical.open:
+        with technical:
+            _technical_details(ats, vacancy, chosen, runs)
 
 
 def _create_draft(ats, vacancy_id):
@@ -207,10 +210,14 @@ def _checklist(ats, vacancy, draft):
                 if quote.strip().casefold() != row.name.strip().casefold():
                     st.caption(f"From the job description: {_literal(quote)}")
             else:
-                quote = st.text_input(
-                    f"Exact quote for {row.name}", value=quote, key=f"{key}_quote",
+                quote = st.text_area(
+                    f"Exact quote for {row.name}", value=quote, key=f"{key}_quote", height=80,
+                    help="Copy the exact words from the job description, or choose Ignore.",
                 )
                 if verify_evidence(quote, vacancy.description) != "VERIFIED":
+                    st.caption(
+                        "This quote doesn’t match the job description. Copy the exact words."
+                    )
                     needs_quote.append(row.name)
                 if quote != data.source_excerpt:
                     data.evidence_acknowledged = False
@@ -247,7 +254,7 @@ def _checklist(ats, vacancy, draft):
         message = "Choose Ignore on duplicate criteria: " + ", ".join(repeated) + "."
     elif needs_split:
         message = (
-            "Ignore grouped or invalid suggestions, or edit them in Advanced scoring details: "
+            "Ignore grouped or invalid suggestions, or edit them in More scoring options: "
             + ", ".join(needs_split) + "."
         )
     elif manual and total != 100:
@@ -298,35 +305,118 @@ def _active_summary(configuration):
     )
 
 
-def _read_only(configuration):
-    provenance = (
-        "System default — not HR reviewed"
-        if configuration.approved_by == "SYSTEM_DEFAULT_NOT_HR"
-        else "JD-entered manual weights"
-        if configuration.approved_by == "USER_ENTERED_JD_WEIGHTS"
-        else configuration.approved_by or "not recorded"
+def _version_status(configuration, current_hash):
+    if configuration.status == "DRAFT":
+        return "Draft"
+    if configuration.status == "APPROVED":
+        return "In use" if configuration.job_description_hash == current_hash else "Not in use"
+    return "Replaced"
+
+
+def _display_time(timestamp):
+    return timestamp.strftime("%d %b %Y, %H:%M UTC")
+
+
+def _version_changes(configuration, history):
+    previous = next(
+        (c for c in history if c.version < configuration.version and c.approved_at), None,
     )
-    st.caption(
-        f"{configuration.status} · created {configuration.created_at} UTC · "
-        f"activated {configuration.approved_at or '—'} · source: {provenance}"
-    )
-    st.code(configuration.job_description_hash, language=None)
-    st.dataframe(
-        pd.DataFrame(
-            [
+    if previous is None:
+        return ["First version." if configuration.version == 1
+                else "No earlier approved version to compare."]
+    old = {c.name.casefold(): c for c in previous.criteria}
+    new = {c.name.casefold(): c for c in configuration.criteria}
+    fields = ("requirement_type", "weight", "source_excerpt", "description", "category")
+    changes = []
+    if configuration.job_description_hash != previous.job_description_hash:
+        changes.append("Job description changed.")
+    for label, rows in (
+        ("Added", [c.name for key, c in new.items() if key not in old]),
+        ("Removed", [c.name for key, c in old.items() if key not in new]),
+        ("Updated", [c.name for key, c in new.items() if key in old and any(
+            getattr(c, field) != getattr(old[key], field) for field in fields
+        )]),
+    ):
+        if rows:
+            changes.append(f"{label}: {', '.join(rows)}.")
+    return changes or ["No changes to requirements, quotes, or weights."]
+
+
+def _show_version(configuration, history):
+    name = configuration.approved_by
+    reviewer = {
+        "SYSTEM_DEFAULT_NOT_HR": "System defaults (not reviewed)",
+        "USER_ENTERED_JD_WEIGHTS": "Manually entered weights",
+    }.get(name, f"Approved by {name}" if name else "Reviewer not recorded")
+    if configuration.approved_at:
+        st.caption(
+            f"Activated {_display_time(configuration.approved_at)} · {_literal(reviewer)}"
+        )
+    else:
+        st.caption(f"Created {_display_time(configuration.created_at)} · Not approved")
+    for change in _version_changes(configuration, history):
+        st.markdown(f"- {_literal(change)}")
+    if configuration.criteria:
+        _active_summary(configuration)
+    else:
+        st.caption("No criteria in this version.")
+    with st.expander("Job description at the time"):
+        st.text(configuration.job_description_snapshot)
+
+
+def _technical_details(ats, vacancy, configuration, runs):
+    st.caption(f"Local model: {ats.ollama_settings.model}")
+    if st.button("Check Ollama connection", key=f"check_model_{vacancy.id}"):
+        status = ats.provider.check()
+        (st.success if status.available else st.warning)(status.message)
+    if configuration:
+        st.caption(f"Job description fingerprint for version {configuration.version}")
+        st.code(configuration.job_description_hash, language=None)
+        with st.expander("Raw criteria records"):
+            st.dataframe(pd.DataFrame([
                 {
                     **criterion_input(c).model_dump(mode="json"),
                     "origin": c.created_by,
                     "evidence_status": c.evidence_status,
                 }
                 for c in configuration.criteria
-            ]
-        ),
-        hide_index=True,
-        width="stretch",
-    )
-    with st.expander("Job description snapshot for this version"):
-        st.text(configuration.job_description_snapshot)
+            ]), hide_index=True)
+    if runs:
+        st.caption("Recent extraction runs")
+        st.dataframe(pd.DataFrame([
+            {"Run": r.id, "Model": r.model_name, "Prompt": r.prompt_version,
+             "Started (UTC)": r.started_at, "Status": r.status, "Error": r.error_summary}
+            for r in runs
+        ]), hide_index=True)
+
+
+def _quote_fixes(records, draft, description):
+    kept = []
+    for index, row in enumerate(records):
+        quote = row["source_excerpt"]
+        if verify_evidence(quote, description) == "VERIFIED" or (
+            row["evidence_acknowledged"] and row["acknowledgement_note"].strip()
+        ):
+            kept.append(row)
+            continue
+        name = row["name"]
+        identity = row["criterion_id"] or f"new_{index}_{description_hash(name)[:8]}"
+        key = f"quote_fix_{draft.id}_{draft.revision}_{identity}"
+        with st.container(border=True):
+            st.markdown(f"**{_literal(name)}**")
+            if st.checkbox(f"Remove {name} from the draft", key=f"{key}_remove"):
+                st.caption("This requirement will be removed when you save the draft.")
+                continue
+            fixed = st.text_area(
+                f"Fix quote for {name}", value=quote, key=f"{key}_text", height=80,
+            )
+            if verify_evidence(fixed, description) != "VERIFIED":
+                st.caption("This quote doesn’t match the job description. Copy the exact words.")
+            if fixed != quote:
+                row.update(source_excerpt=fixed, evidence_acknowledged=False,
+                           acknowledgement_note="")
+            kept.append(row)
+    return kept
 
 
 def _clean_records(frame):
@@ -392,15 +482,14 @@ def _editor(ats, vacancy, draft, *, mode_key):
             "acknowledgement_note": st.column_config.TextColumn("Review note"),
         },
     )
-    total = sum(
-        (Decimal(str(value)) for value in edited["weight"] if not pd.isna(value)),
-        Decimal(0),
-    )
-    st.caption(f"Weights: {total:g} of 100% assigned.")
     try:
         cleaned = _clean_records(edited)
     except ValidationError:
         cleaned = None
+    if cleaned is not None:
+        cleaned = _quote_fixes(cleaned, draft, vacancy.description)
+    total = sum(row["weight"] or 0 for row in (cleaned or ()))
+    st.caption(f"Weights: {total} of 100% assigned.")
     unsaved = cleaned != records
     if records and st.button(
         "Discard unsaved table changes and go back" if unsaved else "Back to review",
@@ -423,26 +512,18 @@ def _editor(ats, vacancy, draft, *, mode_key):
         st.success("Draft saved.")
     issues = ats.criteria.issues(draft, vacancy.description)
     if unsaved:
-        st.info("Save your table changes before approving.")
-    elif issues and records:
-        bad_quotes = [
-            row["name"] for row in records
-            if verify_evidence(row["source_excerpt"], vacancy.description) != "VERIFIED"
-            and not (row["evidence_acknowledged"] and row["acknowledgement_note"].strip())
-        ]
-        steps = []
-        if bad_quotes:
-            names = ", ".join(sorted(set(bad_quotes), key=str.casefold))
-            steps.append(f"Check quotes for: {names}.")
-        if total != 100 or any(r["weight"] is None for r in records):
-            steps.append("Give each requirement a weight. The total must be 100%.")
-        st.warning("Before approval: " + (" ".join(steps) or "Check the saved draft."))
-        with st.expander("Approval details"):
-            st.write(issues)
-    with st.expander("Reviewer name (optional)"):
-        reviewer = st.text_input(
-            "Reviewer name or ID", max_chars=200, key=f"reviewer_{draft.id}"
-        )
+        st.info("Save the draft before approving it.")
+    elif issues:
+        for issue in issues:
+            if "correct the source excerpt or acknowledge" not in issue:
+                st.caption(_literal(issue))
+
+    reviewer = None
+    if not issues and not unsaved:
+        with st.expander("Reviewer name (optional)"):
+            reviewer = st.text_input(
+                "Reviewer name or ID", max_chars=200, key=f"reviewer_{draft.id}"
+            )
     acknowledge = st.checkbox(
         "I checked the requirements, quotes, and weights.",
         key=f"approve_confirmation_{draft.id}_{draft.revision}", disabled=bool(issues) or unsaved,
