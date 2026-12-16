@@ -20,7 +20,9 @@ def test_quick_scan_keeps_warnings_out_of_the_default_summary():
     warnings = cv_summary_warnings(payload, diagnostics)
     assert warnings == tuple(diagnostics)
     html = cv_summary_html(payload, warnings)
-    assert html.index("Quick scan only") < html.index("Work history")
+    notice = "This summary may be incomplete. See the Original CV tab."
+    assert html.index(notice) < html.index("Work history")
+    assert "Quick scan only" not in html
     assert "Mentioned in the CV" not in html
     assert "Check these entries against the original CV" not in html
     assert html.count("ats-summary-warning") == 1

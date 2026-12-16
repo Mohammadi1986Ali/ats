@@ -92,15 +92,11 @@ def cv_summary_html(payload, warnings=()):
     blocks = []
     if warnings or uncertain_section:
         partial = any(_is_partial(warning) for warning in warnings)
-        title = "Quick scan only" if partial else "Some details need checking"
         message = (
-            "This summary may miss jobs, dates, or other details. Check the original CV."
-            if partial else "Compare unclear entries with the original CV before relying on them."
+            "This summary may be incomplete. See the Original CV tab."
+            if partial else "Some details need checking. See the Original CV tab."
         )
-        blocks.append(
-            f'<section class="ats-summary-warning"><h4>{title}</h4>'
-            f"<p>{message}</p></section>"
-        )
+        blocks.append(f'<section class="ats-summary-warning"><p>{message}</p></section>')
     return f'<div class="ats-cv-summary">{"".join(blocks + sections)}</div>'
 
 

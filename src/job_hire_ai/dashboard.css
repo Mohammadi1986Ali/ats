@@ -897,8 +897,8 @@ button [data-testid="stMarkdownContainer"] p {
     background: var(--ats-amber-tint);
     color: var(--ats-amber-ink);
     border-color: var(--ats-alert-tint);
+    padding-block: .5rem;
 }
-.ats-summary-warning h4 { color: inherit; }
 .ats-cv-summary .ats-summary-warning p {
     margin: 0;
     font-size: .875rem;
