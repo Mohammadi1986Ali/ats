@@ -478,18 +478,25 @@ def _job_details(ats, job):
         reviewed=ats.hr_scores.current_for_evidence_scores(scores),
     )
     summary = _summary(results)
-    with st.container(border=True, key="ats_detail_progress"):
-        _pipeline_chart(items, results)
-
     candidates_label = f"Candidates ({len(results)})"
     opened_review = _select_review_target(job.id, results, candidates_label)
     tabs_key = f"ats_job_tabs_{job.id}"
     if approved is None and st.session_state.get(tabs_key) != "JD Requirements":
-        message, action = st.columns([4, 1], vertical_alignment="center")
-        message.info("Not ready to score. Approve scoring criteria for this job description.")
-        if action.button("Review criteria", key=f"review_job_criteria_{job.id}"):
-            st.session_state[tabs_key] = "JD Requirements"
-            st.rerun()
+        with st.container(key="ats_scoring_alert"):
+            message, action = st.columns([4, 1], vertical_alignment="center")
+            message.html(
+                '<div class="ats-scoring-alert-message" role="alert">'
+                '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+                '<path d="M12 3 2 21h20L12 3ZM12 9v5m0 3h.01"/></svg>'
+                '<div><strong>Scoring is paused.</strong>'
+                '<div>Approve the scoring criteria to start scoring CVs.</div></div></div>'
+            )
+            if action.button("Review criteria", key=f"review_job_criteria_{job.id}"):
+                st.session_state[tabs_key] = "JD Requirements"
+                st.rerun()
+    with st.container(border=True, key="ats_detail_progress"):
+        _pipeline_chart(items, results)
     candidates, jd, analytics = st.tabs(
         [candidates_label, "JD Requirements", "Analytics"],
         key=f"ats_job_tabs_{job.id}", on_change="rerun",

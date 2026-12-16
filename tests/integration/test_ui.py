@@ -491,7 +491,10 @@ def test_edit_without_valid_criteria_leaves_existing_job_untouched(ats, vacancy,
     assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success
     app = page(ats, "jobs")
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
-    assert any("Not ready to score" in info.value for info in app.info)
+    alert = next(item for item in app.get("html") if "Scoring is paused." in item.proto.body)
+    assert 'role="alert"' in alert.proto.body
+    app.button(key=f"review_job_criteria_{vacancy.id}").click().run()
+    assert app.session_state[f"ats_job_tabs_{vacancy.id}"] == "JD Requirements"
     app.button(key=f"configure_{vacancy.id}").click().run()
     app.text_area(key=f"edit_{vacancy.id}_desc").input("No required skills").run()
     assert not app.exception and app.button(key=f"edit_{vacancy.id}_publish").disabled

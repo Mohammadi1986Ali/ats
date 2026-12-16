@@ -119,6 +119,41 @@ div[data-testid="stMetric"] {
     border-color: var(--ats-blue-border);
 }
 
+.st-key-ats_scoring_alert {
+    background: var(--ats-amber-tint);
+    color: var(--ats-amber-ink);
+    border: 1px solid #e8c68b;
+    border-inline-start: 4px solid #be7c20;
+    border-radius: var(--ats-tile-radius);
+    padding: .85rem 1rem;
+}
+
+.st-key-ats_scoring_alert [data-testid="stColumn"]:last-child {
+    min-width: max-content;
+}
+
+.ats-scoring-alert-message {
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+}
+
+.ats-scoring-alert-message svg {
+    flex: 0 0 1.15rem;
+    margin-top: .18rem;
+}
+
+@media (max-width: 640px) {
+    .st-key-ats_scoring_alert [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap;
+    }
+
+    .st-key-ats_scoring_alert [data-testid="stColumn"] {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+}
+
 /* Button labels stay legible on a light blue base across all ATS pages. */
 .stApp :is(
     button[data-testid="stBaseButton-secondary"],
