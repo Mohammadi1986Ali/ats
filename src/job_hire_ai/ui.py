@@ -339,7 +339,7 @@ def _job_settings(ats, vacancy):
                 st.error(str(exc))
 
 
-APPLICANTS_PER_PAGE = 15
+APPLICANTS_PER_PAGE = 10
 
 
 def _applicant_job_label(job):

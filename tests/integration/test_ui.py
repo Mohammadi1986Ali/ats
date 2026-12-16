@@ -325,7 +325,7 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     app.sidebar.button(key="nav_applicants").click().run()
     job_filter = app.selectbox(key="applicant_job_choice")
     assert job_filter.value is None and job_filter.options[0] == "All jobs"
-    assert any("Showing 1–15 of 17" in w.value for w in app.caption)
+    assert any("Showing 1–10 of 17" in w.value for w in app.caption)
     assert not app.get("file_uploader")
     from job_hire_ai.cv_upload_ui import _existing_applicant_labels
 
@@ -342,10 +342,15 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     app.session_state.candidate_workspace_tab = "Applications"
     app.run()
     app.selectbox(key="applicant_job_choice").set_value(extra.id).run()
-    assert any("Showing 1–15 of 16" in w.value for w in app.caption)
-    assert sum((b.key or "").startswith("view_application_") for b in app.button) == 15
+    assert any("Showing 1–10 of 16" in w.value for w in app.caption)
+    assert sum((b.key or "").startswith("view_application_") for b in app.button) == 10
     app.button(key=f"applicants_next_{extra.id}").click().run()
-    assert any("Showing 16–16 of 16" in w.value for w in app.caption)
+    assert any("Showing 11–16 of 16" in w.value for w in app.caption)
+    assert sum((b.key or "").startswith("view_application_") for b in app.button) == 6
+    assert app.button(key=f"applicants_next_{extra.id}").disabled
+    app.button(key=f"applicants_prev_{extra.id}").click().run()
+    assert any("Showing 1–10 of 16" in w.value for w in app.caption)
+    app.button(key=f"applicants_next_{extra.id}").click().run()
     app.text_input(key=f"applicant_search_{extra.id}").input("sample-11").run()
     assert any("Showing 1–1 of 1" in w.value for w in app.caption)
     _, items = ats.pipeline.overview(extra.id)
