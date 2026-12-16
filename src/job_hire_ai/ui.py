@@ -1,5 +1,4 @@
 import io
-from collections import Counter
 from html import escape
 
 import pymupdf
@@ -15,7 +14,6 @@ from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_form_ui import clear_form_widgets, form_state, job_criteria_editor
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
-from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
 from job_hire_ai.troubleshooting_ui import open_pipeline_monitor
 
 
@@ -380,80 +378,9 @@ def candidates(ats, vacancy=None, *, vacancies=None):
         return
     scope = vacancy.id if vacancy else "all"
     all_applications = ats.applications.list(vacancy.id if vacancy else None)
-    active = {job.id: job for job in vacancies.values() if job.status == "Active"}
     if vacancy and vacancy.status == "Archived":
-        st.info("This job is archived. You can view existing applications, but not upload CVs.")
-    elif active:
-        upload = st.expander(
-            "Upload CVs", key=f"applicant_upload_{scope}", on_change="rerun",
-            expanded=not all_applications,
-        )
-        if upload.open:
-            with upload:
-                upload_job = vacancy
-                if upload_job is None:
-                    upload_job_id = st.selectbox(
-                        "Job to upload to", list(active), index=None, key="applicant_upload_job",
-                        format_func=lambda value: _applicant_job_label(active[value]),
-                    )
-                    upload_job = active.get(upload_job_id)
-                if upload_job:
-                    _upload(ats, upload_job)
+        st.info("This job is archived. You can still view existing applications.")
     _applications(ats, all_applications, scope)
-
-
-def _upload(ats, vacancy):
-    st.caption(
-        f"PDF or DOCX · up to {MAX_UPLOAD_BATCH} files · "
-        f"{ats.storage.max_bytes // 1024**2} MB per file"
-    )
-    chosen = None
-    options = st.expander(
-        "Attach to an existing applicant", key=f"attach_existing_cv_{vacancy.id}",
-        on_change="rerun",
-    )
-    if options.open:
-        with options:
-            labels = _existing_applicant_labels(ats.applications.list())
-            if labels:
-                chosen = st.selectbox(
-                    "Applicant", list(labels), index=None, format_func=labels.__getitem__,
-                    key=f"attach_candidate_{vacancy.id}",
-                    help="Leave blank to create a separate applicant for each CV.",
-                )
-                if chosen is not None:
-                    st.text(f"New CVs will be attached to {labels[chosen]}.")
-            else:
-                st.caption("No applicants with CVs yet.")
-    generation = st.session_state.get("upload_generation", 0)
-    files = st.file_uploader(
-        "Choose CV files",
-        type=["pdf", "docx"],
-        accept_multiple_files=True,
-        key=f"files_{vacancy.id}_{generation}",
-    )
-    too_many = len(files) > MAX_UPLOAD_BATCH
-    if too_many:
-        st.error(f"Select at most {MAX_UPLOAD_BATCH} files per batch.")
-    if st.button("Upload CVs", type="primary", disabled=not files or too_many):
-        with st.spinner("Validating and storing CVs…"):
-            prepared = [(file.name, file.getvalue()) for file in files]
-            results = ats.documents.upload_batch(
-                vacancy.id, prepared, chosen
-            )
-        st.session_state[f"upload_results_{vacancy.id}"] = [r.model_dump() for r in results]
-        st.session_state.upload_generation = generation + 1
-        st.rerun()
-    if results := st.session_state.get(f"upload_results_{vacancy.id}"):
-        success = sum(r["success"] for r in results)
-        if success:
-            st.success(f"{success} {'CV' if success == 1 else 'CVs'} uploaded.")
-        failed = [r for r in results if not r["success"]]
-        if failed:
-            label = "file was" if len(failed) == 1 else "files were"
-            st.warning(f"{len(failed)} {label} not uploaded.")
-            for row in failed:
-                st.text(f"{row['filename']}: {row.get('message') or 'Could not upload this file.'}")
 
 
 def _set_applicant_value(key, value):
@@ -477,28 +404,6 @@ def _applicant_name(application):
     if application.documents:
         return application.documents[0].original_filename
     return "Unnamed applicant"
-
-
-def _existing_applicant_labels(applications):
-    by_applicant = {}
-    for app in applications:
-        if app.status == "Uploaded" and app.documents:
-            by_applicant.setdefault(app.candidate_id, app)
-    names = {key: _applicant_name(app) for key, app in by_applicant.items()}
-    duplicates = Counter(name.casefold() for name in names.values())
-    labels = {
-        key: (
-            f"{name} · {by_applicant[key].vacancy.title}"
-            if duplicates[name.casefold()] > 1 else name
-        )
-        for key, name in names.items()
-    }
-    duplicate_labels = Counter(label.casefold() for label in labels.values())
-    return {
-        key: f"{label} · {by_applicant[key].candidate.reference}"
-        if duplicate_labels[label.casefold()] > 1 else label
-        for key, label in sorted(labels.items(), key=lambda pair: pair[1].casefold())
-    }
 
 
 def _applications(ats, all_applications, scope):

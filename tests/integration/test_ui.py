@@ -268,6 +268,11 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app.button(key=f"jobs_view_{vacancy.id}").click().run()
     app.button(key=f"upload_{vacancy.id}").click().run()
     assert not app.exception
+    assert app.title[0].value == vacancy.title
+    assert app.get("file_uploader")
+    app.button(key=f"job_cv_done_{vacancy.id}").click().run()
+    assert not app.get("file_uploader")
+    app.sidebar.button(key="nav_applicants").click().run()
     assert app.title[0].value == "Applicants"
     assert [tab.label for tab in app.tabs] == [
         "Applications", "Review CVs",
@@ -322,17 +327,11 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     assert job_filter.value is None and job_filter.options[0] == "All jobs"
     assert any("Showing 1–15 of 17" in w.value for w in app.caption)
     assert not app.get("file_uploader")
-    app.session_state.applicant_upload_all = True
-    app.run()
-    target = app.selectbox(key="applicant_upload_job")
-    assert target.value is None
-    target.set_value(extra.id).run()
-    app.session_state[f"attach_existing_cv_{extra.id}"] = True
-    app.run()
-    applicant = app.selectbox(key=f"attach_candidate_{extra.id}")
-    assert applicant.value is None
-    assert "sample-11.pdf" in applicant.options and "Named Applicant" in applicant.options
-    assert all(not label.startswith("C-") for label in applicant.options)
+    from job_hire_ai.cv_upload_ui import _existing_applicant_labels
+
+    labels = _existing_applicant_labels(ats.applications.list()).values()
+    assert "sample-11.pdf" in labels and "Named Applicant" in labels
+    assert all(not label.startswith("C-") for label in labels)
     app.text_input(key="applicant_search_all").input("other-job").run()
     _, items = ats.pipeline.overview(vacancy.id)
     other_cv = items[0]["CV"]
@@ -983,7 +982,8 @@ def test_failed_cv_opens_monitor_filtered_to_the_exact_cv(
         app.radio(key=f"ats_cv_radio_{vacancy.id}").set_value(document_id).run()
         key = f"candidate_pipeline_{document_id}"
     else:
-        app.button(key=f"upload_{vacancy.id}").click().run()
+        app.sidebar.button(key="nav_applicants").click().run()
+        app.selectbox(key="applicant_job_choice").set_value(vacancy.id).run()
         key = f"application_pipeline_{document_id}"
         if not any(button.key == key for button in app.button):
             app.button(key=f"view_application_{failed['Application']}").click().run()

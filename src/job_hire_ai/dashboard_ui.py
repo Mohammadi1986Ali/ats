@@ -9,6 +9,7 @@ import streamlit as st
 
 from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
+from job_hire_ai.cv_upload_ui import open_cv_upload
 from job_hire_ai.dashboard_charts import (
     cv_status_strip,
     donut_ring,
@@ -57,7 +58,7 @@ JOBS_PER_PAGE = 10
 REVIEW_PAGE_SIZE = 8
 
 
-def open_job_page(page, job_id=None, *, create=False, edit=False, upload=False):
+def open_job_page(page, job_id=None, *, create=False, edit=False):
     st.session_state.navigation = page
     if page == "Dashboard":
         st.session_state.dashboard_job_id = job_id
@@ -76,8 +77,6 @@ def open_job_page(page, job_id=None, *, create=False, edit=False, upload=False):
     if page == "Applicants" and job_id is not None:
         st.session_state.applicant_job_target = job_id
         st.session_state.candidate_workspace_tab = "Applications"
-        if upload:
-            st.session_state[f"applicant_upload_{job_id}"] = True
     if job_id is not None:
         st.session_state.workspace_job_id = job_id
 
@@ -125,13 +124,18 @@ def render_job_details(ats, job, *, source):
             "Edit Job", icon=":material/edit:", key=f"configure_{job.id}", width="stretch",
             on_click=open_job_editor, args=(job.id, source),
         )
-        upload.button(
-            "Upload CVs" if job.status == "Active" else "View CVs",
-            icon=":material/upload_file:",
-            type="primary", key=f"upload_{job.id}", width="stretch",
-            on_click=open_job_page, args=("Applicants", job.id),
-            kwargs={"upload": job.status == "Active"},
-        )
+        if job.status == "Active":
+            if upload.button(
+                "Upload CVs", icon=":material/upload_file:", type="primary",
+                key=f"upload_{job.id}", width="stretch",
+            ):
+                open_cv_upload(ats, job)
+        else:
+            upload.button(
+                "View CVs", icon=":material/folder_open:", type="primary",
+                key=f"upload_{job.id}", width="stretch",
+                on_click=open_job_page, args=("Applicants", job.id),
+            )
     if st.session_state.pop(f"job_updated_{job.id}", False):
         st.success("Job updated.")
     with st.container(key="ats_job_workspace"):
