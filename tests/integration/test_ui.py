@@ -303,17 +303,45 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
 ):
     import streamlit as st
 
-    extra = ats.vacancies.create(VacancyInput(title="Second job", description="Python required"))
+    from job_hire_ai.database.models import Candidate
     from tests.cv_fixtures import pdf_bytes
 
+    extra = ats.vacancies.create(VacancyInput(title="Second job", description="Python required"))
     files = [(f"sample-{i:02}.pdf", pdf_bytes(f"Synthetic applicant {i}")) for i in range(16)]
     assert all(r.success for r in ats.documents.upload_batch(extra.id, files))
     assert ats.documents.upload_batch(vacancy.id, [("other-job.pdf", pdf)])[0].success
+    candidate_id = ats.applications.list(vacancy.id)[0].candidate_id
+    with ats.db.transaction() as session:
+        session.get(Candidate, candidate_id).display_name = "Named Applicant"
     st.cache_resource.clear()
     monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
     monkeypatch.setenv("ATS_WORKER_STARTED", "1")
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     app.sidebar.button(key="nav_applicants").click().run()
+    job_filter = app.selectbox(key="applicant_job_choice")
+    assert job_filter.value is None and job_filter.options[0] == "All jobs"
+    assert any("Showing 1–15 of 17" in w.value for w in app.caption)
+    assert not app.get("file_uploader")
+    app.session_state.applicant_upload_all = True
+    app.run()
+    target = app.selectbox(key="applicant_upload_job")
+    assert target.value is None
+    target.set_value(extra.id).run()
+    app.session_state[f"attach_existing_cv_{extra.id}"] = True
+    app.run()
+    applicant = app.selectbox(key=f"attach_candidate_{extra.id}")
+    assert applicant.value is None
+    assert "sample-11.pdf" in applicant.options and "Named Applicant" in applicant.options
+    assert all(not label.startswith("C-") for label in applicant.options)
+    app.text_input(key="applicant_search_all").input("other-job").run()
+    _, items = ats.pipeline.overview(vacancy.id)
+    other_cv = items[0]["CV"]
+    app.button(key=f"review_application_cv_{other_cv}").click().run()
+    assert not app.exception
+    assert app.selectbox(key="applicant_job_choice").value is None
+    assert app.selectbox(key="hr_review_cv_all").value == other_cv
+    app.session_state.candidate_workspace_tab = "Applications"
+    app.run()
     app.selectbox(key="applicant_job_choice").set_value(extra.id).run()
     assert any("Showing 1–15 of 16" in w.value for w in app.caption)
     assert sum((b.key or "").startswith("view_application_") for b in app.button) == 15

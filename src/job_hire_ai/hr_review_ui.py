@@ -172,31 +172,40 @@ def requirement_evidence(finding, stored_evidence):
     return matched
 
 
-def candidate_review(ats, job):
-    _, all_items = ats.pipeline.overview(job.id)
+def candidate_review(ats, job, *, vacancies=None):
+    scope = job.id if job else "all"
+    _, all_items = ats.pipeline.overview(job.id if job else None)
     if not all_items:
         st.info("No uploaded CVs for this job.")
         return
     search_box, cv_box = st.columns([1, 2], vertical_alignment="center")
     search = search_box.text_input(
-        "Search CVs", key=f"hr_review_search_{job.id}", placeholder="Search by filename…",
+        "Search CVs", key=f"hr_review_search_{scope}", placeholder="Search by filename or job…",
     ).strip().casefold()
     options = {
-        row["CV"]: row for row in all_items if search in row["Filename"].casefold()
+        row["CV"]: row for row in all_items
+        if search in f'{row["Filename"]} {row["Job"]}'.casefold()
     }
     if not options:
         st.info("No matching CVs.")
         return
-    key = f"hr_review_cv_{job.id}"
+    key = f"hr_review_cv_{scope}"
     if st.session_state.get(key) not in options:
         st.session_state[key] = next(iter(options))
     filenames = Counter(row["Filename"] for row in options.values())
     selected = cv_box.selectbox(
         "CV to review", list(options), key=key,
         format_func=lambda doc_id: options[doc_id]["Filename"] + (
+            f' · {options[doc_id]["Job"]}' if scope == "all" else ""
+        ) + (
             f" · CV {doc_id}" if filenames[options[doc_id]["Filename"]] > 1 else ""
         ),
     )
+    if job is None:
+        job = (vacancies or {}).get(options[selected]["Job ID"])
+        if job is None:
+            st.info("This job is no longer available.")
+            return
     snapshot = next((
         score for score in ats.candidate_scoring.list_for_vacancy(job.id)
         if score.document_id == selected
@@ -216,6 +225,8 @@ def candidate_review(ats, job):
             ),
         })
     st.subheader(item["Filename"])
+    if scope == "all":
+        st.caption(job.title)
     c1, c2, c3 = st.columns(3)
     c1.metric("CV score", (
         f'{item["Evidence score"]}/100'

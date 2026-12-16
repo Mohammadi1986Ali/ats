@@ -1,4 +1,5 @@
 import io
+from collections import Counter
 from html import escape
 
 import pymupdf
@@ -343,46 +344,62 @@ def _job_settings(ats, vacancy):
 APPLICANTS_PER_PAGE = 15
 
 
+def _applicant_job_label(job):
+    return job.title + (" (Archived)" if job.status == "Archived" else "")
+
+
 def select_applicant_job(ats):
     vacancies = {job.id: job for job in ats.vacancies.list()}
     if not vacancies:
         st.info("Create a job before uploading CVs.")
-        return None
+        return vacancies, None
     key = "applicant_job_choice"
     target = st.session_state.pop("applicant_job_target", None)
     if target in vacancies:
         st.session_state[key] = target
-    elif st.session_state.get(key) not in vacancies:
-        requested = st.session_state.get("workspace_job_id")
-        st.session_state[key] = requested if requested in vacancies else next(iter(vacancies))
+    elif st.session_state.get(key) not in vacancies and st.session_state.get(key) is not None:
+        st.session_state[key] = None
     with st.container(width=480):
         job_id = st.selectbox(
-            "Job", list(vacancies), key=key,
-            format_func=lambda value: vacancies[value].title + (
-                " (Archived)" if vacancies[value].status == "Archived" else ""
-            ),
+            "Job", [None, *vacancies], key=key,
+            format_func=lambda value: _applicant_job_label(vacancies[value])
+            if value is not None else "All jobs",
         )
-    st.session_state.workspace_job_id = job_id
-    return vacancies[job_id]
+    if job_id is not None:
+        st.session_state.workspace_job_id = job_id
+    return vacancies, vacancies.get(job_id)
 
 
-def candidates(ats, vacancy=None):
-    if vacancy is None:
-        vacancy = select_applicant_job(ats)
-    if vacancy is None:
+def candidates(ats, vacancy=None, *, vacancies=None):
+    if vacancies is None:
+        if vacancy is None:
+            vacancies, vacancy = select_applicant_job(ats)
+        else:
+            vacancies = {vacancy.id: vacancy}
+    if not vacancies:
         return
-    if vacancy.status == "Active":
-        key = f"applicant_upload_{vacancy.id}"
+    scope = vacancy.id if vacancy else "all"
+    all_applications = ats.applications.list(vacancy.id if vacancy else None)
+    active = {job.id: job for job in vacancies.values() if job.status == "Active"}
+    if vacancy and vacancy.status == "Archived":
+        st.info("This job is archived. You can view existing applications, but not upload CVs.")
+    elif active:
         upload = st.expander(
-            "Upload CVs", key=key, on_change="rerun",
-            expanded=not ats.applications.list(vacancy.id),
+            "Upload CVs", key=f"applicant_upload_{scope}", on_change="rerun",
+            expanded=not all_applications,
         )
         if upload.open:
             with upload:
-                _upload(ats, vacancy)
-    else:
-        st.info("This job is archived. You can view existing applications, but not upload CVs.")
-    _applications(ats, vacancy)
+                upload_job = vacancy
+                if upload_job is None:
+                    upload_job_id = st.selectbox(
+                        "Job to upload to", list(active), index=None, key="applicant_upload_job",
+                        format_func=lambda value: _applicant_job_label(active[value]),
+                    )
+                    upload_job = active.get(upload_job_id)
+                if upload_job:
+                    _upload(ats, upload_job)
+    _applications(ats, all_applications, scope)
 
 
 def _upload(ats, vacancy):
@@ -390,20 +407,24 @@ def _upload(ats, vacancy):
         f"PDF or DOCX · up to {MAX_UPLOAD_BATCH} files · "
         f"{ats.storage.max_bytes // 1024**2} MB per file"
     )
-    existing = ats.candidates.list()
     chosen = None
-    if existing:
-        options = st.expander(
-            "Attach to an existing applicant", key=f"attach_existing_cv_{vacancy.id}",
-            on_change="rerun",
-        )
-        if options.open:
-            with options:
+    options = st.expander(
+        "Attach to an existing applicant", key=f"attach_existing_cv_{vacancy.id}",
+        on_change="rerun",
+    )
+    if options.open:
+        with options:
+            labels = _existing_applicant_labels(ats.applications.list())
+            if labels:
                 chosen = st.selectbox(
-                    "Applicant", existing, index=None,
-                    format_func=lambda c: c.display_name or c.reference,
+                    "Applicant", list(labels), index=None, format_func=labels.__getitem__,
                     key=f"attach_candidate_{vacancy.id}",
+                    help="Leave blank to create a separate applicant for each CV.",
                 )
+                if chosen is not None:
+                    st.text(f"New CVs will be attached to {labels[chosen]}.")
+            else:
+                st.caption("No applicants with CVs yet.")
     generation = st.session_state.get("upload_generation", 0)
     files = st.file_uploader(
         "Choose CV files",
@@ -418,7 +439,7 @@ def _upload(ats, vacancy):
         with st.spinner("Validating and storing CVs…"):
             prepared = [(file.name, file.getvalue()) for file in files]
             results = ats.documents.upload_batch(
-                vacancy.id, prepared, chosen.id if chosen else None
+                vacancy.id, prepared, chosen
             )
         st.session_state[f"upload_results_{vacancy.id}"] = [r.model_dump() for r in results]
         st.session_state.upload_generation = generation + 1
@@ -444,42 +465,63 @@ def _select_application(key, application_id):
     st.session_state.scroll_to_applicant_detail = True
 
 
-def _open_cv_review(vacancy_id, document_id):
-    st.session_state[f"hr_review_cv_{vacancy_id}"] = document_id
-    st.session_state[f"hr_review_search_{vacancy_id}"] = ""
+def _open_cv_review(scope, document_id):
+    st.session_state[f"hr_review_cv_{scope}"] = document_id
+    st.session_state[f"hr_review_search_{scope}"] = ""
     st.session_state.candidate_workspace_tab = "Review CVs"
 
 
 def _applicant_name(application):
-    if application.candidate.display_name:
-        return application.candidate.display_name
+    if name := (application.candidate.display_name or "").strip():
+        return name
     if application.documents:
         return application.documents[0].original_filename
-    return application.candidate.reference
+    return "Unnamed applicant"
 
 
-def _applications(ats, vacancy):
-    page_key = f"applicant_list_page_{vacancy.id}"
-    chosen_key = f"applicant_selected_{vacancy.id}"
+def _existing_applicant_labels(applications):
+    by_applicant = {}
+    for app in applications:
+        if app.status == "Uploaded" and app.documents:
+            by_applicant.setdefault(app.candidate_id, app)
+    names = {key: _applicant_name(app) for key, app in by_applicant.items()}
+    duplicates = Counter(name.casefold() for name in names.values())
+    labels = {
+        key: (
+            f"{name} · {by_applicant[key].vacancy.title}"
+            if duplicates[name.casefold()] > 1 else name
+        )
+        for key, name in names.items()
+    }
+    duplicate_labels = Counter(label.casefold() for label in labels.values())
+    return {
+        key: f"{label} · {by_applicant[key].candidate.reference}"
+        if duplicate_labels[label.casefold()] > 1 else label
+        for key, label in sorted(labels.items(), key=lambda pair: pair[1].casefold())
+    }
+
+
+def _applications(ats, all_applications, scope):
+    page_key = f"applicant_list_page_{scope}"
+    chosen_key = f"applicant_selected_{scope}"
     heading, search_col, status_col = st.columns([1.3, 2, 1], vertical_alignment="center")
     heading.subheader("Applications")
     search = search_col.text_input(
         "Search applicants", placeholder="Search applicants or CVs…", label_visibility="collapsed",
-        key=f"applicant_search_{vacancy.id}",
+        key=f"applicant_search_{scope}",
         on_change=_set_applicant_value, args=(page_key, 1),
     ).strip().casefold()
     status = status_col.selectbox(
         "Application status", ["Uploaded", "Removed", "All"],
-        key=f"applicant_status_{vacancy.id}", label_visibility="collapsed",
+        key=f"applicant_status_{scope}", label_visibility="collapsed",
         on_change=_set_applicant_value, args=(page_key, 1),
     )
-    all_applications = ats.applications.list(vacancy.id)
     applications = [
         app for app in all_applications
         if (status == "All" or app.status == status)
         and search in (
             f"{app.id} {app.candidate.reference} {app.candidate.display_name or ''} "
-            f"{app.candidate.email or ''} "
+            f"{app.candidate.email or ''} {app.vacancy.title} "
             f"{' '.join(doc.original_filename for doc in app.documents)}"
         ).casefold()
     ]
@@ -506,9 +548,11 @@ def _applications(ats, vacancy):
             with st.container(key=f"ats_applicant_row_{app.id}"):
                 name, state, count, action = st.columns(layout, vertical_alignment="center")
                 primary = escape(_applicant_name(app))
+                context = " · ".join(filter(None, (
+                    app.vacancy.title if scope == "all" else None, app.candidate.email,
+                )))
                 secondary = (
-                    f'<div class="job-directory-meta">{escape(app.candidate.email)}</div>'
-                    if app.candidate.email else ""
+                    f'<div class="job-directory-meta">{escape(context)}</div>' if context else ""
                 )
                 name.html(f'<div class="job-directory-title">{primary}</div>{secondary}')
                 color = "green" if app.status == "Uploaded" else "gray"
@@ -526,13 +570,13 @@ def _applications(ats, vacancy):
     )
     if page_count > 1:
         with controls.container(horizontal=True, horizontal_alignment="right"):
-            st.button("Previous", key=f"applicants_prev_{vacancy.id}", disabled=page == 1,
+            st.button("Previous", key=f"applicants_prev_{scope}", disabled=page == 1,
                       on_click=_set_applicant_value, args=(page_key, page - 1))
             st.caption(f"{page} of {page_count}")
-            st.button("Next", key=f"applicants_next_{vacancy.id}", disabled=page == page_count,
+            st.button("Next", key=f"applicants_next_{scope}", disabled=page == page_count,
                       on_click=_set_applicant_value, args=(page_key, page + 1))
     with st.container(border=True, key="ats_applicant_detail"):
-        _application_details(ats, vacancy, application)
+        _application_details(ats, application.vacancy, application, scope)
 
     if st.session_state.pop("scroll_to_applicant_detail", False):
         st.html(
@@ -544,8 +588,10 @@ def _applications(ats, vacancy):
         )
 
 
-def _application_details(ats, vacancy, application):
+def _application_details(ats, vacancy, application, scope):
     st.html(f'<h3 class="ats-cv-title">{escape(_applicant_name(application))}</h3>')
+    if scope == "all":
+        st.caption(vacancy.title)
     pipeline_by_cv = {}
     if application.status == "Uploaded":
         _, items = ats.pipeline.overview(vacancy.id)
@@ -575,7 +621,7 @@ def _application_details(ats, vacancy, application):
             if application.status == "Uploaded":
                 st.button(
                     "Review CV", key=f"review_application_cv_{document.id}",
-                    on_click=_open_cv_review, args=(vacancy.id, document.id),
+                    on_click=_open_cv_review, args=(scope, document.id),
                 )
                 try:
                     filename, data, kind = ats.documents.download(document.id)

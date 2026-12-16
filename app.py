@@ -78,12 +78,13 @@ except ATSError as exc:
 
 def applicant_workspace(ats):
     st.title("Applicants")
-    job = select_applicant_job(ats)
-    if job is None:
+    vacancies, job = select_applicant_job(ats)
+    if not vacancies:
         return
+    scope = job.id if job else "all"
     # Keep filters and selections when the other tab is active.
     for prefix in ("applicant_search", "applicant_status", "hr_review_search", "hr_review_cv"):
-        key = f"{prefix}_{job.id}"
+        key = f"{prefix}_{scope}"
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
     current = st.session_state.get("candidate_workspace_tab")
@@ -95,10 +96,10 @@ def applicant_workspace(ats):
     )
     if applications.open:
         with applications:
-            candidates(ats, job)
+            candidates(ats, job, vacancies=vacancies)
     if review.open:
         with review:
-            candidate_review(ats, job)
+            candidate_review(ats, job, vacancies=vacancies)
 
 
 def models(ats):
