@@ -702,16 +702,20 @@ def _result_detail(ats, row, item, score):
     )
     if match.open:
         with match:
-            if row["Status"] != "Scored":
-                st.caption(row["Stage"])
             if score is None:
-                st.info("Match details will appear after scoring.")
-            elif review is None:
-                _matches(ats, score)
+                with st.container(key="ats_empty_match", gap="small"):
+                    if row["Status"] != "Scored":
+                        st.caption(row["Stage"])
+                    st.info("Match details will appear after scoring.")
             else:
-                _reviewed_matches(review)
-                with st.expander("Original automated evidence (before HR review)"):
+                if row["Status"] != "Scored":
+                    st.caption(row["Stage"])
+                if review is None:
                     _matches(ats, score)
+                else:
+                    _reviewed_matches(review)
+                    with st.expander("Original automated evidence (before HR review)"):
+                        _matches(ats, score)
     if extracted.open:
         with extracted:
             profiles = ats.profiles.list(document_id=document_id)
