@@ -469,17 +469,22 @@ def _applications(ats, all_applications, scope):
                     help=f"View {_applicant_name(app)}", width="stretch",
                     on_click=_select_application, args=(chosen_key, app.id),
                 )
-    count_col, controls = st.columns([3, 2], vertical_alignment="center")
-    count_col.caption(
-        f"Showing {start + 1}–{start + len(visible)} of {len(applications)} applications"
-    )
-    if page_count > 1:
-        with controls.container(horizontal=True, horizontal_alignment="right"):
-            st.button("Previous", key=f"applicants_prev_{scope}", disabled=page == 1,
-                      on_click=_set_applicant_value, args=(page_key, page - 1))
-            st.caption(f"{page} of {page_count}")
-            st.button("Next", key=f"applicants_next_{scope}", disabled=page == page_count,
-                      on_click=_set_applicant_value, args=(page_key, page + 1))
+    with st.container(
+        key="ats_applicants_pagination", horizontal=True,
+        horizontal_alignment="distribute", vertical_alignment="center",
+    ):
+        st.caption(
+            f"Showing {start + 1}–{start + len(visible)} of {len(applications)} applications",
+            width="content",
+        )
+        if page_count > 1:
+            with st.container(horizontal=True, vertical_alignment="center", width="content",
+                              wrap=False):
+                st.button("Previous", key=f"applicants_prev_{scope}", disabled=page == 1,
+                          on_click=_set_applicant_value, args=(page_key, page - 1))
+                st.caption(f"{page} of {page_count}", width="content", wrap=False)
+                st.button("Next", key=f"applicants_next_{scope}", disabled=page == page_count,
+                          on_click=_set_applicant_value, args=(page_key, page + 1))
     with st.container(border=True, key="ats_applicant_detail"):
         _application_details(ats, application.vacancy, application, scope)
 
