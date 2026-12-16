@@ -739,6 +739,52 @@ def test_manual_quote_issue_can_be_fixed_or_removed_in_place(ats, fix):
     assert not app.button(key=f"approve_{draft_id}").disabled
 
 
+def test_cv_diagnostics_are_only_shown_in_troubleshooting_logs(
+    ats, vacancy, pdf, monkeypatch,
+):
+    import streamlit as st
+
+    from job_hire_ai.services.candidate_profile_service import CandidateProfileService
+
+    assert ats.documents.upload_batch(vacancy.id, [("sample.pdf", pdf)])[0].success
+    _, items = ats.pipeline.overview(vacancy.id)
+    document_id = items[0]["CV"]
+    warning = "PARTIAL DETERMINISTIC EXTRACTION: synthetic diagnostic"
+    profile = SimpleNamespace(
+        warnings=[warning], reviews=[],
+        original_extraction={"technical_skills": [{"name": "Java"}]},
+    )
+    monkeypatch.setattr(
+        CandidateProfileService, "list",
+        lambda self, vacancy_id=None, document_id=None: [profile],
+    )
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    monkeypatch.setenv("ATS_WORKER_STARTED", "1")
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_jobs").click().run()
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    app.session_state[f"ats_cv_tabs_{document_id}"] = "CV Summary"
+    app.run()
+    assert any("This summary may be incomplete" in h.proto.body for h in app.get("html"))
+    assert not any(e.label == "Technical details" for e in app.expander)
+    assert not app.toggle and not app.json
+
+    app.sidebar.button(key="nav_troubleshooting").click().run()
+    app.session_state.troubleshooting_tab = "Logs"
+    app.run()
+    app.session_state.cv_extraction_diagnostics_open = True
+    app.run()
+    cv = app.selectbox(key=f"diagnostic_cv_{vacancy.id}")
+    assert cv.value is None
+    cv.set_value(document_id).run()
+    assert not app.exception and not app.json
+    app.toggle(key=f"diagnostic_cv_raw_{document_id}").set_value(True).run()
+    assert not app.exception
+    assert any(warning in w.value for w in app.text)
+    assert app.json
+
+
 def test_scoring_history_moves_to_logs_and_shows_changes_read_only(ats, vacancy, monkeypatch):
     import streamlit as st
 

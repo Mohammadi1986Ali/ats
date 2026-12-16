@@ -6,6 +6,7 @@ import streamlit as st
 
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai_ui import _literal
+from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_warnings
 from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
@@ -176,6 +177,42 @@ def troubleshooting_logs(ats):
     if panel.open:
         with panel:
             _scoring_history(ats, jobs_by_id[job_id])
+
+
+    cv_panel = st.expander(
+        "CV extraction diagnostics", key="cv_extraction_diagnostics_open", on_change="rerun",
+    )
+    if cv_panel.open:
+        with cv_panel:
+            _cv_extraction_diagnostics(ats, job_id)
+
+
+def _cv_extraction_diagnostics(ats, job_id):
+    _, items = ats.pipeline.overview(job_id)
+    cvs = {item["CV"]: item["Filename"] for item in items}
+    if not cvs:
+        st.info("No CVs have been uploaded for this job.")
+        return
+    document_id = st.selectbox(
+        "CV", list(cvs), index=None, key=f"diagnostic_cv_{job_id}",
+        format_func=lambda value: f"{cvs[value]} · CV {value}",
+    )
+    if document_id is None:
+        return
+    profiles = ats.profiles.list(document_id=document_id)
+    if not profiles:
+        st.info("No extraction record is available for this CV yet.")
+        return
+    profile = profiles[0]
+    payload = ats.profiles.effective(profile)
+    warnings = cv_summary_warnings(payload, profile.warnings or ())
+    notes = "".join(f"<li>{escape(note)}</li>" for note in cv_diagnostic_notes(warnings))
+    st.html(f"<ul>{notes}</ul>")
+    if st.toggle("Show raw diagnostics", key=f"diagnostic_cv_raw_{document_id}"):
+        if warnings:
+            st.text("\n".join(warnings))
+        st.caption("Extracted profile data")
+        st.json(payload, expanded=False)
 
 
 def _version_status(configuration, current_hash):
