@@ -34,6 +34,7 @@ def test_job_results_use_latest_matching_scope_and_keep_zero_scores():
     assert filter_results(results, " candidate_1 ", "Weak") == results[:1]
     assert filter_results(results, "101", "Scored") == results[:1]
     assert filter_results(results, "candidate_1", "Queued") == []
+    assert filter_results(results, "", "Processing") == results[1:]
 
 
 def test_dashboard_explains_waits_and_failures_without_counting_hr_review():

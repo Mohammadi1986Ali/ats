@@ -776,6 +776,70 @@ def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypat
     st.cache_resource.clear()
 
 
+@pytest.mark.parametrize("entry", ["Jobs", "Applicants"])
+def test_failed_cv_opens_monitor_filtered_to_the_exact_cv(
+    ats, vacancy, pdf, docx, monkeypatch, entry,
+):
+    import streamlit as st
+
+    from job_hire_ai.services.pipeline_service import PipelineService
+
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    monkeypatch.setenv("ATS_WORKER_STARTED", "1")
+    other = ats.vacancies.create(VacancyInput(title="Other job", description="Other requirements"))
+    assert all(r.success for r in ats.documents.upload_batch(
+        vacancy.id, [("failed.pdf", pdf), ("pending.docx", docx)],
+    ))
+    assert ats.documents.upload_batch(other.id, [("failed.pdf", pdf)])[0].success
+    _, items = ats.pipeline.overview(vacancy.id)
+    failed = next(item for item in items if item["Filename"] == "failed.pdf")
+    document_id = failed["CV"]
+    original_overview = PipelineService.overview
+    message = "Synthetic pipeline error"
+
+    def overview(service, vacancy_id=None):
+        summary, rows = original_overview(service, vacancy_id)
+        for item in rows:
+            if item["CV"] == document_id:
+                item.update(TEXT_EXTRACTION="FAILED", TEXT_EXTRACTION_error=message)
+        return summary, rows
+
+    monkeypatch.setattr(PipelineService, "overview", overview)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_jobs").click().run()
+    app.button(key=f"jobs_view_{vacancy.id}").click().run()
+    if entry == "Jobs":
+        assert any("Processing" in caption for caption in app.radio[0].proto.captions)
+        app.radio(key=f"ats_cv_radio_{vacancy.id}").set_value(document_id).run()
+        key = f"candidate_pipeline_{document_id}"
+    else:
+        app.button(key=f"upload_{vacancy.id}").click().run()
+        key = f"application_pipeline_{document_id}"
+        if not any(button.key == key for button in app.button):
+            selection = next(w for w in app.selectbox if w.label == "View application")
+            selection.set_value(next(
+                a for a in ats.applications.list(vacancy.id) if a.id == failed["Application"]
+            )).run()
+        assert any("failed.pdf · Failed" == section.label for section in app.expander)
+    assert not app.exception
+    assert not any(message in error.value for error in app.error)
+    app.button(key=key).click().run()
+    assert not app.exception
+    assert app.title[0].value == "Troubleshooting"
+    assert app.selectbox(key="pipeline_monitor_job").value == vacancy.id
+    assert any("Showing stages for" in w.value and "failed" in w.value for w in app.caption)
+    assert len([w for w in app.get("html") if 'class="ats-monitor-primary"' in w.value]) == 6
+    assert not any("pending.docx" in w.value for w in app.get("html"))
+    app.button(key=f"pipeline_view_details_{document_id}_0").click().run()
+    assert not app.exception
+    assert any(message in w.value for w in app.get("html"))
+    app.button(key="pipeline_clear_cv").click().run()
+    assert not app.exception
+    assert any("pending.docx" in w.value for w in app.get("html"))
+    st.cache_resource.clear()
+
+
 def test_pipeline_monitor_opens_full_details_for_the_clicked_stage(ats, monkeypatch):
     from html import escape
 

@@ -20,12 +20,13 @@ from job_hire_ai.dashboard_charts import (
 from job_hire_ai.dashboard_view import (
     EVIDENCE_LABELS,
     candidate_results,
+    cv_processing_label,
     filter_results,
-    stage_details,
 )
 from job_hire_ai.errors import ATSError
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.services.criteria_service import description_hash
+from job_hire_ai.troubleshooting_ui import open_pipeline_monitor
 
 CHART_BLUE = "#378add"
 CHART_AMBER = "#ef9f27"
@@ -42,14 +43,14 @@ CLASSIFICATIONS = {
 STATUSES = {
     "Active": ("green", "Active"),
     "Archived": ("gray", "Archived"),
-    "Scored": ("green", "Completed"),
-    "Running": ("blue", "Processing"),
-    "Queued": ("amber", "Queued"),
+    "Scored": ("green", cv_processing_label("Scored")),
+    "Running": ("blue", cv_processing_label("Running")),
+    "Queued": ("blue", cv_processing_label("Queued")),
     "Waiting": ("amber", "Waiting"),
     "Failed": ("alert", "Failed"),
 }
 RESULT_FILTERS = (
-    "All CVs", "Scored", *CLASSIFICATIONS, "Queued", "Running", "Waiting", "Failed",
+    "All CVs", "Scored", *CLASSIFICATIONS, "Processing", "Waiting", "Failed",
 )
 PAGE_SIZE = 5
 JOBS_PER_PAGE = 10
@@ -661,6 +662,11 @@ def _result_detail(ats, row, item, score):
         f'<div><dt>Classification</dt><dd>{badge}</dd></div>'
         f'<div><dt>Status</dt><dd>{_status(row["Status"])}</dd></div></dl>'
     )
+    if row["Status"] == "Failed" and st.button(
+        "View details", key=f"candidate_pipeline_{document_id}", icon=":material/arrow_forward:",
+        help="Open Pipeline Monitor for this CV",
+    ):
+        open_pipeline_monitor(item["Job ID"], document_id)
     match, extracted, original = st.tabs(
         ["Match Details", "CV Summary", "Original CV"],
         key=f"ats_cv_tabs_{document_id}", on_change="rerun",
@@ -669,9 +675,6 @@ def _result_detail(ats, row, item, score):
         with match:
             if row["Status"] != "Scored":
                 st.caption(row["Stage"])
-                for stage in stage_details(item):
-                    if stage["Details"] and stage["Status"] == "Failed":
-                        st.error(stage["Details"])
             if score is None:
                 st.info("Match details will appear after scoring.")
             elif review is None:

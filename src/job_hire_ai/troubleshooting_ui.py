@@ -17,15 +17,33 @@ MONITOR_STATUS_COLORS = {
 }
 
 
+def open_pipeline_monitor(job_id, document_id):
+    st.session_state.navigation = "Troubleshooting"
+    st.session_state.troubleshooting_tab = "Pipeline Monitor"
+    st.session_state.pipeline_monitor_target = (job_id, document_id)
+    st.rerun()
+
+
 @st.fragment(run_every=timedelta(seconds=4))
 def pipeline_monitor(ats):
     st.subheader("Pipeline Monitor")
     vacancies = {job.id: job.title for job in ats.vacancies.list()}
     job_id = st.selectbox(
         "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
-        key="pipeline_monitor_job", on_change=_monitor_page, args=(1,),
+        key="pipeline_monitor_job", on_change=_clear_monitor_cv,
     )
     _, items = ats.pipeline.overview(job_id)
+    target = st.session_state.get("pipeline_monitor_cv")
+    if target is not None:
+        items = [item for item in items if item["CV"] == target]
+        if items:
+            st.caption(f"Showing stages for {_literal(items[0]['Filename'])}")
+        if st.button("Show all CVs", key="pipeline_clear_cv"):
+            _clear_monitor_cv()
+            st.rerun()
+        if not items:
+            st.info("This CV is no longer available in the pipeline.")
+            return
     if not items:
         st.info("Pipeline activity will appear after you upload CVs.")
         return
@@ -90,6 +108,11 @@ def pipeline_monitor(ats):
 
 def _monitor_page(page):
     st.session_state.pipeline_monitor_page = page
+
+
+def _clear_monitor_cv():
+    st.session_state.pop("pipeline_monitor_cv", None)
+    _monitor_page(1)
 
 
 @st.dialog("Stage details")
@@ -278,6 +301,10 @@ def _scoring_details_json(configuration):
 
 
 def troubleshooting_workspace(ats):
+    if target := st.session_state.pop("pipeline_monitor_target", None):
+        st.session_state.pipeline_monitor_job, st.session_state.pipeline_monitor_cv = target
+        st.session_state.pipeline_monitor_only_messages = False
+        _monitor_page(1)
     st.title("Troubleshooting")
     connection, monitor, logs = st.tabs(
         ["Model connection", "Pipeline Monitor", "Logs"],
@@ -294,3 +321,11 @@ def troubleshooting_workspace(ats):
     if logs.open:
         with logs:
             troubleshooting_logs(ats)
+    if target:
+        st.html(
+            """<script>requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0);
+                window.scrollTo(0, 0);
+            }));</script>""",
+            unsafe_allow_javascript=True,
+        )

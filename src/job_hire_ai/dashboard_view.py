@@ -25,6 +25,12 @@ EVIDENCE_LABELS = {
 }
 
 
+def cv_processing_label(state):
+    return {"Queued": "Processing", "Running": "Processing", "Scored": "Complete"}.get(
+        state, state,
+    )
+
+
 def processing_state(item, has_score, criteria_ready):
     for raw_status in ("FAILED", "RUNNING", "PENDING"):
         for stage in AUTOMATIC_STAGES:
@@ -103,7 +109,9 @@ def filter_results(results, query, selection):
     query = query.strip().casefold()
     return [
         row for row in results
-        if (selection == "All CVs" or selection in {row["Status"], row["Classification"]})
+        if (selection == "All CVs" or selection in {
+            row["Status"], cv_processing_label(row["Status"]), row["Classification"],
+        })
         and any(query in str(row.get(field, "")).casefold() for field in (
             "Filename", "CV ID", "Application", "Candidate name", "Verified requirements",
         ))

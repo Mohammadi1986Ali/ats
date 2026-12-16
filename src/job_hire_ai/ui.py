@@ -10,11 +10,13 @@ from pydantic import ValidationError
 from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
 from job_hire_ai.dashboard_ui import job_status_badge, open_job_page, render_job_details
+from job_hire_ai.dashboard_view import cv_processing_label, processing_state
 from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.criteria_service import description_hash
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
+from job_hire_ai.troubleshooting_ui import open_pipeline_monitor
 
 
 def vacancy_label(v):
@@ -480,9 +482,23 @@ def _applications(ats, vacancy):
         applications,
         format_func=lambda a: f"Application {a.id} · {a.candidate.reference}",
     )
+    pipeline_by_cv = {}
+    if application.status == "Uploaded":
+        _, items = ats.pipeline.overview(vacancy.id)
+        pipeline_by_cv = {item["CV"]: item for item in items}
     for document in application.documents:
-        with st.expander(document.original_filename, expanded=len(application.documents) == 1):
+        label = document.original_filename
+        state = None
+        if item := pipeline_by_cv.get(document.id):
+            state, _ = processing_state(item, item.get("SCORING") == "COMPLETED", True)
+            label = f"{label} · {cv_processing_label(state)}"
+        with st.expander(label, expanded=len(application.documents) == 1):
             st.caption(f"CV {document.id} · {document.file_type.upper()}")
+            if state == "Failed" and st.button(
+                "View details", key=f"application_pipeline_{document.id}",
+                icon=":material/arrow_forward:", help="Open Pipeline Monitor for this CV",
+            ):
+                open_pipeline_monitor(vacancy.id, document.id)
             if document.text_extraction_status == "Unavailable":
                 st.warning("No extractable text. This document may be scanned; OCR is unavailable.")
             if application.status == "Uploaded":
