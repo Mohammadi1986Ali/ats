@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
-from job_hire_ai.dashboard_ui import job_status_badge, open_job_page, render_job_details
+from job_hire_ai.dashboard_ui import job_listing_badges, open_job_page, render_job_details
 from job_hire_ai.dashboard_view import cv_processing_label, processing_state
 from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_form_ui import clear_form_widgets, form_state, job_criteria_editor
@@ -161,6 +161,9 @@ def jobs(ats):
         st.info("No jobs match your search." if query else "No archived jobs.")
         return
     counts = ats.applications.applicant_counts()
+    criteria_ready = ats.criteria.current_approved_job_ids(
+        job for job in visible if job.status == "Active"
+    )
     layout = [4, 1.25, 1.25, 2.75]
     with st.container(border=True, key="ats_job_directory"):
         with st.container(key="job_directory_header"):
@@ -177,7 +180,7 @@ def jobs(ats):
                     f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div>'
                 )
                 active = job.status == "Active"
-                state.html(job_status_badge(job.status))
+                state.html(job_listing_badges(job.status, job.id in criteria_ready))
                 count = counts.get(job.id, 0)
                 count_label = "applicant" if count == 1 else "applicants"
                 applicants.html(

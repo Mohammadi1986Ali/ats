@@ -980,3 +980,32 @@ def test_hr_can_enter_valid_criteria_without_an_ai_suggestion(ats):
     assert not app.exception and not app.error
     job, = ats.vacancies.list()
     assert ats.job_matching.ready(job.id)
+
+
+@pytest.mark.parametrize("view", ["jobs", "dashboard"])
+def test_job_lists_show_scoring_readiness_without_changing_lifecycle(ats, vacancy, view):
+    values = VacancyInput(title="Ready job", description="Required: Redis.")
+    required = CriterionInput(
+        name="Redis", category="Technical skills", description="Redis", requirement_type="REQUIRED",
+        weight=100, source_excerpt="Required: Redis.", display_order=1,
+    )
+    ready = ats.vacancies.publish(values, [required])
+    archived = ats.vacancies.create(VacancyInput(title="Archived job", description="No criteria."))
+    ats.vacancies.set_status(archived.id, "Archived")
+
+    def labels(app):
+        return [w.proto.body for w in app.get("html") if "ats-job-listing-status" in w.proto.body]
+
+    app = page(ats, view)
+    rows = labels(app)
+    assert len(rows) == 3
+    needs, = [row for row in rows if "Needs criteria" in row]
+    assert ">Active<" in needs
+    assert any(">Archived<" in row and "Needs criteria" not in row for row in rows)
+    # An approval for an earlier description must not hide a job's readiness warning.
+    ats.vacancies.edit(
+        ready.id, VacancyInput(title=ready.title, description="Required: Redis and Java."),
+    )
+    app.run()
+    assert sum("Needs criteria" in row for row in labels(app)) == 2
+    assert {job.id for job in ats.vacancies.list("Active")} == {vacancy.id, ready.id}

@@ -264,7 +264,7 @@ div[data-testid="stMetric"] {
 
 /* Job table structure only. */
 .st-key-ats_jobs_panel {
-    --job-fields: minmax(0, 3fr) minmax(4.5rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
+    --job-fields: minmax(0, 3fr) minmax(6.3rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
     --job-actions: minmax(11rem, 1.4fr);
     container: ats-jobs / inline-size;
     padding: 0;
@@ -337,6 +337,13 @@ div[data-testid="stMetric"] {
     font-weight: 400;
     line-height: 1.28;
     white-space: nowrap;
+}
+
+.ats-job-listing-status {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .22rem .35rem;
 }
 
 /* Semantic result colors only. */
@@ -697,7 +704,7 @@ div[data-testid="stMetric"] {
 
 /* One grid for the Jobs directory headings and entries. */
 .st-key-ats_job_directory {
-    --job-directory-columns: minmax(0, 1fr) 4.7rem 5.3rem 12rem;
+    --job-directory-columns: minmax(0, 1fr) 6.3rem 5.3rem 12rem;
     container: ats-job-directory / inline-size;
     padding: 0;
     gap: 0;

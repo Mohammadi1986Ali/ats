@@ -170,12 +170,14 @@ def _overview(ats, jobs):
     for score in scores:
         scores_by_job[score.vacancy_id].append(score)
 
+    criteria_ready = ats.criteria.current_approved_job_ids(jobs)
     summaries = {}
     review_rows = []
     dates = []
     for job in jobs:
         results, snapshots = candidate_results(
-            job, by_job[job.id], scores_by_job[job.id], criteria_ready=True, reviewed=reviewed,
+            job, by_job[job.id], scores_by_job[job.id],
+            criteria_ready=job.id in criteria_ready, reviewed=reviewed,
         )
         summaries[job.id] = _summary(results)
         review_rows.extend(
@@ -216,7 +218,7 @@ def _overview(ats, jobs):
     if not jobs:
         st.info("Create a job and add its description to start reviewing CVs.")
     elif matching:
-        _jobs_table(matching, summaries)
+        _jobs_table(matching, summaries, criteria_ready)
     else:
         st.info("No jobs match your filters.")
 
@@ -251,6 +253,13 @@ def _literal_markdown(text):
 def job_status_badge(status):
     color, label = STATUSES[status]
     return f'<span class="ats-job-status ats-{color}">{escape(label)}</span>'
+
+
+def job_listing_badges(status, scoring_ready):
+    badges = job_status_badge(status)
+    if status == "Active" and not scoring_ready:
+        badges += '<span class="ats-job-status ats-amber">Needs criteria</span>'
+    return f'<span class="ats-job-listing-status">{badges}</span>'
 
 
 def _status(status):
@@ -398,7 +407,7 @@ def _select_review_target(job_id, results, candidates_label):
     return True
 
 
-def _jobs_table(jobs, summaries):
+def _jobs_table(jobs, summaries, criteria_ready):
     page_key = "dashboard_job_page"
     page_count = (len(jobs) + JOBS_PER_PAGE - 1) // JOBS_PER_PAGE
     page = min(st.session_state.get(page_key, 1), page_count)
@@ -416,11 +425,12 @@ def _jobs_table(jobs, summaries):
                 scored, total = summary["scored"], summary["total"]
                 percent = round(100 * scored / total) if total else 0
                 department = f" · {job.department}" if job.department else ""
+                badges = job_listing_badges(job.status, job.id in criteria_ready)
                 st.html(
                     '<div class="ats-job-grid ats-job-data">'
                     f'<div><div class="job-directory-title">{escape(job.title)}</div>'
                     f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div></div>'
-                    f'<span data-label="Status">{job_status_badge(job.status)}</span>'
+                    f'<span data-label="Status">{badges}</span>'
                     f'<strong data-label="CVs">{total:,}</strong>'
                     f'<div data-label="Scoring"><span>{scored:,} of {total:,}</span>'
                     f'{_bar(percent, "CV scoring progress")}</div></div>'
