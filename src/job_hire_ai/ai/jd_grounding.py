@@ -100,6 +100,27 @@ def _literal_list(text):
     return []
 
 
+_GENERIC_LABELS = TECH_LABELS | {category.value.casefold() for category in Category}
+
+
+def without_redundant_category_rows(criteria, description):
+    """Drop a category label only when the same literal skill is already represented."""
+    rows = list(criteria)
+    specific = set()
+    for row in rows:
+        terms = _literal_list(row.source_excerpt)
+        if (len(terms) == 1 and priority(row.source_excerpt) is not None
+                and row.name.strip().casefold() == terms[0].casefold()
+                and verify_evidence(row.source_excerpt, description) == "VERIFIED"):
+            specific.add(row.source_excerpt.strip().casefold())
+    return [
+        row for row in rows
+        if not (row.name.strip().casefold() in _GENERIC_LABELS
+                and row.source_excerpt.strip().casefold() in specific
+                and verify_evidence(row.source_excerpt, description) == "VERIFIED")
+    ]
+
+
 def ground_criteria(criteria, description):
     """Recover clear lists and keep uncertain model proposals in the draft."""
     parts = list(source_parts(description))
@@ -210,4 +231,4 @@ def ground_criteria(criteria, description):
         grounded.append(row)
         represented.add(row.name.casefold())
     grounded.extend(row for name, row in literal.items() if name not in represented)
-    return grounded[:50]
+    return without_redundant_category_rows(grounded, description)[:50]

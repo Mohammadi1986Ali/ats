@@ -48,6 +48,25 @@ def test_bare_list_splits_group_omits_hobby_and_does_not_enable_scoring(ats, quo
     assert not ats.job_matching.ready(vacancy.id)
 
 
+def test_single_skill_category_aliases_are_removed_but_real_experience_is_kept(ats):
+    experience = "Required: 3 years of backend development."
+    description = f"C++\nPython\nGo\n{experience}"
+    mock_rows(
+        ats, proposal("Technical skills", "C++", "C++"),
+        proposal("Professional experience", "Go", "Go").model_copy(
+            update={"category": Category.EXPERIENCE},
+        ),
+        proposal("Professional experience", "3 years of backend development", experience)
+        .model_copy(update={"category": Category.EXPERIENCE}),
+    )
+    rows = ats.job_analysis.suggest_for_form(description)
+    assert {row.name: row.source_excerpt for row in rows} == {
+        "C++": "C++", "Python": "Python", "Go": "Go", "Professional experience": experience,
+    }
+    assert len(rows) == 4
+    assert sum(row.weight for row in rows) == 100
+
+
 def test_separated_skills_have_independent_matching_and_weights(ats, pdf):
     vacancy = ats.vacancies.create(VacancyInput(
         weighting_mode="DEFAULT", title="Software engineer",

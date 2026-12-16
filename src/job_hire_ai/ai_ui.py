@@ -7,7 +7,10 @@ import streamlit as st
 from pydantic import ValidationError
 from sqlalchemy.orm.exc import StaleDataError
 
-from job_hire_ai.ai.jd_grounding import independent_criteria_needed
+from job_hire_ai.ai.jd_grounding import (
+    independent_criteria_needed,
+    without_redundant_category_rows,
+)
 from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
 from job_hire_ai.ai.schemas import Category, CriterionInput, RequirementType, verify_evidence
 from job_hire_ai.errors import ATSError
@@ -181,11 +184,11 @@ def _checklist(ats, vacancy, draft):
     st.caption("Choose what to score. Suggested weights are filled in and can be edited.")
     kept, needs_priority, needs_quote, needs_split = [], [], [], []
     weight_slots = []
-    original = list(draft.criteria)
+    original = without_redundant_category_rows(draft.criteria, vacancy.description)
     for row in original:
         data = criterion_input(row)
         key = f"{prefix}{row.criterion_key}"
-        with st.container(key=key):
+        with st.container(key=key, width=860):
             name_col, priority_col, weight_col = st.columns([3, 5, 2],
                                                             vertical_alignment="center")
             name_col.markdown(_literal(row.name))
@@ -205,24 +208,8 @@ def _checklist(ats, vacancy, draft):
             else:
                 data.requirement_type = RequirementType(choice.upper())
 
-            quote = row.source_excerpt
-            if verify_evidence(quote, vacancy.description) == "VERIFIED":
-                if quote.strip().casefold() != row.name.strip().casefold():
-                    st.caption(f"From the job description: {_literal(quote)}")
-            else:
-                quote = st.text_area(
-                    f"Exact quote for {row.name}", value=quote, key=f"{key}_quote", height=80,
-                    help="Copy the exact words from the job description, or choose Ignore.",
-                )
-                if verify_evidence(quote, vacancy.description) != "VERIFIED":
-                    st.caption(
-                        "This quote doesn’t match the job description. Copy the exact words."
-                    )
-                    needs_quote.append(row.name)
-                if quote != data.source_excerpt:
-                    data.evidence_acknowledged = False
-                    data.acknowledgement_note = ""
-                data.source_excerpt = quote
+            if verify_evidence(row.source_excerpt, vacancy.description) != "VERIFIED":
+                needs_quote.append(row.name)
             if is_absence_criterion(data) or (
                 data.category == Category.TECHNICAL_SKILLS and independent_criteria_needed(
                     data.name, data.description, data.source_excerpt,
@@ -258,9 +245,10 @@ def _checklist(ats, vacancy, draft):
     elif needs_priority:
         message = "Choose a priority for: " + ", ".join(needs_priority) + "."
     elif needs_quote:
-        message = "Paste the exact words from the job description for: " + ", ".join(
-            needs_quote,
-        ) + "."
+        message = (
+            "Couldn’t verify these criteria: " + ", ".join(needs_quote)
+            + ". Choose Ignore or edit them in More scoring options."
+        )
     elif repeated:
         message = "Choose Ignore on duplicate criteria: " + ", ".join(repeated) + "."
     elif needs_split:
@@ -378,7 +366,10 @@ def _clean_records(frame):
 def _editor(ats, vacancy, draft, *, mode_key):
     st.caption("Check each requirement and its quote. Save the draft before approving it.")
     columns = list(CriterionInput.model_fields)
-    records = [criterion_input(c).model_dump(mode="json") for c in draft.criteria]
+    records = [
+        criterion_input(c).model_dump(mode="json")
+        for c in without_redundant_category_rows(draft.criteria, vacancy.description)
+    ]
     frame = pd.DataFrame(records, columns=columns)
     frame["weight"] = pd.array(frame["weight"], dtype="Int64")
     frame["display_order"] = pd.array(frame["display_order"], dtype="Int64")
@@ -429,7 +420,7 @@ def _editor(ats, vacancy, draft, *, mode_key):
         cleaned = _quote_fixes(cleaned, draft, vacancy.description)
     total = sum(row["weight"] or 0 for row in (cleaned or ()))
     st.caption(f"Weights: {total} of 100% assigned.")
-    unsaved = cleaned != records
+    unsaved = cleaned != records or len(records) != len(draft.criteria)
     if records and st.button(
         "Discard unsaved table changes and go back" if unsaved else "Back to review",
         key=f"back_to_review_{draft.id}",

@@ -615,8 +615,44 @@ def test_quick_review_requires_an_exact_quote(ats):
     app.run()
     apply_key = f"apply_quick_criteria_{draft_id}"
     assert app.button(key=apply_key).disabled
-    next(w for w in app.text_area if w.label == "Exact quote for Java").input("Java").run()
+    assert not any(w.label == "Exact quote for Java" for w in app.text_area)
+    assert any("Couldn’t verify these criteria" in w.value for w in app.caption)
+    java = next(w for w in app.segmented_control if w.label == "Priority for Java")
+    java.set_value("Ignore").run()
     assert not app.button(key=apply_key).disabled
+
+
+def test_quick_review_removes_redundant_skill_aliases_from_saved_draft(ats):
+    vacancy = ats.vacancies.create(VacancyInput(
+        title="Software engineer", description="C++\nPython\nGo\nRequired: Java.",
+    ))
+    draft_id = ats.criteria.create_draft(vacancy.id)
+    ats.criteria.save_draft(draft_id, [
+        CriterionInput(
+            name=name, category=category, description=name, source_excerpt=quote,
+            requirement_type="REQUIRED", display_order=index,
+        ).model_dump()
+        for index, (name, category, quote) in enumerate((
+            ("Technical skills", "Technical skills", "C++"),
+            ("Professional experience", "Professional experience", "Go"),
+            ("C++", "Technical skills", "C++"),
+            ("Python", "Technical skills", "Python"),
+            ("Go", "Technical skills", "Go"),
+            ("Java", "Technical skills", "Required: Java."),
+        ), 1)
+    ], 1)
+    app = page(ats, "jobs")
+    open_scoring(app, vacancy)
+    assert [w.label for w in app.segmented_control if w.label.startswith("Priority for ")] == [
+        "Priority for C++", "Priority for Python", "Priority for Go", "Priority for Java",
+    ]
+    assert not any("From the job description" in w.value for w in app.caption)
+    assert len(ats.criteria.get(draft_id).criteria) == 6
+    app.button(key=f"apply_quick_criteria_{draft_id}").click().run()
+    result = ats.criteria.get(draft_id)
+    assert result.status == "APPROVED"
+    assert [row.name for row in result.criteria] == ["C++", "Python", "Go", "Java"]
+    assert sum(row.weight for row in result.criteria) == 100
 
 
 def test_manual_editor_replaces_checklist_without_losing_tentative_choices(ats):
