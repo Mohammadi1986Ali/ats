@@ -8,23 +8,32 @@ def test_quick_scan_keeps_warnings_out_of_the_default_summary():
         "extraction_warnings": [warning],
         "employment_history": [{
             "job_title": "Backend engineer", "employer": "A & B",
-            "start_date": "2021", "currently_employed": True,
+            "start_date": "2021", "currently_employed": True, "claim_status": "UNCERTAIN",
         }],
         "technical_skills": [
             {"name": name, "claim_status": "UNCERTAIN", "uncertainty": "<script>unsafe</script>"}
             for name in ("Java", "Docker", "Git")
         ],
-        "education": [],
+        "education": [{"degree": "MSc", "claim_status": "UNCERTAIN"}],
         "certifications": [],
     }
     warnings = cv_summary_warnings(payload, diagnostics)
     assert warnings == tuple(diagnostics)
     html = cv_summary_html(payload, warnings)
     assert html.index("Quick scan only") < html.index("Work history")
-    assert html.count("Experience and proficiency are not confirmed.") == 1
+    assert "Mentioned in the CV" not in html
+    assert "Check these entries against the original CV" not in html
+    assert html.count("ats-summary-warning") == 1
     assert "A &amp; B" in html and "2021 – Present" in html
     assert "1B MODE" not in html and "technical_skills.0" not in html and "unsafe" not in html
-    assert "Education" not in html and "Certifications" not in html
+    assert "Education" in html and "MSc" in html and "Certifications" not in html
+
+
+def test_fully_uncertain_section_has_one_notice_even_without_extraction_warnings():
+    html = cv_summary_html({"technical_skills": [{"name": "Java", "claim_status": "UNCERTAIN"}]})
+    assert html.count("ats-summary-warning") == 1
+    assert "Mentioned in the CV" not in html
+    assert "Java" in html
 
 
 def test_mixed_section_flags_only_uncertain_entries_and_escapes_text():

@@ -882,12 +882,15 @@ button [data-testid="stMarkdownContainer"] p {
     border: 1px solid var(--ats-border);
     border-radius: var(--ats-tile-radius);
     background: var(--ats-card);
-    padding: .8rem 1rem;
+    padding: .75rem 1rem;
+    text-align: start;
 }
 .ats-cv-summary h4 {
     margin: 0 0 .45rem;
     padding: 0;
     font-size: .95rem;
+    font-weight: 600;
+    line-height: 1.35;
     color: var(--ats-blue-ink);
 }
 .ats-cv-summary .ats-summary-warning {
@@ -896,17 +899,21 @@ button [data-testid="stMarkdownContainer"] p {
     border-color: var(--ats-alert-tint);
 }
 .ats-summary-warning h4 { color: inherit; }
-.ats-cv-summary .ats-summary-warning p { margin: 0; }
-.ats-cv-summary .ats-summary-section-note {
-    margin: 0 0 .45rem;
-    color: var(--ats-muted);
-    font-size: .82rem;
+.ats-cv-summary .ats-summary-warning p {
+    margin: 0;
+    font-size: .875rem;
+    line-height: 1.45;
 }
 .ats-cv-summary :is(.ats-summary-entries, .ats-summary-skills) {
     list-style: none;
     margin: 0;
     padding: 0;
 }
+.ats-summary-entries li {
+    font-size: .9rem;
+    line-height: 1.4;
+}
+.ats-summary-entries li > strong { font-weight: 600; }
 .ats-summary-entries li + li {
     margin-top: .5rem;
     padding-top: .5rem;
@@ -921,11 +928,14 @@ button [data-testid="stMarkdownContainer"] p {
 .ats-summary-skills li {
     min-width: 0;
     max-width: 100%;
-    padding: .25rem .55rem;
+    padding: .18rem .48rem;
     border-radius: var(--ats-tile-radius);
     background: var(--ats-blue-tint);
     color: var(--ats-blue-ink);
+    font-size: .85rem;
+    line-height: 1.4;
 }
+.ats-summary-skills li strong { font-weight: 500; }
 .ats-summary-uncertain {
     display: inline-block;
     margin: .15rem 0 0 .45rem;

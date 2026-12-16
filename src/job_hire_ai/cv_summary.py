@@ -66,8 +66,31 @@ def _is_partial(warning):
 
 
 def cv_summary_html(payload, warnings=()):
+    sections = []
+    uncertain_section = False
+    for field, label, title_keys, detail_keys in SECTIONS:
+        entries = [
+            entry for record in payload.get(field) or () if isinstance(record, dict)
+            if (entry := _entry(record, field, title_keys, detail_keys)) is not None
+        ]
+        if not entries:
+            continue
+        skills = field == "technical_skills"
+        all_uncertain = all(uncertain for _, uncertain in entries)
+        uncertain_section |= all_uncertain
+        check = '<span class="ats-summary-uncertain">Check CV</span>'
+        items = "".join(
+            f'<li>{content}{check if uncertain and not all_uncertain else ""}</li>'
+            for content, uncertain in entries
+        )
+        layout = "ats-summary-skills" if skills else "ats-summary-entries"
+        sections.append(
+            f'<section><h4>{label}</h4><ul class="{layout}">{items}</ul></section>'
+        )
+    if not sections:
+        sections.append("<p>No CV details were extracted. Check the original CV.</p>")
     blocks = []
-    if warnings:
+    if warnings or uncertain_section:
         partial = any(_is_partial(warning) for warning in warnings)
         title = "Quick scan only" if partial else "Some details need checking"
         message = (
@@ -78,34 +101,6 @@ def cv_summary_html(payload, warnings=()):
             f'<section class="ats-summary-warning"><h4>{title}</h4>'
             f"<p>{message}</p></section>"
         )
-    sections = []
-    for field, label, title_keys, detail_keys in SECTIONS:
-        entries = [
-            entry for record in payload.get(field) or () if isinstance(record, dict)
-            if (entry := _entry(record, field, title_keys, detail_keys)) is not None
-        ]
-        if not entries:
-            continue
-        skills = field == "technical_skills"
-        all_uncertain = all(uncertain for _, uncertain in entries)
-        note = ""
-        if all_uncertain:
-            text = (
-                "Mentioned in the CV. Experience and proficiency are not confirmed."
-                if skills else "Check these entries against the original CV."
-            )
-            note = f'<p class="ats-summary-section-note">{text}</p>'
-        check = '<span class="ats-summary-uncertain">Check CV</span>'
-        items = "".join(
-            f'<li>{content}{check if uncertain and not all_uncertain else ""}</li>'
-            for content, uncertain in entries
-        )
-        layout = "ats-summary-skills" if skills else "ats-summary-entries"
-        sections.append(
-            f'<section><h4>{label}</h4>{note}<ul class="{layout}">{items}</ul></section>'
-        )
-    if not sections:
-        sections.append("<p>No CV details were extracted. Check the original CV.</p>")
     return f'<div class="ats-cv-summary">{"".join(blocks + sections)}</div>'
 
 
