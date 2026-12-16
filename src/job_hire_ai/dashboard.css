@@ -158,6 +158,13 @@ div[data-testid="stMetric"] {
     border-radius: var(--ats-tile-radius) !important;
 }
 
+/* Prevent the longest label from wrapping in the compact navigation. */
+.st-key-nav_troubleshooting button { padding-inline: .35rem; }
+.st-key-nav_troubleshooting button [data-testid="stMarkdownContainer"] p {
+    font-size: .79rem;
+    white-space: nowrap;
+}
+
 /* Streamlit centers its inner label wrapper separately from the button. */
 .st-key-ats_navigation button > div,
 .st-key-ats_navigation button [data-has-shortcut] {
@@ -1218,4 +1225,44 @@ button [data-testid="stMarkdownContainer"] p {
         grid-column: span 2;
     }
     .ats-monitor-attempts-label { display: inline; }
+}
+
+/* Recruiting pipeline uses the same pale-blue header and compact white rows as Jobs. */
+.ats-hr-pipeline-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--ats-divider);
+    border-radius: var(--ats-card-radius);
+    background: var(--ats-card);
+}
+.ats-hr-pipeline-table {
+    width: 100%;
+    color: var(--ats-ink);
+    border-collapse: collapse;
+    border: 0;
+    font-size: .86rem;
+    line-height: 1.28;
+}
+.ats-hr-pipeline-table :is(th, td) {
+    padding: .44rem .75rem;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--ats-divider);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+.ats-hr-pipeline-table thead th {
+    background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
+    color: var(--ats-blue-ink);
+    font-size: .75rem;
+}
+.ats-hr-pipeline-table tbody tr:last-child > * { border-bottom: 0; }
+.ats-hr-pipeline-counts tr > :not(:first-child) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 48rem) {
+    .ats-hr-pipeline-table :is(th, td) { padding: .38rem .3rem; }
+    .ats-hr-pipeline-counts { min-width: 19rem; }
+    .ats-hr-pipeline-table:not(.ats-hr-pipeline-counts) { min-width: 21rem; }
 }

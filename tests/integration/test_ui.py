@@ -251,7 +251,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     assert not app.exception
     assert app.title[0].value == "Dashboard"
-    menu = ["Dashboard", "Jobs", "Applicants", "Settings", "Troubleshooting"]
+    menu = ["Dashboard", "Jobs", "Applicants", "CV Pipeline", "Settings", "Troubleshooting"]
     assert [button.label for button in app.sidebar.button] == menu
     app.button(key=f"open_job_{vacancy.id}").click().run()
     assert not app.exception
@@ -894,3 +894,83 @@ troubleshooting_workspace(ats)
         "pipeline_view_details_4_0",
     ]
     assert not any(b.key == "pipeline_next_page" for b in app.button)
+
+
+def test_hr_pipeline_shows_live_progress_across_jobs_with_filters(ats, vacancy, pdf, monkeypatch):
+    import streamlit as st
+    from sqlalchemy import update
+
+    from job_hire_ai.database.models import DocumentPipelineStage
+
+    other = ats.vacancies.create(VacancyInput(title="QA Engineer", description="Test Java."))
+    assert all(result.success for result in ats.documents.upload_batch(vacancy.id, [
+        (f"Java CV {i:02}.pdf", pdf + f"\n% {i}\n".encode()) for i in range(1, 50)
+    ]))
+    assert ats.documents.upload_batch(other.id, [("QA CV.pdf", pdf)])[0].success
+    _, items = ats.pipeline.overview(vacancy.id)
+    by_name = {item["Filename"]: item["CV"] for item in items}
+    with ats.db.transaction() as session:
+        for i, status in ((1, "FAILED"), (2, "RUNNING"), (3, "COMPLETED")):
+            session.execute(update(DocumentPipelineStage).where(
+                DocumentPipelineStage.document_id == by_name[f"Java CV {i:02}.pdf"],
+                DocumentPipelineStage.stage == "TEXT_EXTRACTION",
+            ).values(status=status, error_summary="private diagnostic" if i == 1 else None))
+        session.execute(update(DocumentPipelineStage).where(
+            DocumentPipelineStage.document_id == by_name["Java CV 03.pdf"],
+            DocumentPipelineStage.stage.in_(("EMBEDDING", "PROFILE_EXTRACTION",
+                                             "EVIDENCE_VALIDATION")),
+        ).values(status="COMPLETED"))
+
+    def tables(app):
+        return [element.proto.body for element in app.get("html")
+                if element.proto.body.startswith('<div class="ats-hr-pipeline-wrap"')]
+
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_cv_pipeline").click().run()
+    assert not app.exception
+    assert app.title[0].value == "CV Pipeline"
+    assert app.selectbox(key="hr_pipeline_job").value is None
+    assert any("0 of 50 CVs scored" in element.value for element in app.markdown)
+    assert "Showing 1–15 of 50 CVs" in [w.value for w in app.caption]
+    stages, cv_rows = tables(app)
+    assert "<th scope=\"row\">Reading CV</th><td>47</td><td>1</td><td>1</td><td>1</td>" in stages
+    assert "QA CV.pdf" in cv_rows
+    assert "Attempts" not in stages and "private diagnostic" not in cv_rows
+
+    app.button(key="hr_pipeline_next").click().run()
+    assert "Showing 16–30 of 50 CVs" in [w.value for w in app.caption]
+    app.selectbox(key="hr_pipeline_job").set_value(vacancy.id).run()
+    assert "Showing 1–15 of 49 CVs" in [w.value for w in app.caption]
+    assert "QA CV.pdf" not in tables(app)[1]
+    app.selectbox(key="hr_pipeline_status").set_value("Needs criteria").run()
+    assert "Java CV 03.pdf" in tables(app)[1]
+    assert "Approve job criteria to score" in tables(app)[1]
+    app.selectbox(key="hr_pipeline_status").set_value("Failed").run()
+    assert "Java CV 01.pdf" in tables(app)[1]
+    assert "private diagnostic" not in tables(app)[1]
+    app.text_input(key="hr_pipeline_query").set_value("not found").run()
+    assert len(tables(app)) == 1  # Filtering the CV list does not hide stage totals.
+    assert "No CVs match these filters." in [w.value for w in app.info]
+    app.button(key="hr_pipeline_review_criteria").click().run()
+    assert not app.exception
+    assert app.title[0].value == vacancy.title
+    assert app.session_state[f"ats_job_tabs_{vacancy.id}"] == "JD Requirements"
+    st.cache_resource.clear()
+
+
+def test_hr_pipeline_readiness_requires_approval_for_current_description(ats, vacancy):
+    config_id = ats.criteria.create_draft(vacancy.id)
+    value = CriterionInput(
+        name="Java", category="Technical skills", description="Java",
+        requirement_type="REQUIRED", weight=100, source_excerpt="Java services", display_order=1,
+    )
+    revision = ats.criteria.save_draft(config_id, [value.model_dump()], 1)
+    assert not ats.criteria.current_approved_job_ids(ats.vacancies.list())
+    ats.criteria.approve(config_id, revision)
+    assert ats.criteria.current_approved_job_ids(ats.vacancies.list()) == {vacancy.id}
+    ats.vacancies.edit(
+        vacancy.id, VacancyInput(title=vacancy.title, description="Required: Python.")
+    )
+    assert not ats.criteria.current_approved_job_ids(ats.vacancies.list())

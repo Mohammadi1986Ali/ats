@@ -99,6 +99,28 @@ class CriteriaService:
                 )
             )
 
+    def current_approved_job_ids(self, jobs):
+        """Check scoring readiness without retrieving draft history or evidence."""
+        hashes = {job.id: description_hash(job.description) for job in jobs}
+        if not hashes:
+            return set()
+        ready = set()
+        ids = list(hashes)
+        with self.db.transaction() as session:
+            for start in range(0, len(ids), 500):
+                rows = session.execute(
+                    select(
+                        CriteriaConfiguration.vacancy_id,
+                        CriteriaConfiguration.job_description_hash,
+                    )
+                    .where(
+                        CriteriaConfiguration.vacancy_id.in_(ids[start:start + 500]),
+                        CriteriaConfiguration.status == "APPROVED",
+                    )
+                )
+                ready.update(job_id for job_id, jd_hash in rows if hashes[job_id] == jd_hash)
+        return ready
+
     def get(self, configuration_id):
         with self.db.transaction() as session:
             configuration = session.scalar(

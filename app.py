@@ -14,6 +14,7 @@ from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected
 from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_ui import dashboard, open_job_page
 from job_hire_ai.errors import ATSError
+from job_hire_ai.hr_pipeline_ui import cv_pipeline
 from job_hire_ai.hr_review_ui import candidate_review
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import ROOT, Settings
@@ -140,6 +141,7 @@ pages = {
     "Dashboard": (dashboard, "dashboard"),
     "Jobs": (jobs, "work_outline"),
     "Applicants": (applicant_workspace, "group"),
+    "CV Pipeline": (cv_pipeline, "account_tree"),
     "Settings": (settings_workspace, "settings"),
     "Troubleshooting": (troubleshooting_workspace, "build"),
 }
