@@ -26,6 +26,14 @@ The launcher requires a working PostgreSQL connection. An
 PostgreSQL instance. The worker writes failures to `data/pipeline-worker.log`,
 and the Dashboard reads each CV's processing status from the database. Keep `.env` private.
 
+## Create or edit a job
+
+In **Jobs → New job**, enter the description and suggest or add scoring criteria.
+Confirm at least one valid criterion, with weights totaling 100%, to create the job.
+**Save draft** keeps an incomplete form out of the jobs list. When editing a job,
+changes that invalidate the current criteria stay unpublished until replacement
+criteria are confirmed. Existing jobs and uploaded CVs are retained.
+
 ## Windows installation
 
 Install Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).

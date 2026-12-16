@@ -25,8 +25,9 @@ def test_vacancy_lifecycle(ats, vacancy):
     ats.vacancies.set_status(vacancy.id, "Archived")
     assert not ats.vacancies.list("Active")
     assert len(ats.vacancies.list("Archived")) == 1
-    ats.vacancies.set_status(vacancy.id, "Active")
-    assert len(ats.vacancies.list("Active")) == 1
+    with pytest.raises(ATSError, match="before reactivating"):
+        ats.vacancies.set_status(vacancy.id, "Active")
+    assert not ats.vacancies.list("Active")
 
 
 def test_candidate_creation(ats):

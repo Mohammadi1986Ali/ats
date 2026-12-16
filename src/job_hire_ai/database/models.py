@@ -54,6 +54,15 @@ class Vacancy(Timestamps, Base):
     analysis_runs: Mapped[list["JobAnalysisRun"]] = relationship(back_populates="vacancy")
 
 
+class JobFormDraft(Timestamps, Base):
+    """Unfinished HR form, separate from a real vacancy and its criteria history."""
+
+    __tablename__ = "job_form_drafts"
+    scope: Mapped[str] = mapped_column(String(32), primary_key=True)
+    vacancy_id: Mapped[int | None] = mapped_column(ForeignKey("vacancies.id", ondelete="CASCADE"))
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
 class Candidate(Timestamps, Base):
     __tablename__ = "candidates"
     id: Mapped[int] = mapped_column(primary_key=True)

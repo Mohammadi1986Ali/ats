@@ -66,6 +66,10 @@ def open_job_page(page, job_id=None, *, create=False, edit=False):
     if page == "Jobs":
         if job_id is not None:
             st.session_state.dashboard_scroll_to_top = True
+        if create:
+            st.session_state.pop("new_form_state", None)
+        if edit and job_id is not None:
+            st.session_state.pop(f"edit_{job_id}_form_state", None)
         st.session_state.show_create_vacancy = create
         st.session_state.jobs_detail_id = job_id
         st.session_state.jobs_editing = edit
@@ -469,6 +473,13 @@ def _job_details(ats, job):
 
     candidates_label = f"Candidates ({len(results)})"
     opened_review = _select_review_target(job.id, results, candidates_label)
+    tabs_key = f"ats_job_tabs_{job.id}"
+    if approved is None and st.session_state.get(tabs_key) != "JD Requirements":
+        message, action = st.columns([4, 1], vertical_alignment="center")
+        message.info("Not ready to score. Approve scoring criteria for this job description.")
+        if action.button("Review criteria", key=f"review_job_criteria_{job.id}"):
+            st.session_state[tabs_key] = "JD Requirements"
+            st.rerun()
     candidates, jd, analytics = st.tabs(
         [candidates_label, "JD Requirements", "Analytics"],
         key=f"ats_job_tabs_{job.id}", on_change="rerun",

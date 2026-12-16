@@ -10,7 +10,7 @@ from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence
 from job_hire_ai.ai.schemas import CriterionInput, verify_evidence
 from job_hire_ai.database.models import CriteriaConfiguration, JobAnalysisRun, now
 from job_hire_ai.errors import ATSError
-from job_hire_ai.services.criteria_service import CriteriaService, description_hash
+from job_hire_ai.services.criteria_service import CriteriaService, default_weights, description_hash
 
 
 def _criterion_identity(criterion):
@@ -38,6 +38,22 @@ def _unique_requirements(criteria, description):
 class JobAnalysisService:
     def __init__(self, db, provider, settings):
         self.db, self.provider, self.settings = db, provider, settings
+
+    def suggest_for_form(self, description):
+        """Suggest criteria for an unpublished job without creating a vacancy."""
+        if declares_no_requirements(description):
+            return []
+        output = self.provider.analyze(description)
+        grounded = ground_criteria(
+            _unique_requirements(output.extraction.criteria, description), description,
+        )
+        values = [
+            CriterionInput(**row.model_dump(mode="json"), display_order=index)
+            for index, row in enumerate(grounded, 1)
+        ]
+        for value, weight in zip(values, default_weights(values) if values else [], strict=True):
+            value.weight = weight
+        return values
 
     def runs(self, vacancy_id):
         with self.db.transaction() as session:
