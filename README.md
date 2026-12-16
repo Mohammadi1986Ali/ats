@@ -17,6 +17,9 @@ installs the database driver if needed, applies Alembic migrations and starts
 the worker before Streamlit receives its first browser session. On later runs,
 double-click the same file. Startup uses the current checkout and works offline
 when the dependencies, PostgreSQL image and Ollama models are installed.
+You can also run `.\start-ats.ps1` from PowerShell in the project directory.
+If the usual local web port is unavailable, the launcher uses another port
+automatically. Open the **URL** printed in the terminal.
 
 The launcher requires a working PostgreSQL connection. An
 `ATS_DATABASE_URL_OVERRIDE` set in the process environment can select a separate
