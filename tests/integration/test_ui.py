@@ -548,6 +548,8 @@ def _checklist_draft(ats, *, manual=False):
 def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, manual, expected):
     app, vacancy, draft_id = _checklist_draft(ats, manual=manual)
     apply_key = f"apply_quick_criteria_{draft_id}"
+    assert not any(w.label == "Set weights manually" for w in app.checkbox)
+    assert sum(w.value for w in app.number_input if w.label.startswith("Weight for ")) == 100
     assert app.button(key=apply_key).disabled
     assert not app.data_editor
     assert not any(b.label in {"Save Draft", "Approve criteria"} for b in app.button)
@@ -557,6 +559,7 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
     app.run()
     assert not app.exception
     assert not app.button(key=apply_key).disabled
+    assert [w.value for w in app.number_input if w.label.startswith("Weight for ")] == expected
     assert not ats.job_matching.ready(vacancy.id)
     app.button(key=apply_key).click().run()
     assert not app.exception
@@ -568,6 +571,31 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
     assert [r.weight for r in result.criteria] == expected
     assert ats.job_matching.ready(vacancy.id)
     assert any("scoring criteria are active" in w.value for w in app.success)
+
+
+def test_checklist_edits_prefilled_weights_directly_and_validates_total(ats):
+    app, _, draft_id = _checklist_draft(ats)
+    for name in ("Java", "Redis", "Spring"):
+        next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(
+            "Required" if name != "Spring" else "Ignore",
+        )
+    app.run()
+
+    def weight(name):
+        return next(w for w in app.number_input if w.label == f"Weight for {name} (%)")
+
+    apply_key = f"apply_quick_criteria_{draft_id}"
+    assert (weight("Java").value, weight("Redis").value) == (50, 50)
+    weight("Java").set_value(60).run()
+    assert app.button(key=apply_key).disabled
+    assert (weight("Java").value, weight("Redis").value) == (60, 50)
+    next(w for w in app.button if w.label == "Reset to suggested weights").click().run()
+    assert (weight("Java").value, weight("Redis").value) == (50, 50)
+    weight("Java").set_value(65).run()
+    weight("Redis").set_value(35).run()
+    assert not app.button(key=apply_key).disabled
+    app.button(key=apply_key).click().run()
+    assert [row.weight for row in ats.criteria.get(draft_id).criteria] == [65, 35]
 
 
 def test_quick_review_requires_an_exact_quote(ats):

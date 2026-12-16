@@ -177,38 +177,29 @@ def _checklist(ats, vacancy, draft):
         for key, value in st.session_state.pop(f"restore_checklist_{draft.id}").items():
             if key.startswith(prefix):
                 st.session_state[key] = value
-    saved_manual = vacancy.weighting_mode == "MANUAL" and bool(vacancy.weighting_rules.strip())
-    manual = st.checkbox(
-        "Set weights manually", value=saved_manual,
-        key=f"quick_criterion_{draft.id}_{draft.revision}_manual",
-    )
-    try:
-        manual_weights = parse_manual_weights(vacancy.weighting_rules) if manual else {}
-    except ATSError:
-        manual_weights = {}
-    st.caption(
-        "Choose what matters for this job. Ignore anything you don’t want to score."
-        + (" Enter weights that add up to 100%." if manual else " Weights are calculated for you.")
-    )
+    edited_weights_key = f"{prefix}edited_weights"
+    st.caption("Choose what to score. Suggested weights are filled in and can be edited.")
     kept, needs_priority, needs_quote, needs_split = [], [], [], []
+    weight_slots = []
     original = list(draft.criteria)
     for row in original:
         data = criterion_input(row)
-        key = f"quick_criterion_{draft.id}_{draft.revision}_{row.criterion_key}"
-        with st.container(key=key, width=620):
-            with st.container(horizontal=True, horizontal_alignment="distribute",
-                              vertical_alignment="center"):
-                st.markdown(_literal(row.name))
-                current = {
-                    "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
-                }[row.requirement_type]
-                choice = st.segmented_control(
-                    f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
-                    default=current, key=f"{key}_priority", label_visibility="collapsed",
-                    width="content",
-                )
+        key = f"{prefix}{row.criterion_key}"
+        with st.container(key=key):
+            name_col, priority_col, weight_col = st.columns([3, 5, 2],
+                                                            vertical_alignment="center")
+            name_col.markdown(_literal(row.name))
+            current = {
+                "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
+            }[row.requirement_type]
+            choice = priority_col.segmented_control(
+                f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
+                default=current, key=f"{key}_priority", label_visibility="collapsed",
+                width="content",
+            )
             if choice == "Ignore":
                 continue
+            weight_slots.append((weight_col.empty(), f"{key}_weight"))
             if not choice:
                 needs_priority.append(row.name)
             else:
@@ -238,19 +229,30 @@ def _checklist(ats, vacancy, draft):
                 )
             ):
                 needs_split.append(row.name)
-            if manual:
-                data.weight = st.number_input(
-                    f"Weight for {row.name} (%)", min_value=0, max_value=100, step=1,
-                    value=row.weight if row.weight is not None else manual_weights.get(
-                        row.name.casefold(), 0,
-                    ), key=f"{key}_weight",
-                )
             kept.append(data)
 
     repeated = [
         name for name, count in Counter(item.name.casefold() for item in kept).items() if count > 1
     ]
+    edited_weights = st.session_state.get(edited_weights_key, False)
+    if kept:
+        for item, (slot, key), suggested in zip(
+            kept, weight_slots, _suggested_checklist_weights(vacancy, kept, original), strict=True,
+        ):
+            if not edited_weights or key not in st.session_state:
+                st.session_state[key] = suggested
+            item.weight = slot.number_input(
+                f"Weight for {item.name} (%)", min_value=0, max_value=100, step=1,
+                key=key, on_change=_mark_weights_edited, args=(edited_weights_key,),
+            )
     total = sum(item.weight or 0 for item in kept)
+    if kept:
+        st.caption(f"Total weight: {total}% of 100%")
+        if edited_weights:
+            st.button(
+                "Reset to suggested weights", key=f"{prefix}reset_weights", type="tertiary",
+                on_click=_reset_checklist_weights, args=(edited_weights_key,),
+            )
     if not kept:
         message = "Keep at least one criterion to turn on scoring."
     elif needs_priority:
@@ -266,27 +268,13 @@ def _checklist(ats, vacancy, draft):
             "Ignore grouped or invalid suggestions, or edit them in More scoring options: "
             + ", ".join(needs_split) + "."
         )
-    elif manual and total != 100:
-        message = f"Manual weights total {total}%. Change them to add up to 100%."
+    elif total != 100:
+        message = "Adjust the weights so they add up to 100%."
     else:
         message = ""
 
     if message:
         st.caption(_literal(message))
-    elif not manual:
-        same_priorities = len(kept) == len(original) and all(
-            item.requirement_type == old.requirement_type
-            for item, old in zip(kept, original, strict=True)
-        )
-        if (saved_manual or total != 100 or not same_priorities
-                or any(item.weight is None for item in kept)):
-            weights = default_weights(kept)
-            for item, weight in zip(kept, weights, strict=True):
-                item.weight = weight
-        preview = " · ".join(f"{_literal(item.name)} {item.weight}%" for item in kept)
-        st.caption(f"Weights that will be applied: {preview}")
-    else:
-        st.caption("Manual weights total 100%.")
 
     if st.button(
         "Use these criteria for scoring", disabled=bool(message), type="primary",
@@ -303,6 +291,33 @@ def _checklist(ats, vacancy, draft):
             st.error(
                 str(exc) if isinstance(exc, ATSError) else "The draft changed. Refresh and retry."
             )
+
+
+def _suggested_checklist_weights(vacancy, kept, original):
+    stored = [item.weight for item in kept]
+    same_priorities = len(kept) == len(original) and all(
+        item.requirement_type == old.requirement_type
+        for item, old in zip(kept, original, strict=True)
+    )
+    if same_priorities and all(weight is not None for weight in stored) and sum(stored) == 100:
+        return stored
+    if vacancy.weighting_mode == "MANUAL" and vacancy.weighting_rules.strip():
+        try:
+            configured = parse_manual_weights(vacancy.weighting_rules)
+        except ATSError:
+            configured = {}
+        weights = [configured.get(item.name.casefold()) for item in kept]
+        if all(weight is not None for weight in weights) and sum(weights) == 100:
+            return weights
+    return default_weights(kept)
+
+
+def _mark_weights_edited(key):
+    st.session_state[key] = True
+
+
+def _reset_checklist_weights(key):
+    st.session_state.pop(key, None)
 
 
 def _active_summary(configuration):
