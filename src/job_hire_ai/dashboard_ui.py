@@ -255,11 +255,12 @@ def job_status_badge(status):
     return f'<span class="ats-job-status ats-{color}">{escape(label)}</span>'
 
 
-def job_listing_badges(status, scoring_ready):
-    badges = job_status_badge(status)
+def job_listing_badge(status, scoring_ready):
     if status == "Active" and not scoring_ready:
-        badges += '<span class="ats-job-status ats-amber">Needs criteria</span>'
-    return f'<span class="ats-job-listing-status">{badges}</span>'
+        badge = '<span class="ats-job-status ats-amber">Needs criteria</span>'
+    else:
+        badge = job_status_badge(status)
+    return f'<span class="ats-job-listing-status">{badge}</span>'
 
 
 def _status(status):
@@ -425,12 +426,12 @@ def _jobs_table(jobs, summaries, criteria_ready):
                 scored, total = summary["scored"], summary["total"]
                 percent = round(100 * scored / total) if total else 0
                 department = f" · {job.department}" if job.department else ""
-                badges = job_listing_badges(job.status, job.id in criteria_ready)
+                badge = job_listing_badge(job.status, job.id in criteria_ready)
                 st.html(
                     '<div class="ats-job-grid ats-job-data">'
                     f'<div><div class="job-directory-title">{escape(job.title)}</div>'
                     f'<div class="job-directory-meta">Job {job.id}{escape(department)}</div></div>'
-                    f'<span data-label="Status">{badges}</span>'
+                    f'<span data-label="Status">{badge}</span>'
                     f'<strong data-label="CVs">{total:,}</strong>'
                     f'<div data-label="Scoring"><span>{scored:,} of {total:,}</span>'
                     f'{_bar(percent, "CV scoring progress")}</div></div>'
