@@ -202,7 +202,7 @@ def test_jd_file_upload_uses_source_text_and_validates_encoding(ats, pdf, docx):
 def test_empty_candidate_page(ats):
     app = page(ats, "candidates")
     assert not app.exception
-    assert "Create a vacancy" in app.info[0].value
+    assert "Create a job" in app.info[0].value
 
 
 def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
@@ -215,6 +215,9 @@ def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
     assert any(element.value == "**1 of 1**" for element in app.markdown)
     assert next(button for button in app.button if button.label == "Previous").disabled
     assert next(button for button in app.button if button.label == "Next").disabled
+    application = ats.applications.list()[0]
+    app.session_state[f"manage_removal_{application.id}"] = True
+    app.run()
     next(box for box in app.checkbox if "confirm permanent" in box.label).check().run()
     next(button for button in app.button if button.label == "Remove application").click().run()
     assert not app.exception
@@ -267,7 +270,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert not app.exception
     assert app.title[0].value == "Applicants"
     assert [tab.label for tab in app.tabs] == [
-        "Applications", "HR Candidate Review", "CV Analysis",
+        "Applications", "Review CVs",
     ]
     app.sidebar.button(key="nav_dashboard").click().run()
     assert "Scoring analytics" in [expander.label for expander in app.expander]
@@ -284,13 +287,51 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app.sidebar.button(key="nav_troubleshooting").click().run()
     assert not app.exception
     assert app.title[0].value == "Troubleshooting"
-    assert [tab.label for tab in app.tabs] == ["Model connection", "Pipeline Monitor", "Logs"]
+    assert [tab.label for tab in app.tabs] == [
+        "Model connection", "Pipeline Monitor", "Logs", "CV Analysis",
+    ]
     app.button(key="check_ollama_connection").click().run()
     assert any("Ollama disconnected" in warning.value for warning in app.warning)
     app.session_state.troubleshooting_tab = "Pipeline Monitor"
     app.run()
     assert any("Reading CV" == row.value for row in app.markdown)
     st.cache_resource.clear()
+
+
+def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
+    ats, vacancy, pdf, monkeypatch,
+):
+    import streamlit as st
+
+    extra = ats.vacancies.create(VacancyInput(title="Second job", description="Python required"))
+    from tests.cv_fixtures import pdf_bytes
+
+    files = [(f"sample-{i:02}.pdf", pdf_bytes(f"Synthetic applicant {i}")) for i in range(16)]
+    assert all(r.success for r in ats.documents.upload_batch(extra.id, files))
+    assert ats.documents.upload_batch(vacancy.id, [("other-job.pdf", pdf)])[0].success
+    st.cache_resource.clear()
+    monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
+    monkeypatch.setenv("ATS_WORKER_STARTED", "1")
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.sidebar.button(key="nav_applicants").click().run()
+    app.selectbox(key="applicant_job_choice").set_value(extra.id).run()
+    assert any("Showing 1–15 of 16" in w.value for w in app.caption)
+    assert sum((b.key or "").startswith("view_application_") for b in app.button) == 15
+    app.button(key=f"applicants_next_{extra.id}").click().run()
+    assert any("Showing 16–16 of 16" in w.value for w in app.caption)
+    app.text_input(key=f"applicant_search_{extra.id}").input("sample-11").run()
+    assert any("Showing 1–1 of 1" in w.value for w in app.caption)
+    _, items = ats.pipeline.overview(extra.id)
+    document_id = next(item["CV"] for item in items if item["Filename"] == "sample-11.pdf")
+    app.button(key=f"review_application_cv_{document_id}").click().run()
+    assert not app.exception
+    assert app.session_state.candidate_workspace_tab == "Review CVs"
+    assert app.selectbox(key="applicant_job_choice").value == extra.id
+    assert app.selectbox(key=f"hr_review_cv_{extra.id}").value == document_id
+    assert not app.json
+    app.session_state.candidate_workspace_tab = "Applications"
+    app.run()
+    assert app.text_input(key=f"applicant_search_{extra.id}").value == "sample-11"
 
 
 def test_offline_manual_draft_editor_and_approval(ats, vacancy):
@@ -917,10 +958,7 @@ def test_failed_cv_opens_monitor_filtered_to_the_exact_cv(
         app.button(key=f"upload_{vacancy.id}").click().run()
         key = f"application_pipeline_{document_id}"
         if not any(button.key == key for button in app.button):
-            selection = next(w for w in app.selectbox if w.label == "View application")
-            selection.set_value(next(
-                a for a in ats.applications.list(vacancy.id) if a.id == failed["Application"]
-            )).run()
+            app.button(key=f"view_application_{failed['Application']}").click().run()
         assert any("failed.pdf · Failed" == section.label for section in app.expander)
     assert not app.exception
     assert not any(message in error.value for error in app.error)

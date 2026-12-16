@@ -145,12 +145,17 @@ def test_upload_runs_through_jd_evidence_scoring(ats, count):
             ("dashboard_ui", "dashboard"), ("hr_review_ui", "candidate_review"),
             ("troubleshooting_ui", "pipeline_monitor"),
         ]:
+            view_call = (
+                f"{view}(runtime, runtime.vacancies.list()[0])"
+                if view == "candidate_review" else f"{view}(runtime)"
+            )
             ui = AppTest.from_string(f"""
 from pathlib import Path
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import Settings
 from job_hire_ai.{module} import {view}
-{view}(Runtime(Settings(data_dir=Path({data_dir!r}))))
+runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
+{view_call}
 """, default_timeout=30).run()
             assert not ui.exception
             if view == "dashboard":
@@ -216,18 +221,10 @@ from job_hire_ai.{module} import {view}
                 ui.run()
                 assert not ui.exception
                 assert not ui.json
-                assert ui.expander[0].label == "Technical details"
+                assert not any(e.label == "Technical details" for e in ui.expander)
                 assert any(
                     'class="ats-cv-summary"' in element.value for element in ui.get("html")
                 )
-                ui.session_state[f"ats_cv_technical_{sql_cv}"] = True
-                ui.run()
-                assert not ui.exception
-                assert not ui.json
-                assert any("What to check" in element.value for element in ui.get("html"))
-                ui.toggle(key=f"ats_cv_raw_{sql_cv}").set_value(True).run()
-                assert not ui.exception
-                assert ui.json
                 ui.session_state[f"ats_cv_tabs_{sql_cv}"] = "Original CV"
                 ui.run()
                 assert not ui.exception
@@ -240,4 +237,8 @@ from job_hire_ai.{module} import {view}
                 assert not ui.exception
                 assert any("Reading CV" == row.value for row in ui.markdown)
             else:
+                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
+                assert not ui.exception
+                assert {m.label: m.value for m in ui.metric}["CV score"] == "0/100"
+                assert not ui.json
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

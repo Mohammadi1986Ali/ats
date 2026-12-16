@@ -13,8 +13,8 @@ def _notice(message):
     st.rerun()
 
 
-def cv_analysis_page(ats):
-    st.title("CV Analysis")
+def cv_analysis_page(ats, *, embedded=False):
+    (st.subheader if embedded else st.title)("CV Analysis")
     st.caption(
         "Local qualification extraction and HR review. No matching, scores or hiring decisions."
     )

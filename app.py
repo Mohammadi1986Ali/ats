@@ -11,7 +11,6 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.exc import SQLAlchemyError
 
 from job_hire_ai.ai.settings import MODEL_PROFILES, save_model_profile, selected_model_profile
-from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_ui import dashboard, open_job_page
 from job_hire_ai.errors import ATSError
 from job_hire_ai.hr_pipeline_ui import cv_pipeline
@@ -19,7 +18,7 @@ from job_hire_ai.hr_review_ui import candidate_review
 from job_hire_ai.runtime import Runtime
 from job_hire_ai.settings import ROOT, Settings
 from job_hire_ai.troubleshooting_ui import troubleshooting_workspace
-from job_hire_ai.ui import candidates, jobs
+from job_hire_ai.ui import candidates, jobs, select_applicant_job
 
 st.set_page_config(page_title="Job Hire AI", page_icon="📁", layout="wide")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
@@ -79,19 +78,27 @@ except ATSError as exc:
 
 def applicant_workspace(ats):
     st.title("Applicants")
-    applications, review, analysis = st.tabs(
-        ["Applications", "HR Candidate Review", "CV Analysis"],
+    job = select_applicant_job(ats)
+    if job is None:
+        return
+    # Keep filters and selections when the other tab is active.
+    for prefix in ("applicant_search", "applicant_status", "hr_review_search", "hr_review_cv"):
+        key = f"{prefix}_{job.id}"
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+    current = st.session_state.get("candidate_workspace_tab")
+    if current not in {None, "Applications", "Review CVs"}:
+        st.session_state.candidate_workspace_tab = "Applications"
+    applications, review = st.tabs(
+        ["Applications", "Review CVs"],
         key="candidate_workspace_tab", on_change="rerun",
     )
     if applications.open:
         with applications:
-            candidates(ats)
+            candidates(ats, job)
     if review.open:
         with review:
-            candidate_review(ats)
-    if analysis.open:
-        with analysis:
-            cv_analysis_page(ats)
+            candidate_review(ats, job)
 
 
 def models(ats):

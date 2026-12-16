@@ -57,7 +57,7 @@ JOBS_PER_PAGE = 10
 REVIEW_PAGE_SIZE = 8
 
 
-def open_job_page(page, job_id=None, *, create=False, edit=False):
+def open_job_page(page, job_id=None, *, create=False, edit=False, upload=False):
     st.session_state.navigation = page
     if page == "Dashboard":
         st.session_state.dashboard_job_id = job_id
@@ -73,6 +73,11 @@ def open_job_page(page, job_id=None, *, create=False, edit=False):
         st.session_state.show_create_vacancy = create
         st.session_state.jobs_detail_id = job_id
         st.session_state.jobs_editing = edit
+    if page == "Applicants" and job_id is not None:
+        st.session_state.applicant_job_target = job_id
+        st.session_state.candidate_workspace_tab = "Applications"
+        if upload:
+            st.session_state[f"applicant_upload_{job_id}"] = True
     if job_id is not None:
         st.session_state.workspace_job_id = job_id
 
@@ -125,6 +130,7 @@ def render_job_details(ats, job, *, source):
             icon=":material/upload_file:",
             type="primary", key=f"upload_{job.id}", width="stretch",
             on_click=open_job_page, args=("Applicants", job.id),
+            kwargs={"upload": job.status == "Active"},
         )
     if st.session_state.pop(f"job_updated_{job.id}", False):
         st.success("Job updated.")

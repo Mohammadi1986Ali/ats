@@ -7,6 +7,7 @@ import streamlit as st
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai_ui import _literal
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_warnings
+from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
@@ -343,8 +344,8 @@ def troubleshooting_workspace(ats):
         st.session_state.pipeline_monitor_only_messages = False
         _monitor_page(1)
     st.title("Troubleshooting")
-    connection, monitor, logs = st.tabs(
-        ["Model connection", "Pipeline Monitor", "Logs"],
+    connection, monitor, logs, analysis = st.tabs(
+        ["Model connection", "Pipeline Monitor", "Logs", "CV Analysis"],
         key="troubleshooting_tab", on_change="rerun",
     )
     if connection.open:
@@ -358,6 +359,9 @@ def troubleshooting_workspace(ats):
     if logs.open:
         with logs:
             troubleshooting_logs(ats)
+    if analysis.open:
+        with analysis:
+            cv_analysis_page(ats, embedded=True)
     if target:
         st.html(
             """<script>requestAnimationFrame(() => requestAnimationFrame(() => {

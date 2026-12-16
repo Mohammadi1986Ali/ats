@@ -1,7 +1,6 @@
 import io
 from html import escape
 
-import pandas as pd
 import pymupdf
 import streamlit as st
 from docx import Document
@@ -17,10 +16,6 @@ from job_hire_ai.job_search_ui import job_title_search
 from job_hire_ai.schemas import VacancyInput
 from job_hire_ai.services.document_service import MAX_UPLOAD_BATCH
 from job_hire_ai.troubleshooting_ui import open_pipeline_monitor
-
-
-def vacancy_label(v):
-    return f"{v.id} · {v.title} ({v.status})"
 
 
 def notify(message):
@@ -345,39 +340,70 @@ def _job_settings(ats, vacancy):
                 st.error(str(exc))
 
 
-def candidates(ats):
-    vacancies = ats.vacancies.list()
+APPLICANTS_PER_PAGE = 15
+
+
+def select_applicant_job(ats):
+    vacancies = {job.id: job for job in ats.vacancies.list()}
     if not vacancies:
-        st.info("Create a vacancy in Jobs before uploading CVs.")
-        return
-    requested = st.session_state.get("workspace_job_id")
-    index = next((i for i, job in enumerate(vacancies) if job.id == requested), 0)
-    vacancy = st.selectbox("Job position", vacancies, index=index, format_func=vacancy_label)
-    st.session_state.workspace_job_id = vacancy.id
-    if vacancy.status == "Active":
-        _upload(ats, vacancy)
-    else:
-        st.info(
-            "Archived vacancy: historical applications are available below. Reactivate to upload."
+        st.info("Create a job before uploading CVs.")
+        return None
+    key = "applicant_job_choice"
+    target = st.session_state.pop("applicant_job_target", None)
+    if target in vacancies:
+        st.session_state[key] = target
+    elif st.session_state.get(key) not in vacancies:
+        requested = st.session_state.get("workspace_job_id")
+        st.session_state[key] = requested if requested in vacancies else next(iter(vacancies))
+    with st.container(width=480):
+        job_id = st.selectbox(
+            "Job", list(vacancies), key=key,
+            format_func=lambda value: vacancies[value].title + (
+                " (Archived)" if vacancies[value].status == "Archived" else ""
+            ),
         )
+    st.session_state.workspace_job_id = job_id
+    return vacancies[job_id]
+
+
+def candidates(ats, vacancy=None):
+    if vacancy is None:
+        vacancy = select_applicant_job(ats)
+    if vacancy is None:
+        return
+    if vacancy.status == "Active":
+        key = f"applicant_upload_{vacancy.id}"
+        upload = st.expander(
+            "Upload CVs", key=key, on_change="rerun",
+            expanded=not ats.applications.list(vacancy.id),
+        )
+        if upload.open:
+            with upload:
+                _upload(ats, vacancy)
+    else:
+        st.info("This job is archived. You can view existing applications, but not upload CVs.")
     _applications(ats, vacancy)
 
 
 def _upload(ats, vacancy):
-    st.subheader("Upload CVs")
     st.caption(
         f"PDF or DOCX · up to {MAX_UPLOAD_BATCH} files · "
-        f"{ats.storage.max_bytes // 1024**2} MB per file. The worker processes uploaded CVs."
+        f"{ats.storage.max_bytes // 1024**2} MB per file"
     )
     existing = ats.candidates.list()
-    chosen = st.selectbox(
-        "Candidate association",
-        [None, *existing],
-        format_func=lambda c: (
-            "Create a separate candidate for each file" if c is None else c.reference
-        ),
-    )
-    st.caption("Select an existing reference only when you know the CVs belong to that applicant.")
+    chosen = None
+    if existing:
+        options = st.expander(
+            "Attach to an existing applicant", key=f"attach_existing_cv_{vacancy.id}",
+            on_change="rerun",
+        )
+        if options.open:
+            with options:
+                chosen = st.selectbox(
+                    "Applicant", existing, index=None,
+                    format_func=lambda c: c.display_name or c.reference,
+                    key=f"attach_candidate_{vacancy.id}",
+                )
     generation = st.session_state.get("upload_generation", 0)
     files = st.file_uploader(
         "Choose CV files",
@@ -388,7 +414,7 @@ def _upload(ats, vacancy):
     too_many = len(files) > MAX_UPLOAD_BATCH
     if too_many:
         st.error(f"Select at most {MAX_UPLOAD_BATCH} files per batch.")
-    if st.button("Upload batch", type="primary", disabled=not files or too_many):
+    if st.button("Upload CVs", type="primary", disabled=not files or too_many):
         with st.spinner("Validating and storing CVs…"):
             prepared = [(file.name, file.getvalue()) for file in files]
             results = ats.documents.upload_batch(
@@ -399,75 +425,158 @@ def _upload(ats, vacancy):
         st.rerun()
     if results := st.session_state.get(f"upload_results_{vacancy.id}"):
         success = sum(r["success"] for r in results)
-        st.info(
-            f"Submitted: {len(results)} · Uploaded: {success} · Rejected: {len(results) - success}"
-        )
-        st.dataframe(pd.DataFrame(results), hide_index=True, width="stretch")
         if success:
-            st.button("View results", on_click=open_job_page, args=("Dashboard", vacancy.id))
+            st.success(f"{success} {'CV' if success == 1 else 'CVs'} uploaded.")
+        failed = [r for r in results if not r["success"]]
+        if failed:
+            label = "file was" if len(failed) == 1 else "files were"
+            st.warning(f"{len(failed)} {label} not uploaded.")
+            for row in failed:
+                st.text(f"{row['filename']}: {row.get('message') or 'Could not upload this file.'}")
+
+
+def _set_applicant_value(key, value):
+    st.session_state[key] = value
+
+
+def _select_application(key, application_id):
+    _set_applicant_value(key, application_id)
+    st.session_state.scroll_to_applicant_detail = True
+
+
+def _open_cv_review(vacancy_id, document_id):
+    st.session_state[f"hr_review_cv_{vacancy_id}"] = document_id
+    st.session_state[f"hr_review_search_{vacancy_id}"] = ""
+    st.session_state.candidate_workspace_tab = "Review CVs"
+
+
+def _applicant_name(application):
+    if application.candidate.display_name:
+        return application.candidate.display_name
+    if application.documents:
+        return application.documents[0].original_filename
+    return application.candidate.reference
 
 
 def _applications(ats, vacancy):
-    st.subheader("Applications")
-    search = st.text_input("Search candidate reference, application ID or filename").strip().lower()
-    status = st.selectbox("Application status", ["Uploaded", "Removed", "All"])
+    page_key = f"applicant_list_page_{vacancy.id}"
+    chosen_key = f"applicant_selected_{vacancy.id}"
+    heading, search_col, status_col = st.columns([1.3, 2, 1], vertical_alignment="center")
+    heading.subheader("Applications")
+    search = search_col.text_input(
+        "Search applicants", placeholder="Search applicants or CVs…", label_visibility="collapsed",
+        key=f"applicant_search_{vacancy.id}",
+        on_change=_set_applicant_value, args=(page_key, 1),
+    ).strip().casefold()
+    status = status_col.selectbox(
+        "Application status", ["Uploaded", "Removed", "All"],
+        key=f"applicant_status_{vacancy.id}", label_visibility="collapsed",
+        on_change=_set_applicant_value, args=(page_key, 1),
+    )
+    all_applications = ats.applications.list(vacancy.id)
     applications = [
-        a
-        for a in ats.applications.list(vacancy.id)
-        if (status == "All" or a.status == status)
-        and (
-            not search
-            or search
-            in f"{a.id} {a.candidate.reference} "
-            f"{' '.join(d.original_filename for d in a.documents)}".lower()
-        )
+        app for app in all_applications
+        if (status == "All" or app.status == status)
+        and search in (
+            f"{app.id} {app.candidate.reference} {app.candidate.display_name or ''} "
+            f"{app.candidate.email or ''} "
+            f"{' '.join(doc.original_filename for doc in app.documents)}"
+        ).casefold()
     ]
     if not applications:
-        st.info("No applications match your filters.")
+        st.info(
+            "No applications match these filters." if all_applications else "No CVs uploaded yet."
+        )
         return
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "Application": a.id,
-                    "Candidate": a.candidate.reference,
-                    "Name": a.candidate.display_name,
-                    "Email": a.candidate.email,
-                    "Status": a.status,
-                    "CVs": len(a.documents),
-                    "Created": a.created_at,
-                }
-                for a in applications
-            ]
-        ),
-        hide_index=True,
-        width="stretch",
+    page_count = (len(applications) + APPLICANTS_PER_PAGE - 1) // APPLICANTS_PER_PAGE
+    page = min(st.session_state.get(page_key, 1), page_count)
+    start = (page - 1) * APPLICANTS_PER_PAGE
+    visible = applications[start:start + APPLICANTS_PER_PAGE]
+    selected = st.session_state.get(chosen_key)
+    application = next((app for app in visible if app.id == selected), visible[0])
+    layout = [4, 1.15, 1, 1.25]
+    with st.container(border=True, key="ats_applicants_list"):
+        with st.container(key="ats_applicants_header"):
+            for col, label in zip(
+                st.columns(layout), ("Applicant / CV", "Application status", "CVs", "Actions"),
+                strict=True,
+            ):
+                col.markdown(f"**{label}**")
+        for app in visible:
+            with st.container(key=f"ats_applicant_row_{app.id}"):
+                name, state, count, action = st.columns(layout, vertical_alignment="center")
+                primary = escape(_applicant_name(app))
+                secondary = (
+                    f'<div class="job-directory-meta">{escape(app.candidate.email)}</div>'
+                    if app.candidate.email else ""
+                )
+                name.html(f'<div class="job-directory-title">{primary}</div>{secondary}')
+                color = "green" if app.status == "Uploaded" else "gray"
+                state.html(f'<span class="ats-job-status ats-{color}">{escape(app.status)}</span>')
+                count.markdown(f"{len(app.documents)}")
+                action.button(
+                    "Viewing" if app.id == application.id else "View",
+                    key=f"view_application_{app.id}", disabled=app.id == application.id,
+                    help=f"View {_applicant_name(app)}", width="stretch",
+                    on_click=_select_application, args=(chosen_key, app.id),
+                )
+    count_col, controls = st.columns([3, 2], vertical_alignment="center")
+    count_col.caption(
+        f"Showing {start + 1}–{start + len(visible)} of {len(applications)} applications"
     )
-    application = st.selectbox(
-        "View application",
-        applications,
-        format_func=lambda a: f"Application {a.id} · {a.candidate.reference}",
-    )
+    if page_count > 1:
+        with controls.container(horizontal=True, horizontal_alignment="right"):
+            st.button("Previous", key=f"applicants_prev_{vacancy.id}", disabled=page == 1,
+                      on_click=_set_applicant_value, args=(page_key, page - 1))
+            st.caption(f"{page} of {page_count}")
+            st.button("Next", key=f"applicants_next_{vacancy.id}", disabled=page == page_count,
+                      on_click=_set_applicant_value, args=(page_key, page + 1))
+    with st.container(border=True, key="ats_applicant_detail"):
+        _application_details(ats, vacancy, application)
+
+    if st.session_state.pop("scroll_to_applicant_detail", False):
+        st.html(
+            """<script>requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.querySelector('.st-key-ats_applicant_detail')
+                    ?.scrollIntoView({block: 'start'});
+            }));</script>""",
+            unsafe_allow_javascript=True,
+        )
+
+
+def _application_details(ats, vacancy, application):
+    st.html(f'<h3 class="ats-cv-title">{escape(_applicant_name(application))}</h3>')
     pipeline_by_cv = {}
     if application.status == "Uploaded":
         _, items = ats.pipeline.overview(vacancy.id)
         pipeline_by_cv = {item["CV"]: item for item in items}
+    criteria_ready = vacancy.id in ats.criteria.current_approved_job_ids([vacancy])
     for document in application.documents:
         label = document.original_filename
-        state = None
+        state, stage = None, None
         if item := pipeline_by_cv.get(document.id):
-            state, _ = processing_state(item, item.get("SCORING") == "COMPLETED", True)
-            label = f"{label} · {cv_processing_label(state)}"
+            has_score = criteria_ready and item.get("SCORING") == "COMPLETED"
+            state, stage = processing_state(item, has_score, criteria_ready)
+            status = (
+                "Needs criteria" if stage == "JD requirements need approval"
+                else cv_processing_label(state)
+            )
+            label = f"{label} · {status}"
         with st.expander(label, expanded=len(application.documents) == 1):
-            st.caption(f"CV {document.id} · {document.file_type.upper()}")
+            if stage == "JD requirements need approval":
+                st.caption("Approve this job’s scoring criteria before scoring CVs.")
             if state == "Failed" and st.button(
                 "View details", key=f"application_pipeline_{document.id}",
                 icon=":material/arrow_forward:", help="Open Pipeline Monitor for this CV",
             ):
                 open_pipeline_monitor(vacancy.id, document.id)
             if document.text_extraction_status == "Unavailable":
-                st.warning("No extractable text. This document may be scanned; OCR is unavailable.")
+                st.warning("No readable text was found. Check the original CV.")
             if application.status == "Uploaded":
+                st.button(
+                    "Review CV", key=f"review_application_cv_{document.id}",
+                    on_click=_open_cv_review, args=(vacancy.id, document.id),
+                )
                 try:
                     filename, data, kind = ats.documents.download(document.id)
                     if st.checkbox("Preview CV", key=f"preview_{document.id}"):
@@ -491,19 +600,23 @@ def _applications(ats, vacancy):
     if application.status == "Removed" and not application.documents:
         st.caption("Application removed. Its files and document metadata have been deleted.")
         return
-    confirmed = st.checkbox(
-        "I confirm permanent deletion of all CV files for this application.",
-        key=f"confirm_{application.id}",
-    )
-    if st.button(
-        "Remove application" if application.status == "Uploaded" else "Retry file deletion",
-        disabled=not confirmed,
-    ):
-        try:
-            ats.applications.remove(application.id)
-            notify("Application removed and associated CV files deleted.")
-        except ATSError as exc:
-            st.error(str(exc))
+    with st.expander("Remove application", key=f"manage_removal_{application.id}",
+                     on_change="rerun") as removal:
+        if not removal.open:
+            return
+        confirmed = st.checkbox(
+            "I confirm permanent deletion of all CV files for this application.",
+            key=f"confirm_{application.id}",
+        )
+        if st.button(
+            "Remove application" if application.status == "Uploaded" else "Retry file deletion",
+            disabled=not confirmed,
+        ):
+            try:
+                ats.applications.remove(application.id)
+                notify("Application removed and associated CV files deleted.")
+            except ATSError as exc:
+                st.error(str(exc))
 
 
 def _set_pdf_preview_page(key, target, total):

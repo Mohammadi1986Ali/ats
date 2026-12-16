@@ -164,8 +164,8 @@ def test_hr_evidence_picker_uses_jd_citations_not_extracted_field_labels():
     from job_hire_ai.hr_review_ui import candidate_review
 
     body = getsource(candidate_review)
-    review = body.split('st.subheader("HR evidence review — by JD requirement")', 1)[1]
-    review = review.split('with st.expander("Advanced: original structured profile', 1)[0]
+    review = body.split('st.subheader("Review scoring evidence")', 1)[1]
+    review = review.split('st.subheader("Update the reviewed score")', 1)[0]
     assert 'selection_mode="single-row"' in review
     assert 'quote.get("source_excerpt")' in review
     assert '"CV source quotation"' in review
@@ -188,7 +188,7 @@ def test_hr_quote_table_displays_cv_quote_and_page_without_wrong_qualifications(
     from job_hire_ai.hr_review_ui import candidate_review
 
     body = getsource(candidate_review)
-    review = body.split('st.subheader("HR evidence review — by JD requirement")', 1)[1]
+    review = body.split('st.subheader("Review scoring evidence")', 1)[1]
     table = review.split('quote_table = st.dataframe(', 1)[1].split('chosen_rows =', 1)[0]
     assert '"CV source quotation"' in table
     assert '"Page"' in table
@@ -236,6 +236,6 @@ def test_jd_requirement_selection_precedes_source_quotation_table():
     from job_hire_ai.hr_review_ui import candidate_review
 
     body = getsource(candidate_review)
-    review = body.split('st.subheader("HR evidence review — by JD requirement")', 1)[1]
+    review = body.split('st.subheader("Review scoring evidence")', 1)[1]
     assert review.index('with st.expander(label)') < review.index('quote_table = st.dataframe(')
     assert 'ats.jd_reviews.record(' in review
