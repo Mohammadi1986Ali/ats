@@ -205,26 +205,29 @@ def test_empty_candidate_page(ats):
     assert "Create a job" in app.info[0].value
 
 
-def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
+def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
     ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)])
+    application = ats.applications.list()[0]
     app = page(ats, "candidates")
     assert not app.exception
-    assert len(app.get("download_button")) == 1
-    assert not any(expander.label.startswith("cv.pdf") for expander in app.expander)
-    assert not any("permanently deleted" in box.label for box in app.checkbox)
-    next(button for button in app.button if button.label == "Preview CV").click().run()
+    download, = app.get("download_button")
+    assert download.proto.label == "Download"
+    assert not app.checkbox
+    assert not any(b.label in {"Review CV", "Preview CV"} for b in app.button)
+    app.button(key=f"view_application_{application.id}").click().run()
     assert not app.exception
     assert any(element.value == "**1 of 1**" for element in app.markdown)
     assert next(button for button in app.button if button.label == "Previous").disabled
     assert next(button for button in app.button if button.label == "Next").disabled
-    assert len(app.get("download_button")) == 1
-    next(button for button in app.button if button.label == "Hide preview").click().run()
-    assert not any(button.label == "Next" for button in app.button)
-    application = ats.applications.list()[0]
-    app.session_state[f"manage_removal_{application.id}"] = True
-    app.run()
-    next(box for box in app.checkbox if "permanently deleted" in box.label).check().run()
-    next(button for button in app.button if button.label == "Remove application").click().run()
+
+    app.button(key=f"remove_application_{application.id}").click().run()
+    confirm_button = f"confirm_remove_application_{application.id}"
+    assert any("permanently deletes" in warning.value for warning in app.warning)
+    assert ats.applications.list()[0].status == "Uploaded"
+    app.button(key=f"cancel_remove_application_{application.id}").click().run()
+    assert ats.applications.list()[0].status == "Uploaded"
+    app.button(key=f"remove_application_{application.id}").click().run()
+    app.button(key=confirm_button).click().run()
     assert not app.exception
     assert ats.applications.list()[0].status == "Removed"
     assert not list(ats.storage.directory.iterdir())
@@ -233,7 +236,8 @@ def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
 def test_docx_preview_ui(ats, vacancy, docx):
     ats.documents.upload_batch(vacancy.id, [("cv.docx", docx)])
     app = page(ats, "candidates")
-    next(button for button in app.button if button.label == "Preview CV").click().run()
+    application = ats.applications.list()[0]
+    app.button(key=f"view_application_{application.id}").click().run()
     assert not app.exception
     assert any("Synthetic applicant" in element.value for element in app.text)
 
@@ -340,7 +344,9 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     app.text_input(key="applicant_search_all").input("other-job").run()
     _, items = ats.pipeline.overview(vacancy.id)
     other_cv = items[0]["CV"]
-    app.button(key=f"review_application_cv_{other_cv}").click().run()
+    app.session_state.candidate_workspace_tab = "Review CVs"
+    app.run()
+    app.selectbox(key="hr_review_cv_all").set_value(other_cv).run()
     assert not app.exception
     assert app.selectbox(key="applicant_job_choice").value is None
     assert app.selectbox(key="hr_review_cv_all").value == other_cv
@@ -364,7 +370,9 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     assert any("Showing 1–1 of 1" in w.value for w in app.caption)
     _, items = ats.pipeline.overview(extra.id)
     document_id = next(item["CV"] for item in items if item["Filename"] == "sample-11.pdf")
-    app.button(key=f"review_application_cv_{document_id}").click().run()
+    app.session_state.candidate_workspace_tab = "Review CVs"
+    app.run()
+    app.selectbox(key=f"hr_review_cv_{extra.id}").set_value(document_id).run()
     assert not app.exception
     assert app.session_state.candidate_workspace_tab == "Review CVs"
     assert app.selectbox(key="applicant_job_choice").value == extra.id
@@ -404,6 +412,20 @@ def test_applications_shows_filenames_and_job_positions_without_grouping(ats, va
     app.selectbox(key="applicant_job_choice").set_value(vacancy.id).run()
     assert any(f">{vacancy.title}</div>" in w.value for w in app.get("html"))
     assert not any(">Second job</div>" in w.value for w in app.get("html"))
+    app.button(key=f"download_application_{application.id}").click().run()
+    chooser = app.selectbox(key=f"application_download_choice_{application.id}")
+    assert set(chooser.options) == {"same-name.pdf", "updated.pdf"}
+    assert [w.proto.label for w in app.get("download_button")] == ["Download"]
+    app.button(key=f"remove_application_{application.id}").click().run()
+    updated = next(
+        doc for doc in ats.applications.list(vacancy.id)[0].documents
+        if doc.original_filename == "updated.pdf"
+    )
+    app.selectbox(key=f"application_remove_choice_{application.id}").set_value(updated.id).run()
+    app.button(key=f"confirm_remove_application_{application.id}").click().run()
+    remaining = ats.applications.list(vacancy.id)[0]
+    assert remaining.status == "Uploaded"
+    assert [doc.original_filename for doc in remaining.documents] == ["same-name.pdf"]
 
 
 def test_offline_manual_draft_editor_and_approval(ats, vacancy):
@@ -1032,7 +1054,7 @@ def test_failed_cv_opens_monitor_filtered_to_the_exact_cv(
         key = f"application_pipeline_{document_id}"
         if not any(button.key == key for button in app.button):
             app.button(key=f"view_application_{failed['Application']}").click().run()
-        assert any("Failed" == caption.value for caption in app.caption)
+        assert app.button(key=key).label == "View processing details"
     assert not app.exception
     assert not any(message in error.value for error in app.error)
     app.button(key=key).click().run()

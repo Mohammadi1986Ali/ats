@@ -1326,15 +1326,8 @@ button [data-testid="stMarkdownContainer"] p {
 }
 
 /* Applicant rows use the same light table treatment as Jobs. */
-.st-key-ats_applicants_list, .st-key-ats_applicant_detail {
-    background: var(--ats-card);
-}
-.st-key-ats_applicant_detail {
-    scroll-margin-block-start: 4rem;
-    gap: .65rem;
-}
-.ats-application-heading h3,
-.st-key-ats_applicant_detail h4.ats-application-file {
+.st-key-ats_applicants_list { background: var(--ats-card); }
+.ats-application-heading h3 {
     font-family: inherit;
     font-size: 1.05rem;
     font-weight: 500;
@@ -1342,11 +1335,6 @@ button [data-testid="stMarkdownContainer"] p {
     margin: 0;
     padding: 0;
     overflow-wrap: anywhere;
-}
-.st-key-ats_applicant_detail h4.ats-application-file {
-    font-size: .86rem;
-    border-top: 1px solid var(--ats-divider);
-    padding-top: .5rem;
 }
 .ats-application-heading p {
     color: var(--ats-muted);
@@ -1458,14 +1446,14 @@ button [data-testid="stMarkdownContainer"] p {
     font-size: .74rem;
     font-variant-numeric: tabular-nums;
 }
-[class*="st-key-ats_applicant_row_"] button:disabled {
-    color: var(--ats-blue-ink);
-    background-color: var(--ats-blue-tint);
-    opacity: 1;
+[class*="st-key-ats_application_actions_"] button {
+    white-space: nowrap;
 }
-.st-key-ats_applicants_list [data-testid="stHorizontalBlock"] {
+.st-key-ats_applicants_list
+:is(.st-key-ats_applicants_header, [class*="st-key-ats_applicant_row_"])
+> [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) 6.5rem 5rem;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) 5rem 12.75rem;
     gap: .65rem;
     align-items: center;
 }
@@ -1475,11 +1463,12 @@ button [data-testid="stMarkdownContainer"] p {
 }
 @container ats-applications (max-width: 36rem) {
     .st-key-ats_applicants_header { display: none; }
-    [class*="st-key-ats_applicant_row_"] [data-testid="stHorizontalBlock"] {
-        grid-template-columns: minmax(0, 1fr) max-content max-content;
+    .st-key-ats_applicants_list [class*="st-key-ats_applicant_row_"]
+    > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
+        grid-template-columns: minmax(0, 1fr) max-content;
         gap: .35rem .65rem;
     }
-    [class*="st-key-ats_applicant_row_"] [data-testid="stColumn"]:first-child {
+    [class*="st-key-ats_applicant_row_"] [data-testid="stColumn"]:is(:first-child, :last-child) {
         grid-column: 1 / -1;
     }
 }

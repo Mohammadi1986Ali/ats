@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from job_hire_ai.ai.requirement_text import declares_no_requirements
 from job_hire_ai.dashboard_ui import dashboard as dashboard
 from job_hire_ai.dashboard_ui import job_listing_badge, open_job_page, render_job_details
-from job_hire_ai.dashboard_view import cv_processing_label, processing_state
+from job_hire_ai.dashboard_view import processing_state
 from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_form_ui import clear_form_widgets, form_state, job_criteria_editor
 from job_hire_ai.job_search_ui import job_title_search
@@ -387,22 +387,20 @@ def _set_applicant_value(key, value):
     st.session_state[key] = value
 
 
-def _select_application(key, application_id):
-    _set_applicant_value(key, application_id)
-    st.session_state.scroll_to_applicant_detail = True
+def _close_application_dialog():
+    st.session_state.pop("applicant_row_dialog", None)
 
 
-def _open_cv_review(scope, document_id):
-    st.session_state[f"hr_review_cv_{scope}"] = document_id
-    st.session_state[f"hr_review_search_{scope}"] = ""
-    st.session_state.candidate_workspace_tab = "Review CVs"
+def _open_application_dialog(action, scope, application_id):
+    st.session_state.applicant_row_dialog = (action, scope, application_id)
 
 
 def _applications(ats, all_applications, scope):
     page_key = f"applicant_list_page_{scope}"
-    chosen_key = f"applicant_selected_{scope}"
     heading, search_col, status_col = st.columns([1.3, 2, 1], vertical_alignment="center")
     heading.subheader("Applications")
+    if error := st.session_state.pop("application_remove_error", None):
+        st.error(error)
     search = search_col.text_input(
         "Search applications", placeholder="Search CVs or jobs…", label_visibility="collapsed",
         key=f"applicant_search_{scope}",
@@ -431,9 +429,7 @@ def _applications(ats, all_applications, scope):
     page = min(st.session_state.get(page_key, 1), page_count)
     start = (page - 1) * APPLICANTS_PER_PAGE
     visible = applications[start:start + APPLICANTS_PER_PAGE]
-    selected = st.session_state.get(chosen_key)
-    application = next((app for app in visible if app.id == selected), visible[0])
-    layout = [3.4, 2.2, 1.25, 1]
+    layout = [3.4, 2.2, 1.25, 2.5]
     with st.container(border=True, key="ats_applicants_list"):
         with st.container(key="ats_applicants_header"):
             for col, label in zip(
@@ -452,12 +448,8 @@ def _applications(ats, all_applications, scope):
                 job.html(f'<div class="job-directory-title">{escape(app.vacancy.title)}</div>')
                 color = "green" if app.status == "Uploaded" else "gray"
                 state.html(f'<span class="ats-job-status ats-{color}">{escape(app.status)}</span>')
-                action.button(
-                    "Viewing" if app.id == application.id else "View",
-                    key=f"view_application_{app.id}", disabled=app.id == application.id,
-                    help=f"View application for {app.vacancy.title}", width="stretch",
-                    on_click=_select_application, args=(chosen_key, app.id),
-                )
+                with action:
+                    _application_row_actions(ats, app, scope)
     with st.container(
         key="ats_applicants_pagination", horizontal=True,
         horizontal_alignment="distribute", vertical_alignment="center",
@@ -474,129 +466,165 @@ def _applications(ats, all_applications, scope):
                 st.caption(f"{page} of {page_count}", width="content", wrap=False)
                 st.button("Next", key=f"applicants_next_{scope}", disabled=page == page_count,
                           on_click=_set_applicant_value, args=(page_key, page + 1))
-    with st.container(border=True, key="ats_applicant_detail"):
-        _application_details(ats, application.vacancy, application, scope)
+    if target := st.session_state.get("applicant_row_dialog"):
+        mode, dialog_scope, application_id = target
+        selected = next((app for app in visible if app.id == application_id), None)
+        if selected is not None and dialog_scope == scope:
+            if mode == "view" and selected.status == "Uploaded" and selected.documents:
+                _view_application_cv(ats, selected)
+            elif mode == "download" and selected.status == "Uploaded" and selected.documents:
+                _download_application_cvs(ats, selected)
+            elif mode == "remove" and (selected.status == "Uploaded" or selected.documents):
+                _confirm_application_removal(ats, selected)
+            else:
+                _close_application_dialog()
+        else:
+            _close_application_dialog()
 
-    if st.session_state.pop("scroll_to_applicant_detail", False):
-        st.html(
-            """<script>requestAnimationFrame(() => requestAnimationFrame(() => {
-                document.querySelector('.st-key-ats_applicant_detail')
-                    ?.scrollIntoView({block: 'start'});
-            }));</script>""",
-            unsafe_allow_javascript=True,
-        )
 
-
-def _application_details(ats, vacancy, application, scope):
+def _application_row_actions(ats, application, scope):
+    application_id = application.id
     documents = application.documents
-    title = documents[0].original_filename if len(documents) == 1 else "Application details"
-    st.html(
-        '<header class="ats-application-heading">'
-        f'<h3>{escape(title)}</h3>'
-        f'<p>Job: {escape(vacancy.title)}</p></header>'
-    )
-    if application.status == "Removed" and not documents:
-        st.caption("Application removed. Its CV files have been deleted.")
+    with st.container(
+        horizontal=True, vertical_alignment="center", gap="xxsmall",
+        key=f"ats_application_actions_{application_id}",
+    ):
+        if application.status == "Uploaded":
+            st.button(
+                "View", key=f"view_application_{application_id}", disabled=not documents,
+                on_click=_open_application_dialog, args=("view", scope, application_id),
+            )
+            if len(documents) == 1:
+                _row_cv_download(ats, documents[0], key=f"download_application_{application_id}")
+            else:
+                st.button(
+                    "Download", key=f"download_application_{application_id}",
+                    disabled=not documents,
+                    on_click=_open_application_dialog, args=("download", scope, application_id),
+                )
+        if application.status == "Uploaded" or documents:
+            st.button(
+                "Remove" if application.status == "Uploaded" else "Retry removal",
+                key=f"remove_application_{application_id}", type="tertiary",
+                on_click=_open_application_dialog, args=("remove", scope, application_id),
+            )
+
+
+def _row_cv_download(ats, document, *, key):
+    try:
+        filename, data, kind = ats.documents.download(document.id)
+    except (ATSError, OSError):
+        st.button("Download", key=key, disabled=True, help="The CV file is unavailable.")
         return
-    if application.status == "Uploaded":
-        _, items = ats.pipeline.overview(vacancy.id)
-        pipeline_by_cv = {item["CV"]: item for item in items}
+    st.download_button(
+        "Download", data=data, file_name=filename, mime=_cv_mime(kind),
+        key=key, on_click="ignore",
+    )
+
+
+def _application_cv_labels(documents):
+    names = [doc.original_filename for doc in documents]
+    return {
+        doc.id: f"{doc.original_filename} (file {i})"
+        if names.count(doc.original_filename) > 1 else doc.original_filename
+        for i, doc in enumerate(documents, 1)
+    }
+
+
+@st.dialog("View CV", width="large", on_dismiss=_close_application_dialog)
+def _view_application_cv(ats, application):
+    vacancy = application.vacancy
+    st.caption(f"Job: {vacancy.title}")
+    document = application.documents[0]
+    if len(application.documents) > 1:
+        labels = _application_cv_labels(application.documents)
+        cv_id = st.selectbox("CV file", list(labels), format_func=labels.__getitem__,
+                             key=f"application_preview_choice_{application.id}")
+        document = next(doc for doc in application.documents if doc.id == cv_id)
+    else:
+        st.html(f'<div class="job-directory-title">{escape(document.original_filename)}</div>')
+    _, items = ats.pipeline.overview(vacancy.id)
+    if item := next((row for row in items if row["CV"] == document.id), None):
         criteria_ready = vacancy.id in ats.criteria.current_approved_job_ids([vacancy])
-        for document in documents:
-            if len(documents) > 1:
-                filename = escape(document.original_filename)
-                st.html(f'<h4 class="ats-application-file">{filename}</h4>')
-            _application_cv(ats, vacancy, document, scope, pipeline_by_cv, criteria_ready)
-            if len(documents) > 1:
-                _remove_application_cv(ats, vacancy, document)
-    with st.expander("Remove application", key=f"manage_removal_{application.id}",
-                     on_change="rerun") as removal:
-        if not removal.open:
-            return
-        confirmed = st.checkbox(
-            "I understand that the CV files will be permanently deleted.",
-            key=f"confirm_{application.id}",
-        )
-        if st.button(
-            "Remove application" if application.status == "Uploaded" else "Retry file deletion",
-            disabled=not confirmed,
-        ):
-            try:
-                ats.applications.remove(application.id)
-                notify("Application removed and associated CV files deleted.")
-            except ATSError as exc:
-                st.error(str(exc))
-
-
-def _application_cv(ats, vacancy, document, scope, pipeline_by_cv, criteria_ready):
-    state, stage = None, None
-    if item := pipeline_by_cv.get(document.id):
         has_score = criteria_ready and item.get("SCORING") == "COMPLETED"
         state, stage = processing_state(item, has_score, criteria_ready)
-    if stage == "JD requirements need approval":
-        st.warning("Scoring is paused until this job’s criteria are approved.")
-    elif state is not None:
-        st.caption(cv_processing_label(state))
-    if document.text_extraction_status == "Unavailable":
-        st.warning("No readable text was found. Check the original CV.")
-    preview_key = f"show_application_cv_{document.id}"
-    show_preview = st.session_state.get(preview_key, False)
-    file = None
-    with st.container(
-        horizontal=True, vertical_alignment="center",
-        key=f"ats_application_actions_{document.id}",
-    ):
-        st.button(
-            "Review CV", key=f"review_application_cv_{document.id}",
-            on_click=_open_cv_review, args=(scope, document.id),
-        )
-        try:
-            file = ats.documents.download(document.id)
-            filename, data, kind = file
-            st.button(
-                "Hide preview" if show_preview else "Preview CV",
-                key=f"preview_{document.id}",
-                on_click=_set_applicant_value, args=(preview_key, not show_preview),
-            )
-            _preview_download(data, filename, kind, document.id)
-        except ATSError as exc:
-            st.error(str(exc))
-        if state == "Failed" and st.button(
-            "View details", key=f"application_pipeline_{document.id}",
-            icon=":material/arrow_forward:", help="Open Pipeline Monitor for this CV",
+        if stage == "JD requirements need approval":
+            st.caption("Scoring is paused until this job’s criteria are approved.")
+        elif state == "Failed" and st.button(
+            "View processing details", key=f"application_pipeline_{document.id}",
         ):
+            _close_application_dialog()
             open_pipeline_monitor(vacancy.id, document.id)
-    if file is not None and show_preview:
-        _, data, kind = file
+    try:
+        _, data, kind = ats.documents.download(document.id)
         preview_cv(data, kind, document.id)
+    except (ATSError, OSError, ValueError, pymupdf.FileDataError):
+        st.warning("This CV could not be previewed.")
 
 
-def _remove_application_cv(ats, vacancy, document):
-    with st.expander("Remove this CV", key=f"manage_cv_removal_{document.id}",
-                     on_change="rerun") as removal:
-        if not removal.open:
-            return
-        confirmed = st.checkbox(
-            "I understand this CV file will be permanently deleted.",
-            key=f"confirm_{document.id}_cv",
+@st.dialog("Download CVs", on_dismiss=_close_application_dialog)
+def _download_application_cvs(ats, application):
+    st.caption(f"Job: {application.vacancy.title}")
+    labels = _application_cv_labels(application.documents)
+    cv_id = st.selectbox("CV file", list(labels), format_func=labels.__getitem__,
+                         key=f"application_download_choice_{application.id}")
+    document = next(doc for doc in application.documents if doc.id == cv_id)
+    _row_cv_download(ats, document, key=f"download_cv_dialog_{document.id}")
+
+
+@st.dialog("Remove application", on_dismiss=_close_application_dialog)
+def _confirm_application_removal(ats, application):
+    st.caption(f"Job: {application.vacancy.title}")
+    docs = application.documents
+    labels = _application_cv_labels(docs)
+    selected = None
+    if len(docs) > 1 and application.status == "Uploaded":
+        selected = st.selectbox(
+            "What do you want to remove?", [None, *labels],
+            format_func=lambda value: "Entire application" if value is None else labels[value],
+            key=f"application_remove_choice_{application.id}",
         )
-        if st.button("Remove this CV", key=f"remove_cv_{document.id}", disabled=not confirmed):
+    else:
+        for name in labels.values():
+            st.text(name)
+    st.warning(
+        "This permanently deletes the selected CV file." if selected is not None
+        else "This permanently deletes all CV files for this application."
+    )
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if st.button("Cancel", key=f"cancel_remove_application_{application.id}"):
+            _close_application_dialog()
+            st.rerun()
+        if st.button(
+            "Remove CV" if selected is not None else "Remove application",
+            key=f"confirm_remove_application_{application.id}",
+        ):
             try:
-                ats.deletion.delete_documents([document.id], vacancy.id)
-                notify("CV removed.")
+                if selected is not None:
+                    ats.deletion.delete_documents([selected], application.vacancy.id)
+                else:
+                    ats.applications.remove(application.id)
             except ATSError as exc:
-                st.error(str(exc))
+                # The service may already have marked the row Removed, so refresh the table.
+                _close_application_dialog()
+                st.session_state.application_remove_error = str(exc)
+                st.rerun()
+            _close_application_dialog()
+            notify("CV removed." if selected is not None else "Application removed.")
 
 
 def _set_pdf_preview_page(key, target, total):
     st.session_state[key] = max(1, min(target, total))
 
 
-def _preview_download(data, filename, kind, document_id):
-    mime = ("application/pdf" if kind == "pdf"
+def _cv_mime(kind):
+    return ("application/pdf" if kind == "pdf"
             else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+def _preview_download(data, filename, kind, document_id):
     st.download_button(
-        "Download CV", data, filename, mime=mime, on_click="ignore",
+        "Download CV", data, filename, mime=_cv_mime(kind), on_click="ignore",
         key=f"cv_preview_download_{document_id}",
     )
 
