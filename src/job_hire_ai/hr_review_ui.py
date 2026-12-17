@@ -234,7 +234,7 @@ def candidate_review(ats, job, *, vacancies=None):
             heading, download = st.columns([4, 1], vertical_alignment="center")
             heading.html(
                 '<header class="ats-application-heading">'
-                f'<h3>{escape(item["Filename"])}</h3>'
+                f'<h3 class="ats-cv-title">{escape(item["Filename"])}</h3>'
                 f'<p>Job: {escape(job.title)}</p></header>'
             )
             with download:

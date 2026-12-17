@@ -1,4 +1,5 @@
 import io
+from collections import defaultdict
 from html import escape
 
 import pymupdf
@@ -7,9 +8,15 @@ from docx import Document
 from pydantic import ValidationError
 
 from job_hire_ai.ai.requirement_text import declares_no_requirements
+from job_hire_ai.dashboard_ui import (
+    CLASSIFICATIONS,
+    job_listing_badge,
+    job_status_badge,
+    open_job_page,
+    render_job_details,
+)
 from job_hire_ai.dashboard_ui import dashboard as dashboard
-from job_hire_ai.dashboard_ui import job_listing_badge, open_job_page, render_job_details
-from job_hire_ai.dashboard_view import processing_state
+from job_hire_ai.dashboard_view import candidate_results, processing_state
 from job_hire_ai.errors import ATSError, CriteriaSetupBlocked
 from job_hire_ai.job_form_ui import clear_form_widgets, form_state, job_criteria_editor
 from job_hire_ai.job_search_ui import job_title_search
@@ -398,7 +405,7 @@ def _open_application_dialog(action, scope, application_id):
 def _applications(ats, all_applications, scope):
     page_key = f"applicant_list_page_{scope}"
     heading, search_col, status_col = st.columns([1.3, 2, 1], vertical_alignment="center")
-    heading.subheader("Applications")
+    heading.html('<h3 class="ats-jobs-toolbar-title">Applications</h3>')
     if error := st.session_state.pop("application_remove_error", None):
         st.error(error)
     search = search_col.text_input(
@@ -429,25 +436,18 @@ def _applications(ats, all_applications, scope):
     page = min(st.session_state.get(page_key, 1), page_count)
     start = (page - 1) * APPLICANTS_PER_PAGE
     visible = applications[start:start + APPLICANTS_PER_PAGE]
-    layout = [3.4, 2.2, 1.25, 2.5]
+    results = _application_cv_results(ats, visible, scope)
     with st.container(border=True, key="ats_applicants_list"):
         with st.container(key="ats_applicants_header"):
-            for col, label in zip(
-                st.columns(layout), ("CV filename", "Job position", "Status", "Action"),
-                strict=True,
-            ):
-                col.markdown(f"**{label}**")
+            st.html(
+                '<div class="ats-application-fields ats-table-heading">'
+                '<span>CV filename</span><span>Job position</span><span>CV status</span>'
+                '<span>Classification</span><span>Actions</span></div>'
+            )
         for app in visible:
             with st.container(key=f"ats_applicant_row_{app.id}"):
-                cv, job, state, action = st.columns(layout, vertical_alignment="center")
-                filenames = [doc.original_filename for doc in app.documents]
-                cv.html("".join(
-                    f'<div class="job-directory-title">{escape(filename)}</div>'
-                    for filename in (filenames or ["No CV on file"])
-                ))
-                job.html(f'<div class="job-directory-title">{escape(app.vacancy.title)}</div>')
-                color = "green" if app.status == "Uploaded" else "gray"
-                state.html(f'<span class="ats-job-status ats-{color}">{escape(app.status)}</span>')
+                data, action = st.columns([5, 1], vertical_alignment="center")
+                data.html(_application_cv_cells(app, results))
                 with action:
                     _application_row_actions(ats, app, scope)
     with st.container(
@@ -480,6 +480,63 @@ def _applications(ats, all_applications, scope):
                 _close_application_dialog()
         else:
             _close_application_dialog()
+
+
+def _application_cv_results(ats, applications, scope):
+    jobs = {app.vacancy.id: app.vacancy for app in applications if app.status == "Uploaded"}
+    document_ids = {
+        doc.id for app in applications if app.status == "Uploaded" for doc in app.documents
+    }
+    if not document_ids:
+        return {}
+    _, items = ats.pipeline.overview(None if scope == "all" else scope)
+    by_job = defaultdict(list)
+    for item in items:
+        if item["CV"] in document_ids:
+            by_job[item["Job ID"]].append(item)
+    scores = [
+        score for score in ats.candidate_scoring.list_for_vacancies(jobs)
+        if score.document_id in document_ids
+    ]
+    reviewed = ats.hr_scores.current_for_evidence_scores(scores)
+    by_score_job = defaultdict(list)
+    for score in scores:
+        by_score_job[score.vacancy_id].append(score)
+    ready = ats.criteria.current_approved_job_ids(jobs.values())
+    results = {}
+    for job_id, job in jobs.items():
+        rows, _ = candidate_results(
+            job, by_job[job_id], by_score_job[job_id], job_id in ready, reviewed=reviewed,
+        )
+        results.update((row["CV ID"], row) for row in rows)
+    return results
+
+
+def _application_cv_cells(application, results):
+    rows = []
+    for doc in application.documents or [None]:
+        row = results.get(doc.id, {}) if doc else {}
+        classification = row.get("Classification")
+        if classification:
+            color = CLASSIFICATIONS[classification][0]
+            category = f'<span class="ats-job-status ats-{color}">{escape(classification)}</span>'
+        else:
+            category = '<span class="ats-application-unknown">—</span>'
+        if application.status != "Uploaded":
+            status = '<span class="ats-job-status ats-gray">Removed</span>'
+        elif row:
+            status = job_status_badge(row["Status"])
+        else:
+            status = '<span class="ats-application-unknown">—</span>'
+        filename = doc.original_filename if doc else "No CV on file"
+        rows.append(
+            '<div class="ats-application-fields ats-job-data">'
+            f'<div class="job-directory-title">{escape(filename)}</div>'
+            f'<div class="job-directory-title">{escape(application.vacancy.title)}</div>'
+            f'<div data-label="CV status">{status}</div>'
+            f'<div data-label="Classification">{category}</div></div>'
+        )
+    return "".join(rows)
 
 
 def _application_row_actions(ats, application, scope):

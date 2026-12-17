@@ -392,6 +392,31 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     assert app.text_input(key=f"applicant_search_{extra.id}").value == "sample-11"
 
 
+def test_applications_shows_classification_for_scored_cv(ats, vacancy, pdf, monkeypatch):
+    from sqlalchemy import update
+
+    from job_hire_ai.database.models import DocumentPipelineStage
+
+    assert ats.documents.upload_batch(vacancy.id, [("scored.pdf", pdf)])[0].success
+    document, = ats.applications.list(vacancy.id)[0].documents
+    with ats.db.transaction() as session:
+        session.execute(update(DocumentPipelineStage).where(
+            DocumentPipelineStage.document_id == document.id,
+        ).values(status="COMPLETED"))
+    snapshot = SimpleNamespace(
+        vacancy_id=vacancy.id, document_id=document.id, documented_weight=90,
+        review_weight=0, criterion_breakdown=(),
+    )
+    monkeypatch.setattr(type(ats.candidate_scoring), "list_for_vacancies", lambda *_: [snapshot])
+    monkeypatch.setattr(type(ats.hr_scores), "current_for_evidence_scores", lambda *_: {})
+    app = page(ats, "candidates")
+    assert not app.exception
+    row, = [w.value for w in app.get("html") if "ats-application-fields ats-job-data" in w.value]
+    assert ">scored.pdf</div>" in row
+    assert 'data-label="CV status"><span class="ats-job-status ats-green">Complete</span>' in row
+    assert 'data-label="Classification"><span class="ats-job-status ats-green">Good</span>' in row
+
+
 def test_applications_shows_filenames_and_job_positions_without_grouping(ats, vacancy):
     from tests.cv_fixtures import pdf_bytes
 
@@ -409,14 +434,18 @@ def test_applications_shows_filenames_and_job_positions_without_grouping(ats, va
 
     app = page(ats, "candidates")
     assert not app.exception
-    assert [w.value for w in app.markdown if w.value.startswith("**")] == [
-        "**CV filename**", "**Job position**", "**Status**", "**Action**",
+    header, = [
+        w.value for w in app.get("html") if "ats-application-fields ats-table-heading" in w.value
     ]
+    assert all(f"<span>{label}</span>" in header for label in (
+        "CV filename", "Job position", "CV status", "Classification", "Actions",
+    ))
     rows = [w.value for w in app.get("html") if 'class="job-directory-title"' in w.value]
     assert sum(">same-name.pdf</div>" in row for row in rows) == 2
     assert any(">same-name.pdf</div>" in row and ">updated.pdf</div>" in row for row in rows)
     assert any(f">{vacancy.title}</div>" in row for row in rows)
     assert any(">Second job</div>" in row for row in rows)
+    assert all(">Processing</span>" in row and ">—</span>" in row for row in rows)
     assert len([b for b in app.button if (b.key or "").startswith("view_application_")]) == 2
     app.selectbox(key="applicant_job_choice").set_value(vacancy.id).run()
     assert any(f">{vacancy.title}</div>" in w.value for w in app.get("html"))

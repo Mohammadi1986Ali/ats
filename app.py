@@ -77,7 +77,8 @@ except ATSError as exc:
 
 
 def applicant_workspace(ats):
-    st.title("Applicants")
+    with st.container(key="ats_applicants_heading"):
+        st.title("Applicants")
     vacancies, job = select_applicant_job(ats)
     if not vacancies:
         return
