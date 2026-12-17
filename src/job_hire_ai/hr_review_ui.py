@@ -260,13 +260,14 @@ def candidate_review(ats, job, *, vacancies=None):
             else:
                 st.caption("Not scored yet. Evidence will appear once scoring is complete.")
         else:
-            with st.container(key="ats_hr_cv_stats"):
-                c1, c2, c3 = st.columns(3)
-                c1.metric("CV score", f"{score}/100")
-                c2.metric("Points to review", f'{item["Review needed (%)"]} of 100',
-                          help="Points tied to requirements that still need a review.")
-                c3.metric("Classification", item["Classification"])
-            st.caption("HR-reviewed score" if selected in reviews else "Automated score")
+            source = "Reviewed by HR" if selected in reviews else "Calculated by ATS"
+            st.html(
+                '<dl class="ats-hr-score-line">'
+                '<div><dt>CV score</dt>'
+                f'<dd><span>{escape(str(score))}/100</span> <small>{source}</small></dd></div>'
+                '<div><dt>Classification</dt>'
+                f'<dd>{escape(item["Classification"])}</dd></div></dl>'
+            )
     profiles = ats.profiles.list(document_id=selected)
     if profiles:
         profile = profiles[0]
@@ -401,10 +402,9 @@ def candidate_review(ats, job, *, vacancies=None):
             result = most_recent.corrected_value or {}
             before = most_recent.original_value or {}
             with st.container(key="ats_hr_reviewed_stats"):
-                left, right, pending = st.columns(3)
-                left.metric("Original evidence score", f"{before.get('score', 0)}/100")
+                left, right = st.columns(2)
+                left.metric("Original ATS score", f"{before.get('score', 0)}/100")
                 right.metric("HR-reviewed score", f"{result.get('score', 0)}/100")
-                pending.metric("Still needs review", f"{result.get('review_weight', 0)}%")
             st.caption(
                 f"Updated by {most_recent.reviewer} · {most_recent.created_at:%d %b %Y}"
             )
@@ -431,8 +431,7 @@ def candidate_review(ats, job, *, vacancies=None):
                     value = snapshot.corrected_value or {}
                     st.write(
                         f"{snapshot.created_at} · {snapshot.reviewer} · "
-                        f"Score {value.get('score', '?')}/100 · "
-                        f"Review {value.get('review_weight', '?')}%"
+                        f"Score {value.get('score', '?')}/100"
                     )
                     st.caption(snapshot.note)
         else:

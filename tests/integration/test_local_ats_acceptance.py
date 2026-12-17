@@ -239,7 +239,15 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
             else:
                 ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
                 assert not ui.exception
-                assert {m.label: m.value for m in ui.metric}["CV score"] == "0/100"
-                assert any(w.value == "HR-reviewed score" for w in ui.caption)
+                score, = [
+                    w.value for w in ui.get("html") if 'class="ats-hr-score-line"' in w.value
+                ]
+                assert "<span>0/100</span> <small>Reviewed by HR</small>" in score
+                assert not any(m.label in {"Points to review", "Still needs review"}
+                               for m in ui.metric)
+                other = next(cv for cv in scores if cv != document_id)
+                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(other).run()
+                assert any("<small>Calculated by ATS</small>" in w.value for w in ui.get("html"))
+                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
                 assert not ui.json
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)
