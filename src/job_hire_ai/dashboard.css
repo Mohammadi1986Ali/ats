@@ -1329,7 +1329,39 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_applicants_list, .st-key-ats_applicant_detail {
     background: var(--ats-card);
 }
-.st-key-ats_applicant_detail { scroll-margin-block-start: 4rem; }
+.st-key-ats_applicant_detail {
+    scroll-margin-block-start: 4rem;
+    gap: .65rem;
+}
+.st-key-ats_applicant_detail .ats-application-heading h3,
+.st-key-ats_applicant_detail h4.ats-application-file {
+    font-family: inherit;
+    font-size: 1.05rem;
+    font-weight: 500;
+    line-height: 1.3;
+    margin: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+.st-key-ats_applicant_detail h4.ats-application-file {
+    font-size: .86rem;
+    border-top: 1px solid var(--ats-divider);
+    padding-top: .5rem;
+}
+.ats-application-heading p {
+    color: var(--ats-muted);
+    font-size: .8rem;
+    line-height: 1.3;
+    margin: .2rem 0 0;
+}
+[class*="st-key-ats_application_actions_"] button {
+    min-height: 2rem;
+    padding: .22rem .55rem;
+}
+[class*="st-key-ats_application_actions_"] button [data-testid="stMarkdownContainer"] p {
+    font-size: .83rem;
+    font-weight: 400;
+}
 .st-key-ats_applicants_list {
     container: ats-applications / inline-size;
     gap: 0;

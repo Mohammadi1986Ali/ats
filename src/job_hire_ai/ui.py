@@ -398,14 +398,6 @@ def _open_cv_review(scope, document_id):
     st.session_state.candidate_workspace_tab = "Review CVs"
 
 
-def _applicant_name(application):
-    if name := (application.candidate.display_name or "").strip():
-        return name
-    if application.documents:
-        return application.documents[0].original_filename
-    return "Unnamed applicant"
-
-
 def _applications(ats, all_applications, scope):
     page_key = f"applicant_list_page_{scope}"
     chosen_key = f"applicant_selected_{scope}"
@@ -496,69 +488,33 @@ def _applications(ats, all_applications, scope):
 
 
 def _application_details(ats, vacancy, application, scope):
-    st.html(f'<h3 class="ats-cv-title">{escape(_applicant_name(application))}</h3>')
-    if scope == "all":
-        st.caption(vacancy.title)
-    pipeline_by_cv = {}
+    documents = application.documents
+    title = documents[0].original_filename if len(documents) == 1 else "Application details"
+    st.html(
+        '<header class="ats-application-heading">'
+        f'<h3>{escape(title)}</h3>'
+        f'<p>Job: {escape(vacancy.title)}</p></header>'
+    )
+    if application.status == "Removed" and not documents:
+        st.caption("Application removed. Its CV files have been deleted.")
+        return
     if application.status == "Uploaded":
         _, items = ats.pipeline.overview(vacancy.id)
         pipeline_by_cv = {item["CV"]: item for item in items}
-    criteria_ready = vacancy.id in ats.criteria.current_approved_job_ids([vacancy])
-    for document in application.documents:
-        label = document.original_filename
-        state, stage = None, None
-        if item := pipeline_by_cv.get(document.id):
-            has_score = criteria_ready and item.get("SCORING") == "COMPLETED"
-            state, stage = processing_state(item, has_score, criteria_ready)
-            status = (
-                "Needs criteria" if stage == "JD requirements need approval"
-                else cv_processing_label(state)
-            )
-            label = f"{label} · {status}"
-        with st.expander(label, expanded=len(application.documents) == 1):
-            if stage == "JD requirements need approval":
-                st.caption("Approve this job’s scoring criteria before scoring CVs.")
-            if state == "Failed" and st.button(
-                "View details", key=f"application_pipeline_{document.id}",
-                icon=":material/arrow_forward:", help="Open Pipeline Monitor for this CV",
-            ):
-                open_pipeline_monitor(vacancy.id, document.id)
-            if document.text_extraction_status == "Unavailable":
-                st.warning("No readable text was found. Check the original CV.")
-            if application.status == "Uploaded":
-                st.button(
-                    "Review CV", key=f"review_application_cv_{document.id}",
-                    on_click=_open_cv_review, args=(scope, document.id),
-                )
-                try:
-                    filename, data, kind = ats.documents.download(document.id)
-                    if st.checkbox("Preview CV", key=f"preview_{document.id}"):
-                        preview_cv(data, kind, document.id, filename=filename)
-                    else:
-                        _preview_download(data, filename, kind, document.id)
-                except ATSError as exc:
-                    st.error(str(exc))
-                if len(application.documents) > 1:
-                    confirmed = st.checkbox(
-                        "Confirm removal of this CV", key=f"confirm_{document.id}_cv",
-                    )
-                    if st.button(
-                        "Remove this CV", key=f"remove_cv_{document.id}", disabled=not confirmed,
-                    ):
-                        try:
-                            ats.deletion.delete_documents([document.id], vacancy.id)
-                            notify("CV removed.")
-                        except ATSError as exc:
-                            st.error(str(exc))
-    if application.status == "Removed" and not application.documents:
-        st.caption("Application removed. Its files and document metadata have been deleted.")
-        return
+        criteria_ready = vacancy.id in ats.criteria.current_approved_job_ids([vacancy])
+        for document in documents:
+            if len(documents) > 1:
+                filename = escape(document.original_filename)
+                st.html(f'<h4 class="ats-application-file">{filename}</h4>')
+            _application_cv(ats, vacancy, document, scope, pipeline_by_cv, criteria_ready)
+            if len(documents) > 1:
+                _remove_application_cv(ats, vacancy, document)
     with st.expander("Remove application", key=f"manage_removal_{application.id}",
                      on_change="rerun") as removal:
         if not removal.open:
             return
         confirmed = st.checkbox(
-            "I confirm permanent deletion of all CV files for this application.",
+            "I understand that the CV files will be permanently deleted.",
             key=f"confirm_{application.id}",
         )
         if st.button(
@@ -568,6 +524,66 @@ def _application_details(ats, vacancy, application, scope):
             try:
                 ats.applications.remove(application.id)
                 notify("Application removed and associated CV files deleted.")
+            except ATSError as exc:
+                st.error(str(exc))
+
+
+def _application_cv(ats, vacancy, document, scope, pipeline_by_cv, criteria_ready):
+    state, stage = None, None
+    if item := pipeline_by_cv.get(document.id):
+        has_score = criteria_ready and item.get("SCORING") == "COMPLETED"
+        state, stage = processing_state(item, has_score, criteria_ready)
+    if stage == "JD requirements need approval":
+        st.warning("Scoring is paused until this job’s criteria are approved.")
+    elif state is not None:
+        st.caption(cv_processing_label(state))
+    if document.text_extraction_status == "Unavailable":
+        st.warning("No readable text was found. Check the original CV.")
+    preview_key = f"show_application_cv_{document.id}"
+    show_preview = st.session_state.get(preview_key, False)
+    file = None
+    with st.container(
+        horizontal=True, vertical_alignment="center",
+        key=f"ats_application_actions_{document.id}",
+    ):
+        st.button(
+            "Review CV", key=f"review_application_cv_{document.id}",
+            on_click=_open_cv_review, args=(scope, document.id),
+        )
+        try:
+            file = ats.documents.download(document.id)
+            filename, data, kind = file
+            st.button(
+                "Hide preview" if show_preview else "Preview CV",
+                key=f"preview_{document.id}",
+                on_click=_set_applicant_value, args=(preview_key, not show_preview),
+            )
+            _preview_download(data, filename, kind, document.id)
+        except ATSError as exc:
+            st.error(str(exc))
+        if state == "Failed" and st.button(
+            "View details", key=f"application_pipeline_{document.id}",
+            icon=":material/arrow_forward:", help="Open Pipeline Monitor for this CV",
+        ):
+            open_pipeline_monitor(vacancy.id, document.id)
+    if file is not None and show_preview:
+        _, data, kind = file
+        preview_cv(data, kind, document.id)
+
+
+def _remove_application_cv(ats, vacancy, document):
+    with st.expander("Remove this CV", key=f"manage_cv_removal_{document.id}",
+                     on_change="rerun") as removal:
+        if not removal.open:
+            return
+        confirmed = st.checkbox(
+            "I understand this CV file will be permanently deleted.",
+            key=f"confirm_{document.id}_cv",
+        )
+        if st.button("Remove this CV", key=f"remove_cv_{document.id}", disabled=not confirmed):
+            try:
+                ats.deletion.delete_documents([document.id], vacancy.id)
+                notify("CV removed.")
             except ATSError as exc:
                 st.error(str(exc))
 

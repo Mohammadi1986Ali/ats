@@ -209,16 +209,21 @@ def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
     ats.documents.upload_batch(vacancy.id, [("cv.pdf", pdf)])
     app = page(ats, "candidates")
     assert not app.exception
-    assert app.get("download_button")
-    next(box for box in app.checkbox if box.label == "Preview CV").check().run()
+    assert len(app.get("download_button")) == 1
+    assert not any(expander.label.startswith("cv.pdf") for expander in app.expander)
+    assert not any("permanently deleted" in box.label for box in app.checkbox)
+    next(button for button in app.button if button.label == "Preview CV").click().run()
     assert not app.exception
     assert any(element.value == "**1 of 1**" for element in app.markdown)
     assert next(button for button in app.button if button.label == "Previous").disabled
     assert next(button for button in app.button if button.label == "Next").disabled
+    assert len(app.get("download_button")) == 1
+    next(button for button in app.button if button.label == "Hide preview").click().run()
+    assert not any(button.label == "Next" for button in app.button)
     application = ats.applications.list()[0]
     app.session_state[f"manage_removal_{application.id}"] = True
     app.run()
-    next(box for box in app.checkbox if "confirm permanent" in box.label).check().run()
+    next(box for box in app.checkbox if "permanently deleted" in box.label).check().run()
     next(button for button in app.button if button.label == "Remove application").click().run()
     assert not app.exception
     assert ats.applications.list()[0].status == "Removed"
@@ -228,7 +233,7 @@ def test_candidate_details_and_removal_ui(ats, vacancy, pdf):
 def test_docx_preview_ui(ats, vacancy, docx):
     ats.documents.upload_batch(vacancy.id, [("cv.docx", docx)])
     app = page(ats, "candidates")
-    next(box for box in app.checkbox if box.label == "Preview CV").check().run()
+    next(button for button in app.button if button.label == "Preview CV").click().run()
     assert not app.exception
     assert any("Synthetic applicant" in element.value for element in app.text)
 
@@ -1023,7 +1028,7 @@ def test_failed_cv_opens_monitor_filtered_to_the_exact_cv(
         key = f"application_pipeline_{document_id}"
         if not any(button.key == key for button in app.button):
             app.button(key=f"view_application_{failed['Application']}").click().run()
-        assert any("failed.pdf · Failed" == section.label for section in app.expander)
+        assert any("Failed" == caption.value for caption in app.caption)
     assert not app.exception
     assert not any(message in error.value for error in app.error)
     app.button(key=key).click().run()
