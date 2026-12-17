@@ -6,7 +6,7 @@ from html import escape
 import streamlit as st
 
 from job_hire_ai.dashboard_ui import open_job_page
-from job_hire_ai.dashboard_view import AUTOMATIC_STAGES, STAGE_LABELS, candidate_results
+from job_hire_ai.dashboard_view import AUTOMATIC_STAGES, STAGE_LABELS, processing_state
 
 PAGE_SIZE = 15
 STAGE_COLUMNS = (
@@ -14,7 +14,7 @@ STAGE_COLUMNS = (
     ("FAILED", "Failed"), ("WAITING", "Waiting"),
 )
 STATUS_COLORS = {
-    "Queued": "gray", "Running": "blue", "Scored": "green", "Needs review": "amber",
+    "Queued": "gray", "Running": "blue", "Scored": "green",
     "Needs criteria": "amber", "Waiting": "gray", "Failed": "alert",
 }
 
@@ -33,23 +33,18 @@ def cv_progress_rows(ats, jobs, items):
         by_job[item["Job ID"]].append(item)
     populated_jobs = [job for job in jobs if by_job[job.id]]
     ready = ats.criteria.current_approved_job_ids(populated_jobs)
-    scores = ats.candidate_scoring.list_for_vacancies(by_job)
-    reviewed = ats.hr_scores.current_for_evidence_scores(scores)
-    by_score_job = defaultdict(list)
-    for score in scores:
-        by_score_job[score.vacancy_id].append(score)
+    scored_cvs = {
+        (score.vacancy_id, score.document_id)
+        for score in ats.candidate_scoring.list_for_vacancies(by_job)
+    }
     rows = []
     for job in populated_jobs:
-        results, _ = candidate_results(
-            job, by_job[job.id], by_score_job[job.id], job.id in ready, reviewed=reviewed,
-        )
-        for result in results:
-            stage, status = result["Stage"], result["Status"]
+        for item in by_job[job.id]:
+            cv_id = item["CV"]
+            status, stage = processing_state(item, (job.id, cv_id) in scored_cvs, job.id in ready)
             if status == "Waiting" and stage == "JD requirements need approval":
                 stage, status = "Approve job criteria to score", "Needs criteria"
-            elif status == "Scored" and result["Classification"] == "Needs review":
-                stage, status = "Score ready; check evidence", "Needs review"
-            rows.append((result["CV ID"], result["Filename"], job.title, stage, status))
+            rows.append((cv_id, item["Filename"], job.title, stage, status))
     return sorted(rows, reverse=True)
 
 
@@ -108,12 +103,11 @@ def _live_progress(ats, selected):
 
     rows = cv_progress_rows(ats, jobs, items)
     counts = Counter(row[-1] for row in rows)
-    scored = counts["Scored"] + counts["Needs review"]
+    scored = counts["Scored"]
     suffix = "".join(
         f" · {counts[label]} {caption}"
         for label, caption in (
             ("Failed", "failed"), ("Needs criteria", "waiting for job criteria"),
-            ("Needs review", "scored CVs need evidence review"),
         )
         if counts[label]
     )
@@ -153,7 +147,7 @@ def _show_cv_progress(rows):
     ).strip().casefold()
     visible = [
         row[1:] for row in rows if query in row[1].casefold()
-        and (state in {"All statuses", row[-1]} or state == "Scored" and row[-1] == "Needs review")
+        and state in {"All statuses", row[-1]}
     ]
     if not visible:
         st.info("No CVs match these filters.")

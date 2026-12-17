@@ -1175,6 +1175,7 @@ def test_hr_pipeline_shows_live_progress_across_jobs_with_filters(ats, vacancy, 
     assert app.title[0].value == "CV Pipeline"
     assert app.selectbox(key="hr_pipeline_job").value is None
     assert any("0 of 50 CVs scored" in element.value for element in app.markdown)
+    assert "Needs review" not in app.selectbox(key="hr_pipeline_status").options
     assert "Showing 1–15 of 50 CVs" in [w.value for w in app.caption]
     cv_rows, stages = tables(app)
     assert app.expander[0].label == "Pipeline stages"
