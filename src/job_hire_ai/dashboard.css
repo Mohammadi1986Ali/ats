@@ -1512,3 +1512,32 @@ button [data-testid="stMarkdownContainer"] p {
         font-size: .75rem;
     }
 }
+
+
+/* Full-width source quotes, without a grid or a separate reading mode. */
+[class*="st-key-ats_scoring_quote_"] {
+    padding: .5rem .75rem;
+    background: var(--ats-card);
+}
+.ats-scoring-quote { margin: 0; }
+.ats-scoring-quote figcaption {
+    color: var(--ats-muted);
+    font-size: .75rem;
+    margin-bottom: .2rem;
+}
+.ats-scoring-quote blockquote {
+    margin: 0;
+    padding-inline-start: .55rem;
+    border-inline-start: 2px solid var(--ats-blue-border);
+    font-size: .86rem;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+[class*="st-key-ats_scoring_quote_"] [data-testid="stPopover"] button {
+    min-height: 1.75rem;
+    padding: .15rem .45rem;
+}
+[class*="st-key-ats_scoring_quote_"] [data-testid="stPopover"] button p {
+    font-size: .78rem;
+}

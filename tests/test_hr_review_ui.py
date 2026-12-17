@@ -158,19 +158,40 @@ def test_identical_unverified_quote_does_not_merge_with_verified_quote():
     )
 
 
-def test_hr_evidence_picker_uses_jd_citations_not_extracted_field_labels():
-    from inspect import getsource
+def test_scoring_evidence_shows_full_quotes_and_pages_without_selecting_rows():
+    from streamlit.testing.v1 import AppTest
 
-    from job_hire_ai.hr_review_ui import candidate_review
+    app = AppTest.from_string("""
+from job_hire_ai.hr_review_ui import _scoring_evidence
 
-    body = getsource(candidate_review)
-    review = body.split('st.markdown("#### Scoring evidence")', 1)[1]
-    review = review.split('st.subheader("Update the reviewed score")', 1)[0]
-    assert 'selection_mode="single-row"' in review
-    assert 'quote.get("source_excerpt")' in review
-    assert '"CV source quotation"' in review
-    assert 'evidence_record_label' not in review
-    assert 'language_skills' not in review
+quote = {
+    "source_reference": "pdf:p2:block4", "page_number": 2,
+    "source_excerpt": "Worked with FIX 4.4 " + "for market data and order routing " * 10
+    + "<script>unsafe</script> end of the source quotation.",
+}
+_scoring_evidence(None, 1, 2, [
+    {
+        "criterion": "FIX", "criterion_id": "fix", "weight": 70, "status": "EVIDENCED",
+        "evidence": [
+            quote, dict(quote), dict(quote, page_number=3, source_reference="pdf:p3:block4"),
+        ],
+    },
+    {
+        "criterion": "Python", "criterion_id": "python", "weight": 30,
+        "status": "REVIEW_REQUIRED", "evidence": [],
+    },
+])
+""").run()
+
+    assert not app.exception
+    assert not app.dataframe
+    assert not app.radio  # Optional corrections stay out of the reading view.
+    quotes = [item.value for item in app.get("html") if "ats-scoring-quote" in item.value]
+    assert len(quotes) == 2  # Repeated citation removed, distinct pages kept.
+    assert "Page 2</figcaption>" in quotes[0] and "Page 3</figcaption>" in quotes[1]
+    assert all("end of the source quotation.</blockquote>" in quote for quote in quotes)
+    assert all("&lt;script&gt;unsafe&lt;/script&gt;" in quote for quote in quotes)
+    assert any("No matching quote" in item.value for item in app.caption)
 
 
 def test_cv_section_heading_is_not_used_as_primary_evidence():
@@ -180,20 +201,6 @@ def test_cv_section_heading_is_not_used_as_primary_evidence():
     assert is_section_heading("Education:")
     assert not is_section_heading("Senior Software Engineer")
     assert not is_section_heading("Experience with Java and PostgreSQL")
-
-
-def test_hr_quote_table_displays_cv_quote_and_page_without_wrong_qualifications():
-    from inspect import getsource
-
-    from job_hire_ai.hr_review_ui import candidate_review
-
-    body = getsource(candidate_review)
-    review = body.split('st.markdown("#### Scoring evidence")', 1)[1]
-    table = review.split('quote_table = st.dataframe(', 1)[1].split('chosen_rows =', 1)[0]
-    assert '"CV source quotation"' in table
-    assert '"Page"' in table
-    assert '"Related qualification"' not in table
-    assert '"Language Skills"' not in table
 
 
 def test_requirement_evidence_links_only_exact_verified_saved_quotes():
@@ -230,12 +237,34 @@ def test_requirement_evidence_links_only_exact_verified_saved_quotes():
     assert requirement_evidence({"criterion": "Redis", "evidence": []}, [java]) == []
 
 
-def test_jd_requirement_selection_precedes_source_quotation_table():
-    from inspect import getsource
+def test_optional_quote_assessment_keeps_exact_source_and_existing_review_safeguard():
+    from streamlit.testing.v1 import AppTest
 
-    from job_hire_ai.hr_review_ui import candidate_review
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+import streamlit as st
+from job_hire_ai.hr_review_ui import _review_quote
 
-    body = getsource(candidate_review)
-    review = body.split('st.markdown("#### Scoring evidence")', 1)[1]
-    assert review.index('with st.expander(label)') < review.index('quote_table = st.dataframe(')
-    assert 'ats.jd_reviews.record(' in review
+def record(document, criterion, quote, decision, reviewer, reason, **kwargs):
+    st.session_state["recorded"] = (document, criterion, quote, decision, reviewer, reason, kwargs)
+
+quote = {
+    "source_reference": "pdf:p2:block4", "page_number": 2, "source_excerpt": "Java and Kafka",
+}
+latest = SimpleNamespace(id=12, corrected_value={"decision": "APPROVE"}, reviewer="HR",
+                         note="Confirmed", created_at="2026-12-17")
+reviews = SimpleNamespace(history=lambda *_: [latest], record=record)
+_review_quote(SimpleNamespace(jd_reviews=reviews), 8, "java", quote, "test")
+""").run()
+    app.text_input[0].set_value("HR reviewer")
+    next(item for item in app.text_area if item.label == "Reason *").set_value("Source checked")
+    app.button[0].click().run()
+    assert not app.exception
+    document, criterion, quote, decision, reviewer, reason, kwargs = app.session_state["recorded"]
+    assert (document, criterion, decision, reviewer, reason) == (
+        8, "java", "APPROVE", "HR reviewer", "Source checked",
+    )
+    assert quote == {
+        "source_reference": "pdf:p2:block4", "page_number": 2, "source_excerpt": "Java and Kafka",
+    }
+    assert kwargs["expected_last_event_id"] == 12
