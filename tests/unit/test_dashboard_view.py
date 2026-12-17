@@ -54,7 +54,7 @@ def test_dashboard_explains_waits_and_failures_without_counting_hr_review():
     assert processing_state(stale, True, True) == ("Scored", "Score ready")
 
 
-def test_unresolved_requirements_follow_the_same_evidence_as_classification():
+def test_classification_uses_current_score_without_awarding_unverified_points():
     job = SimpleNamespace(id=1, good_threshold=75, medium_threshold=45)
     uploaded = [item(1, 1, SCORING="COMPLETED")]
     score = SimpleNamespace(
@@ -65,7 +65,7 @@ def test_unresolved_requirements_follow_the_same_evidence_as_classification():
         ],
     )
     rows, _ = candidate_results(job, uploaded, [score], criteria_ready=True)
-    assert rows[0]["Classification"] == "Needs review"
+    assert rows[0]["Classification"] == "Medium"
     assert rows[0]["Unresolved requirements"] == [("Kafka", 30)]
     review = {1: {"score": 50, "review_weight": 20, "breakdown": [
         {"criterion": "Kafka", "weight": 30, "HR status": "NOT_EVIDENCED"},

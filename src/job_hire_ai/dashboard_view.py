@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from job_hire_ai.services.llama_scoring_service import evidence_classification
+from job_hire_ai.services.llama_scoring_service import score_band
 from job_hire_ai.services.pipeline_service import PIPELINE_STAGES
 
 STAGE_LABELS = {
@@ -21,7 +21,7 @@ AUTOMATIC_STAGES = tuple(stage for stage in PIPELINE_STAGES if stage in STAGE_LA
 EVIDENCE_LABELS = {
     "EVIDENCED": "Verified evidence",
     "NOT_EVIDENCED": "No evidence found",
-    "REVIEW_REQUIRED": "Needs review",
+    "REVIEW_REQUIRED": "Unverified evidence",
 }
 
 
@@ -62,16 +62,14 @@ def candidate_results(job, items, scores, criteria_ready, reviewed=None):
         review = reviewed.get(item["CV"]) if score else None
         if review is not None:
             effective_score = review["score"]
-            unresolved = review["review_weight"]
             findings = review["breakdown"]
             name_key, status_key = "criterion", "HR status"
         elif score is not None:
             effective_score = score.documented_weight
-            unresolved = score.review_weight
             findings = getattr(score, "criterion_breakdown", ())
             name_key, status_key = "name", "evidence_status"
         else:
-            effective_score, unresolved, findings = None, 0, ()
+            effective_score, findings = None, ()
             name_key, status_key = "name", "evidence_status"
         verified = [r[name_key] for r in findings if r[status_key] == "EVIDENCED"]
         needs_review = [
@@ -88,8 +86,8 @@ def candidate_results(job, items, scores, criteria_ready, reviewed=None):
             "HR review": review,
             "Verified requirements": " ".join(verified),
             "Unresolved requirements": needs_review,
-            "Classification": evidence_classification(
-                effective_score, unresolved, job.good_threshold, job.medium_threshold,
+            "Classification": score_band(
+                effective_score, job.good_threshold, job.medium_threshold,
             ) if effective_score is not None else None,
         })
     return results, by_document

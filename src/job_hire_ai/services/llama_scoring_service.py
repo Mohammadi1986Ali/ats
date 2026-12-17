@@ -62,18 +62,6 @@ def score_band(score: int | None, good: int, medium: int) -> str:
 
 
 
-def evidence_classification(
-    score: int | None, review: int | None, good: int, medium: int
-) -> str:
-    """Classify only when unresolved evidence cannot change the score band."""
-    if score is None:
-        return "Not scored"
-    minimum_band = score_band(score, good, medium)
-    maximum_band = score_band(score + max(0, review or 0), good, medium)
-    return minimum_band if minimum_band == maximum_band else "Needs review"
-
-
-
 def _relevant_evidence(criterion, evidence, limit=12):
     """Keep bounded original-source excerpts; omitted passages remain unassessed."""
     tokens = set(re.findall(r"[a-z0-9+#.]{2,}", criterion.name.casefold()))

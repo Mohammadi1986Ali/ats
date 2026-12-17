@@ -39,7 +39,6 @@ CLASSIFICATIONS = {
     "Good": ("green", CHART_MINT),
     "Medium": ("amber", CHART_LIGHT_AMBER),
     "Weak": ("gray", CHART_GRAY),
-    "Needs review": ("alert", CHART_AMBER),
 }
 STATUSES = {
     "Active": ("green", "Active"),
@@ -55,7 +54,6 @@ RESULT_FILTERS = (
 )
 PAGE_SIZE = 5
 JOBS_PER_PAGE = 10
-REVIEW_PAGE_SIZE = 8
 
 
 def open_job_page(page, job_id=None, *, create=False, edit=False):
@@ -182,7 +180,6 @@ def _overview(ats, jobs):
 
     criteria_ready = ats.criteria.current_approved_job_ids(jobs)
     summaries = {}
-    review_rows = []
     dates = []
     for job in jobs:
         results, snapshots = candidate_results(
@@ -190,10 +187,6 @@ def _overview(ats, jobs):
             criteria_ready=job.id in criteria_ready, reviewed=reviewed,
         )
         summaries[job.id] = _summary(results)
-        review_rows.extend(
-            (job, row) for row in results
-            if row["Status"] == "Scored" and row["Classification"] == "Needs review"
-        )
         dates.extend(snapshots[row["CV ID"]].created_at for row in results
                      if row["Status"] == "Scored")
 
@@ -239,7 +232,7 @@ def _overview(ats, jobs):
         )
         if analytics.open:
             with analytics:
-                _analytics(scored, total, classifications, dates, review_rows=review_rows)
+                _analytics(scored, total, classifications, dates)
 
 
 def _summary(results):
@@ -306,7 +299,7 @@ def _classification_chart(counts):
     )
 
 
-def _analytics(scored, total, classifications, dates, *, review_rows=None):
+def _analytics(scored, total, classifications, dates):
     results, activity = st.columns([1, 1.4])
     with results, st.container(border=True, key="ats_detail_classes"):
         st.html(
@@ -314,14 +307,6 @@ def _analytics(scored, total, classifications, dates, *, review_rows=None):
             f'<p class="ats-chart-total">{scored} scored</p>'
         )
         _classification_chart(classifications)
-        if review_rows:
-            count = len(review_rows)
-            share = 100 * count / scored if scored else 0
-            st.button(
-                f"Needs review ({count}) · {share:.0f}%", icon=":material/rule:",
-                key="dashboard_review_queue_toggle", on_click=_toggle_review_queue,
-                help="Show or hide the CVs whose score classification could change after review.",
-            )
     with activity, st.container(border=True, key="ats_overall_trend"):
         st.html('<h4 class="ats-section-heading">CVs scored in the last 7 days</h4>')
         days = scoring_days(dates)
@@ -335,87 +320,9 @@ def _analytics(scored, total, classifications, dates, *, review_rows=None):
             + _bar(round(100 * scored / total) if total else 0, "CV scoring progress")
         )
 
-    if review_rows is not None and st.session_state.get("dashboard_review_queue_open"):
-        _review_queue(review_rows)
-
-
-def _toggle_review_queue():
-    key = "dashboard_review_queue_open"
-    st.session_state[key] = not st.session_state.get(key, False)
-
-
-def _open_review_candidate(job_id, document_id):
-    open_job_page("Dashboard", job_id)
-    st.session_state.pop("dashboard_scroll_to_top", None)
-    st.session_state["dashboard_review_target"] = (job_id, document_id)
-
-
-def _review_queue(rows):
-    with st.container(border=True, key="ats_review_queue"):
-        st.subheader("CVs that need review")
-        if not rows:
-            st.caption("No scored CVs currently need review.")
-            return
-        st.caption("Open a CV to see which job requirements still need evidence checked.")
-        page_key = "dashboard_review_queue_page"
-        page_count = (len(rows) + REVIEW_PAGE_SIZE - 1) // REVIEW_PAGE_SIZE
-        page = min(st.session_state.get(page_key, 1), page_count)
-        start = (page - 1) * REVIEW_PAGE_SIZE
-        for job, row in rows[start:start + REVIEW_PAGE_SIZE]:
-            with st.container(border=True, key=f'ats_review_row_{row["CV ID"]}'):
-                info, action = st.columns([4, 1.5], vertical_alignment="center")
-                requirements = " · ".join(
-                    f"{escape(name)} ({escape(str(weight))}%)"
-                    for name, weight in row["Unresolved requirements"]
-                )
-                info.html(
-                    f'<h4 class="ats-review-filename">{escape(row["Filename"])}</h4>'
-                    f'<p class="ats-review-job">{escape(job.title)}</p>'
-                    f'<p class="ats-review-requirements"><strong>Check:</strong> '
-                    f'{requirements or "See Match Details for unresolved evidence."}</p>'
-                )
-                action.button(
-                    "View match details", key=f'open_review_cv_{row["CV ID"]}',
-                    on_click=_open_review_candidate, args=(job.id, row["CV ID"]), width="stretch",
-                )
-        if page_count > 1:
-            previous, counter, following = st.columns(3, vertical_alignment="center")
-            previous.button(
-                "Previous", key="dashboard_review_prev", disabled=page == 1,
-                on_click=_set_state, args=(page_key, page - 1),
-            )
-            counter.caption(f"Page {page} of {page_count}")
-            following.button(
-                "Next", key="dashboard_review_next", disabled=page == page_count,
-                on_click=_set_state, args=(page_key, page + 1),
-            )
-
-
 def _candidate_sort_key(row):
     score = row["Score"]
     return (score is None, -(score or 0), row["CV ID"])
-
-
-def _select_review_target(job_id, results, candidates_label):
-    target = st.session_state.pop("dashboard_review_target", None)
-    if not target or target[0] != job_id:
-        return False
-    document_id = target[1]
-    index = next(
-        (i for i, row in enumerate(sorted(results, key=_candidate_sort_key))
-         if row["CV ID"] == document_id),
-        None,
-    )
-    if index is None:
-        st.info("That CV is no longer available for this job.")
-        return False
-    st.session_state[f"ats_job_tabs_{job_id}"] = candidates_label
-    st.session_state[f"result_query_{job_id}"] = ""
-    st.session_state[f"result_filter_{job_id}"] = "All CVs"
-    st.session_state[f"result_page_{job_id}"] = index // PAGE_SIZE + 1
-    st.session_state[f"result_document_{job_id}"] = document_id
-    st.session_state[f"ats_cv_tabs_{document_id}"] = "Match Details"
-    return True
 
 
 def _jobs_table(jobs, summaries, criteria_ready):
@@ -490,7 +397,6 @@ def _job_details(ats, job):
     )
     summary = _summary(results)
     candidates_label = f"Candidates ({len(results)})"
-    opened_review = _select_review_target(job.id, results, candidates_label)
     tabs_key = f"ats_job_tabs_{job.id}"
     if approved is None and st.session_state.get(tabs_key) != "JD Requirements":
         with st.container(key="ats_scoring_alert"):
@@ -515,14 +421,6 @@ def _job_details(ats, job):
     if candidates.open:
         with candidates:
             _candidates(ats, job, results, items, snapshots)
-        if opened_review:
-            st.html(
-                """<script>requestAnimationFrame(() => requestAnimationFrame(() => {
-                    document.querySelector('.st-key-ats_result_detail')
-                        ?.scrollIntoView({block: 'start'});
-                }));</script>""",
-                unsafe_allow_javascript=True,
-            )
     if jd.open:
         with jd, st.container(border=True):
             render_ai_requirements(ats, job)

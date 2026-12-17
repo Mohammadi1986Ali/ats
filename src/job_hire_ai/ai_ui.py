@@ -57,7 +57,7 @@ def render_ai_requirements(ats, vacancy):
         elif no_requirements or (draft and not draft.criteria and not retry_needed):
             st.info("Scoring is off. Add clear requirements to the job description.")
         elif not retry_needed:
-            st.caption("Scoring needs review. CV scoring is off until you approve the criteria.")
+            st.caption("Scoring is paused until you approve the job criteria.")
 
         if retry_needed:
             st.warning("Couldn’t suggest scoring criteria. Retry or check the logs.")

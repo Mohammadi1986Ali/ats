@@ -404,8 +404,8 @@ def test_applications_shows_classification_for_scored_cv(ats, vacancy, pdf, monk
             DocumentPipelineStage.document_id == document.id,
         ).values(status="COMPLETED"))
     snapshot = SimpleNamespace(
-        vacancy_id=vacancy.id, document_id=document.id, documented_weight=90,
-        review_weight=0, criterion_breakdown=(),
+        vacancy_id=vacancy.id, document_id=document.id, documented_weight=60,
+        review_weight=40, criterion_breakdown=(),
     )
     monkeypatch.setattr(type(ats.candidate_scoring), "list_for_vacancies", lambda *_: [snapshot])
     monkeypatch.setattr(type(ats.hr_scores), "current_for_evidence_scores", lambda *_: {})
@@ -414,7 +414,7 @@ def test_applications_shows_classification_for_scored_cv(ats, vacancy, pdf, monk
     row, = [w.value for w in app.get("html") if "ats-application-fields ats-job-data" in w.value]
     assert ">scored.pdf</div>" in row
     assert 'data-label="CV status"><span class="ats-job-status ats-green">Complete</span>' in row
-    assert 'data-label="Classification"><span class="ats-job-status ats-green">Good</span>' in row
+    assert 'data-label="Classification"><span class="ats-job-status ats-amber">Medium</span>' in row
 
 
 def test_applications_shows_filenames_and_job_positions_without_grouping(ats, vacancy):

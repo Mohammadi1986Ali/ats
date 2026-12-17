@@ -6,9 +6,10 @@ import pandas as pd
 import streamlit as st
 
 from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
+from job_hire_ai.dashboard_view import EVIDENCE_LABELS
 from job_hire_ai.errors import ATSError
 from job_hire_ai.services.candidate_scoring_service import as_assessment
-from job_hire_ai.services.llama_scoring_service import evidence_classification
+from job_hire_ai.services.llama_scoring_service import score_band
 
 
 def review_summary(rows, outcomes, snapshots, good, medium):
@@ -22,16 +23,12 @@ def review_summary(rows, outcomes, snapshots, good, medium):
         points = score.documented_weight if score is not None else (
             outcome.score if completed else None
         )
-        review = score.review_weight if score is not None else (
-            outcome.review_weight if completed else None
-        )
         result.append({
             "CV ID": doc_id,
             "Application": item["Application"],
             "Filename": item["Filename"],
             "Evidence score": points,
-            "Classification": evidence_classification(points, review, good, medium),
-            "Review needed (%)": review,
+            "Classification": score_band(points, good, medium),
             "Scoring source": "Llama + evidence" if completed else (
                 "Literal evidence" if score is not None else "Not scored"
             ),
@@ -222,11 +219,11 @@ def candidate_review(ats, job, *, vacancies=None):
         job.good_threshold, job.medium_threshold,
     )
     if reviewed := reviews.get(selected):
-        points, pending = reviewed["score"], reviewed["review_weight"]
+        points = reviewed["score"]
         item.update({
-            "Evidence score": points, "Review needed (%)": pending,
-            "Classification": evidence_classification(
-                points, pending, job.good_threshold, job.medium_threshold,
+            "Evidence score": points,
+            "Classification": score_band(
+                points, job.good_threshold, job.medium_threshold,
             ),
         })
     with st.container(border=True, key="ats_hr_cv_overview"):
@@ -284,10 +281,10 @@ def candidate_review(ats, job, *, vacancies=None):
             if item["Evidence score"] is not None:
                 st.info("Evidence review is not available for this score.")
         else:
-            st.markdown("#### Review scoring evidence")
+            st.markdown("#### Scoring evidence")
             findings = current_assessment.breakdown
             for finding in findings:
-                status = str(finding["status"]).replace("_", " ").title()
+                status = EVIDENCE_LABELS.get(finding["status"], "Unresolved")
                 label = f"{finding['criterion']} · {finding['weight']}% · {status}"
                 with st.expander(label):
                     citations = list(dict.fromkeys(
