@@ -1455,10 +1455,6 @@ button [data-testid="stMarkdownContainer"] p {
     min-height: 2.25rem;
     padding: 0;
 }
-[class*="st-key-ats_application_actions_"] button:not(:hover):not(:focus-visible) {
-    background: transparent;
-    border-color: transparent;
-}
 [class*="st-key-ats_application_actions_"] button [data-testid="stMarkdownContainer"] {
     position: absolute;
     width: 1px;

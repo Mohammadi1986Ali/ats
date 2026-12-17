@@ -213,9 +213,11 @@ def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
     download, = app.get("download_button")
     assert download.proto.label == "Download CV"
     assert download.proto.help == "Download CV"
+    assert download.proto.type == "tertiary"
     view = app.button(key=f"view_application_{application.id}")
     assert view.label == "View CV"
     assert view.proto.help == "View CV"
+    assert view.proto.type == "tertiary"
     assert not app.checkbox
     assert not any(b.label in {"Review CV", "Preview CV"} for b in app.button)
     view.click().run()
@@ -226,6 +228,7 @@ def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
 
     remove = app.button(key=f"remove_application_{application.id}")
     assert remove.label == remove.proto.help == "Remove application"
+    assert remove.proto.type == "tertiary"
     remove.click().run()
     confirm_button = f"confirm_remove_application_{application.id}"
     assert any("permanently deletes" in warning.value for warning in app.warning)
@@ -1173,7 +1176,8 @@ def test_hr_pipeline_shows_live_progress_across_jobs_with_filters(ats, vacancy, 
     assert app.selectbox(key="hr_pipeline_job").value is None
     assert any("0 of 50 CVs scored" in element.value for element in app.markdown)
     assert "Showing 1–15 of 50 CVs" in [w.value for w in app.caption]
-    stages, cv_rows = tables(app)
+    cv_rows, stages = tables(app)
+    assert app.expander[0].label == "Pipeline stages"
     assert "<th scope=\"row\">Reading CV</th><td>47</td><td>1</td><td>1</td><td>1</td>" in stages
     assert "QA CV.pdf" in cv_rows
     assert "Attempts" not in stages and "private diagnostic" not in cv_rows
@@ -1182,13 +1186,13 @@ def test_hr_pipeline_shows_live_progress_across_jobs_with_filters(ats, vacancy, 
     assert "Showing 16–30 of 50 CVs" in [w.value for w in app.caption]
     app.selectbox(key="hr_pipeline_job").set_value(vacancy.id).run()
     assert "Showing 1–15 of 49 CVs" in [w.value for w in app.caption]
-    assert "QA CV.pdf" not in tables(app)[1]
+    assert "QA CV.pdf" not in tables(app)[0]
     app.selectbox(key="hr_pipeline_status").set_value("Needs criteria").run()
-    assert "Java CV 03.pdf" in tables(app)[1]
-    assert "Approve job criteria to score" in tables(app)[1]
+    assert "Java CV 03.pdf" in tables(app)[0]
+    assert "Approve job criteria to score" in tables(app)[0]
     app.selectbox(key="hr_pipeline_status").set_value("Failed").run()
-    assert "Java CV 01.pdf" in tables(app)[1]
-    assert "private diagnostic" not in tables(app)[1]
+    assert "Java CV 01.pdf" in tables(app)[0]
+    assert "private diagnostic" not in tables(app)[0]
     app.text_input(key="hr_pipeline_query").set_value("not found").run()
     assert len(tables(app)) == 1  # Filtering the CV list does not hide stage totals.
     assert "No CVs match these filters." in [w.value for w in app.info]

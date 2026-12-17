@@ -124,7 +124,12 @@ def _live_progress(ats, selected):
         _review_criteria(selected)
         st.rerun()
 
-    st.subheader("Pipeline stages")
+    _show_cv_progress(rows)
+    with st.expander("Pipeline stages", expanded=False, key="hr_pipeline_stage_totals"):
+        _show_stage_totals(items)
+
+
+def _show_stage_totals(items):
     totals = list(stage_totals(items))
     show_unrecorded = any(row[-1] for row in totals)
     headings = ("Stage", *(label for _, label in STAGE_COLUMNS))
@@ -136,7 +141,8 @@ def _live_progress(ats, selected):
     )
     st.caption("Queued: ready to start. Waiting: an earlier step or approval is still needed.")
 
-    st.subheader("CV progress")
+
+def _show_cv_progress(rows):
     filters, search = st.columns([1, 2])
     state = filters.selectbox(
         "Status", ["All statuses", *STATUS_COLORS], key="hr_pipeline_status",
