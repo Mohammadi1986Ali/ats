@@ -366,6 +366,37 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     assert app.text_input(key=f"applicant_search_{extra.id}").value == "sample-11"
 
 
+def test_applications_shows_filenames_and_job_positions_without_grouping(ats, vacancy):
+    from tests.cv_fixtures import pdf_bytes
+
+    second_job = ats.vacancies.create(
+        VacancyInput(title="Second job", description="Python required")
+    )
+    for job in (vacancy, second_job):
+        assert ats.documents.upload_batch(job.id, [
+            ("same-name.pdf", pdf_bytes(f"Synthetic CV for {job.title}")),
+        ])[0].success
+    application = ats.applications.list(vacancy.id)[0]
+    assert ats.documents.upload_batch(vacancy.id, [
+        ("updated.pdf", pdf_bytes("Second file for the same application")),
+    ], candidate_id=application.candidate_id)[0].success
+
+    app = page(ats, "candidates")
+    assert not app.exception
+    assert [w.value for w in app.markdown if w.value.startswith("**")] == [
+        "**CV filename**", "**Job position**", "**Status**", "**Action**",
+    ]
+    rows = [w.value for w in app.get("html") if 'class="job-directory-title"' in w.value]
+    assert sum(">same-name.pdf</div>" in row for row in rows) == 2
+    assert any(">same-name.pdf</div>" in row and ">updated.pdf</div>" in row for row in rows)
+    assert any(f">{vacancy.title}</div>" in row for row in rows)
+    assert any(">Second job</div>" in row for row in rows)
+    assert len([b for b in app.button if (b.key or "").startswith("view_application_")]) == 2
+    app.selectbox(key="applicant_job_choice").set_value(vacancy.id).run()
+    assert any(f">{vacancy.title}</div>" in w.value for w in app.get("html"))
+    assert not any(">Second job</div>" in w.value for w in app.get("html"))
+
+
 def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     app = page(ats, "jobs")
     open_scoring(app, vacancy)

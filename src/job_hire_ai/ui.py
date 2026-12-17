@@ -412,7 +412,7 @@ def _applications(ats, all_applications, scope):
     heading, search_col, status_col = st.columns([1.3, 2, 1], vertical_alignment="center")
     heading.subheader("Applications")
     search = search_col.text_input(
-        "Search applicants", placeholder="Search applicants or CVs…", label_visibility="collapsed",
+        "Search applications", placeholder="Search CVs or jobs…", label_visibility="collapsed",
         key=f"applicant_search_{scope}",
         on_change=_set_applicant_value, args=(page_key, 1),
     ).strip().casefold()
@@ -441,32 +441,29 @@ def _applications(ats, all_applications, scope):
     visible = applications[start:start + APPLICANTS_PER_PAGE]
     selected = st.session_state.get(chosen_key)
     application = next((app for app in visible if app.id == selected), visible[0])
-    layout = [4, 1.15, 1, 1.25]
+    layout = [3.4, 2.2, 1.25, 1]
     with st.container(border=True, key="ats_applicants_list"):
         with st.container(key="ats_applicants_header"):
             for col, label in zip(
-                st.columns(layout), ("Applicant / CV", "Application status", "CVs", "Actions"),
+                st.columns(layout), ("CV filename", "Job position", "Status", "Action"),
                 strict=True,
             ):
                 col.markdown(f"**{label}**")
         for app in visible:
             with st.container(key=f"ats_applicant_row_{app.id}"):
-                name, state, count, action = st.columns(layout, vertical_alignment="center")
-                primary = escape(_applicant_name(app))
-                context = " · ".join(filter(None, (
-                    app.vacancy.title if scope == "all" else None, app.candidate.email,
-                )))
-                secondary = (
-                    f'<div class="job-directory-meta">{escape(context)}</div>' if context else ""
-                )
-                name.html(f'<div class="job-directory-title">{primary}</div>{secondary}')
+                cv, job, state, action = st.columns(layout, vertical_alignment="center")
+                filenames = [doc.original_filename for doc in app.documents]
+                cv.html("".join(
+                    f'<div class="job-directory-title">{escape(filename)}</div>'
+                    for filename in (filenames or ["No CV on file"])
+                ))
+                job.html(f'<div class="job-directory-title">{escape(app.vacancy.title)}</div>')
                 color = "green" if app.status == "Uploaded" else "gray"
                 state.html(f'<span class="ats-job-status ats-{color}">{escape(app.status)}</span>')
-                count.html(f'<span class="job-directory-count">{len(app.documents):,}</span>')
                 action.button(
                     "Viewing" if app.id == application.id else "View",
                     key=f"view_application_{app.id}", disabled=app.id == application.id,
-                    help=f"View {_applicant_name(app)}", width="stretch",
+                    help=f"View application for {app.vacancy.title}", width="stretch",
                     on_click=_select_application, args=(chosen_key, app.id),
                 )
     with st.container(
