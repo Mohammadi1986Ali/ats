@@ -1,5 +1,6 @@
 """Source-grounded CV review; scores document evidence, not hiring decisions."""
 from collections import Counter
+from html import escape
 
 import pandas as pd
 import streamlit as st
@@ -224,7 +225,7 @@ def candidate_review(ats, job, *, vacancies=None):
                 points, pending, job.good_threshold, job.medium_threshold,
             ),
         })
-    st.subheader(item["Filename"])
+    st.html(f'<h3 class="ats-cv-title">{escape(item["Filename"])}</h3>')
     if scope == "all":
         st.caption(job.title)
     c1, c2, c3 = st.columns(3)

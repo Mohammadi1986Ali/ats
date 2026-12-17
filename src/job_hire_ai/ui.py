@@ -462,7 +462,7 @@ def _applications(ats, all_applications, scope):
                 name.html(f'<div class="job-directory-title">{primary}</div>{secondary}')
                 color = "green" if app.status == "Uploaded" else "gray"
                 state.html(f'<span class="ats-job-status ats-{color}">{escape(app.status)}</span>')
-                count.markdown(f"{len(app.documents)}")
+                count.html(f'<span class="job-directory-count">{len(app.documents):,}</span>')
                 action.button(
                     "Viewing" if app.id == application.id else "View",
                     key=f"view_application_{app.id}", disabled=app.id == application.id,

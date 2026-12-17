@@ -751,7 +751,8 @@ div[data-testid="stMetric"] {
 }
 
 .st-key-job_directory_header,
-.st-key-ats_pipeline_monitor_header {
+.st-key-ats_pipeline_monitor_header,
+.st-key-ats_applicants_header {
     background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
     color: var(--ats-blue-ink);
 }
@@ -770,7 +771,7 @@ div[data-testid="stMetric"] {
     min-width: 0 !important;
 }
 
-:is(.st-key-job_directory_header, .st-key-ats_pipeline_monitor_header)
+:is(.st-key-job_directory_header, .st-key-ats_pipeline_monitor_header, .st-key-ats_applicants_header)
 [data-testid="stMarkdownContainer"] strong {
     color: var(--ats-blue-ink);
     font-size: .75rem;
@@ -779,13 +780,15 @@ div[data-testid="stMetric"] {
     text-transform: uppercase;
 }
 
-[class*="st-key-job_directory_row_"] {
+[class*="st-key-job_directory_row_"],
+[class*="st-key-ats_applicant_row_"] {
     border-top: 1px solid var(--ats-divider);
     font-size: .86rem;
     line-height: 1.28;
 }
-.st-key-ats_job_directory :is(.job-directory-title, .job-directory-count) { font-weight: 400; }
-.st-key-ats_job_directory .job-directory-meta { font-size: .74rem; }
+:is(.st-key-ats_job_directory, .st-key-ats_applicants_list)
+:is(.job-directory-title, .job-directory-count) { font-weight: 400; }
+:is(.st-key-ats_job_directory, .st-key-ats_applicants_list) .job-directory-meta { font-size: .74rem; }
 
 .st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
     display: grid;
@@ -797,7 +800,8 @@ div[data-testid="stMetric"] {
     min-height: 2rem;
     padding: .22rem .4rem;
 }
-.st-key-ats_job_directory button [data-testid="stMarkdownContainer"] p {
+:is(.st-key-ats_job_directory, .st-key-ats_applicants_list, .st-key-ats_applicants_pagination)
+button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
 }
@@ -1327,17 +1331,16 @@ button [data-testid="stMarkdownContainer"] p {
 }
 .st-key-ats_applicant_detail { scroll-margin-block-start: 4rem; }
 .st-key-ats_applicants_list { gap: 0; padding: 0; overflow: hidden; }
-.st-key-ats_applicants_header {
-    background: var(--ats-table-top);
-    color: var(--ats-blue-ink);
-    font-size: .85rem;
-    padding: .5rem .85rem;
+.st-key-ats_applicants_header,
+[class*="st-key-ats_applicant_row_"] { padding: .3rem .8rem; }
+:is(.st-key-ats_applicants_list, .st-key-ats_applicants_pagination) button {
+    min-height: 2rem;
+    padding: .22rem .5rem;
 }
-[class*="st-key-ats_applicant_row_"] {
-    padding: .35rem .85rem;
-    border-top: 1px solid var(--ats-divider);
+.st-key-ats_applicants_pagination [data-testid="stCaptionContainer"] p {
+    font-size: .74rem;
+    font-variant-numeric: tabular-nums;
 }
-[class*="st-key-ats_applicant_row_"] .job-directory-title { overflow-wrap: anywhere; }
 [class*="st-key-ats_applicant_row_"] button:disabled {
     color: var(--ats-blue-ink);
     background-color: var(--ats-blue-tint);
