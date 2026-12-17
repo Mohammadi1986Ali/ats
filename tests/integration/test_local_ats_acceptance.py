@@ -240,5 +240,6 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
                 ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
                 assert not ui.exception
                 assert {m.label: m.value for m in ui.metric}["CV score"] == "0/100"
+                assert any(w.value == "HR-reviewed score" for w in ui.caption)
                 assert not ui.json
                 assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)

@@ -344,6 +344,10 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     assert not app.exception
     assert app.selectbox(key="applicant_job_choice").value is None
     assert app.selectbox(key="hr_review_cv_all").value == other_cv
+    assert not app.metric
+    assert any("Scoring is paused" in w.value for w in app.warning)
+    assert any("Job: Senior Java Developer" in w.value for w in app.get("html"))
+    assert [w.proto.label for w in app.get("download_button")] == ["Download CV"]
     app.session_state.candidate_workspace_tab = "Applications"
     app.run()
     app.selectbox(key="applicant_job_choice").set_value(extra.id).run()

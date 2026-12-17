@@ -1333,7 +1333,7 @@ button [data-testid="stMarkdownContainer"] p {
     scroll-margin-block-start: 4rem;
     gap: .65rem;
 }
-.st-key-ats_applicant_detail .ats-application-heading h3,
+.ats-application-heading h3,
 .st-key-ats_applicant_detail h4.ats-application-file {
     font-family: inherit;
     font-size: 1.05rem;
@@ -1362,6 +1362,78 @@ button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
 }
+/* Keep the CV review summary compact and use the same type as Applications. */
+.st-key-ats_hr_cv_overview {
+    background: var(--ats-card);
+    gap: .55rem;
+}
+.st-key-ats_hr_cv_header [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.st-key-ats_hr_cv_header [data-testid="stColumn"]:first-child {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+.st-key-ats_hr_cv_header [data-testid="stColumn"]:last-child {
+    width: auto;
+    flex: 0 0 max-content;
+}
+.st-key-ats_hr_cv_header button {
+    min-height: 2rem;
+    padding: .22rem .55rem;
+}
+.st-key-ats_hr_cv_header button [data-testid="stMarkdownContainer"] p {
+    font-size: .83rem;
+    font-weight: 400;
+}
+:is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+    border-top: 1px solid var(--ats-divider);
+    padding-top: .55rem;
+}
+:is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stColumn"] {
+    width: auto !important;
+    min-width: 0 !important;
+}
+:is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stMetric"] {
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    gap: .14rem;
+}
+:is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stMetricLabel"] p {
+    font-size: .75rem;
+    line-height: 1.25;
+    white-space: normal;
+    text-transform: none;
+    letter-spacing: normal;
+}
+:is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stMetricValue"] {
+    font-size: 1.1rem;
+    font-weight: 500;
+    line-height: 1.3;
+}
+@media (max-width: 560px) {
+    :is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats) [data-testid="stHorizontalBlock"] {
+        align-items: end;
+        grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.2fr);
+    }
+    :is(.st-key-ats_hr_cv_stats, .st-key-ats_hr_reviewed_stats)
+    [data-testid="stMetricValue"] :is(div, span) {
+        white-space: normal;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+    }
+}
+.st-key-ats_hr_cv_overview [data-testid="stCaptionContainer"] p {
+    font-size: .8rem;
+    line-height: 1.4;
+}
+
 .st-key-ats_applicants_list {
     container: ats-applications / inline-size;
     gap: 0;

@@ -193,14 +193,18 @@ def candidate_review(ats, job, *, vacancies=None):
     key = f"hr_review_cv_{scope}"
     if st.session_state.get(key) not in options:
         st.session_state[key] = next(iter(options))
-    filenames = Counter(row["Filename"] for row in options.values())
+    labels = {
+        doc_id: row["Filename"] + (f' · {row["Job"]}' if scope == "all" else "")
+        for doc_id, row in options.items()
+    }
+    collisions = Counter(labels.values())
+    numbered = Counter()
+    for doc_id, label in labels.items():
+        if collisions[label] > 1:
+            numbered[label] += 1
+            labels[doc_id] = f"{label} · File {numbered[label]}"
     selected = cv_box.selectbox(
-        "CV to review", list(options), key=key,
-        format_func=lambda doc_id: options[doc_id]["Filename"] + (
-            f' · {options[doc_id]["Job"]}' if scope == "all" else ""
-        ) + (
-            f" · CV {doc_id}" if filenames[options[doc_id]["Filename"]] > 1 else ""
-        ),
+        "CV to review", list(options), key=key, format_func=labels.__getitem__,
     )
     if job is None:
         job = (vacancies or {}).get(options[selected]["Job ID"])
@@ -225,33 +229,44 @@ def candidate_review(ats, job, *, vacancies=None):
                 points, pending, job.good_threshold, job.medium_threshold,
             ),
         })
-    st.html(f'<h3 class="ats-cv-title">{escape(item["Filename"])}</h3>')
-    if scope == "all":
-        st.caption(job.title)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("CV score", (
-        f'{item["Evidence score"]}/100'
-        if item["Evidence score"] is not None else "Not scored"
-    ))
-    c2.metric("Points to review", (
-        f'{item["Review needed (%)"]} of 100'
-        if item["Review needed (%)"] is not None else "—"
-    ))
-    c3.metric("Classification", item["Classification"])
-    if item["Evidence score"] is not None:
-        st.caption("HR-reviewed score" if selected in reviews else "Automated score")
-    try:
-        filename, data, kind = ats.documents.download(selected)
-        mime = (
-            "application/pdf" if kind == "pdf"
-            else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        )
-        st.download_button(
-            "Download original CV", data=data, file_name=filename,
-            mime=mime, key=f"hr_review_download_{selected}",
-        )
-    except ATSError as exc:
-        st.warning(f"Original CV unavailable: {exc}")
+    with st.container(border=True, key="ats_hr_cv_overview"):
+        with st.container(key="ats_hr_cv_header"):
+            heading, download = st.columns([4, 1], vertical_alignment="center")
+            heading.html(
+                '<header class="ats-application-heading">'
+                f'<h3>{escape(item["Filename"])}</h3>'
+                f'<p>Job: {escape(job.title)}</p></header>'
+            )
+            with download:
+                try:
+                    filename, data, kind = ats.documents.download(selected)
+                    mime = (
+                        "application/pdf" if kind == "pdf"
+                        else "application/vnd.openxmlformats-officedocument."
+                        "wordprocessingml.document"
+                    )
+                    st.download_button(
+                        "Download CV", data=data, file_name=filename, on_click="ignore",
+                        mime=mime, key=f"hr_review_download_{selected}",
+                    )
+                except ATSError as exc:
+                    st.warning(f"Original CV unavailable: {exc}")
+        score = item["Evidence score"]
+        if score is None:
+            if job.id not in ats.criteria.current_approved_job_ids([job]):
+                st.warning("Scoring is paused until this job’s criteria are approved.")
+            elif item["Pipeline scoring"] == "FAILED":
+                st.warning("Scoring failed for this CV. Check CV Pipeline for its status.")
+            else:
+                st.caption("Not scored yet. Evidence will appear once scoring is complete.")
+        else:
+            with st.container(key="ats_hr_cv_stats"):
+                c1, c2, c3 = st.columns(3)
+                c1.metric("CV score", f"{score}/100")
+                c2.metric("Points to review", f'{item["Review needed (%)"]} of 100',
+                          help="Points tied to requirements that still need a review.")
+                c3.metric("Classification", item["Classification"])
+            st.caption("HR-reviewed score" if selected in reviews else "Automated score")
     profiles = ats.profiles.list(document_id=selected)
     if profiles:
         profile = profiles[0]
@@ -259,15 +274,16 @@ def candidate_review(ats, job, *, vacancies=None):
             payload = ats.profiles.effective(profile)
             warnings = cv_summary_warnings(payload, profile.warnings or ())
             st.html(cv_summary_html(payload, warnings))
-        st.subheader("Review scoring evidence")
         current_assessment = outcome
         if (
             current_assessment is None or current_assessment.status != "COMPLETED"
             or not current_assessment.breakdown
             or current_assessment.profile_id != profile.id
         ):
-            st.info("Evidence review is available once this CV has a current score.")
+            if item["Evidence score"] is not None:
+                st.info("Evidence review is not available for this score.")
         else:
+            st.markdown("#### Review scoring evidence")
             findings = current_assessment.breakdown
             for finding in findings:
                 status = str(finding["status"]).replace("_", " ").title()
@@ -282,7 +298,7 @@ def candidate_review(ats, job, *, vacancies=None):
                     ))
                     if not citations:
                         st.info(
-                            "No source quotation was cited for this JD requirement. "
+                            "No CV quote was found for this requirement. "
                             "This is not evidence that the candidate lacks the skill."
                         )
                     else:
@@ -305,7 +321,7 @@ def candidate_review(ats, job, *, vacancies=None):
                         )
                         chosen_rows = quote_table.selection.rows
                         if not chosen_rows:
-                            st.info("Click a quotation in the table to review it.")
+                            st.info("Select a quote to review it.")
                         else:
                             reference, page, excerpt = citations[chosen_rows[0]]
                             quote = {
@@ -374,7 +390,7 @@ def candidate_review(ats, job, *, vacancies=None):
 
     score_history = []
     if outcome is not None and outcome.status == "COMPLETED":
-        st.subheader("Update the reviewed score")
+        st.markdown("#### Update the reviewed score")
         st.caption("Uses saved evidence reviews. The original automated score stays on record.")
         try:
             score_history = ats.hr_scores.history(selected)
@@ -384,10 +400,11 @@ def candidate_review(ats, job, *, vacancies=None):
             most_recent = score_history[0]
             result = most_recent.corrected_value or {}
             before = most_recent.original_value or {}
-            left, right, pending = st.columns(3)
-            left.metric("Original evidence score", f"{before.get('score', 0)}/100")
-            right.metric("HR-reviewed score", f"{result.get('score', 0)}/100")
-            pending.metric("Still needs review", f"{result.get('review_weight', 0)}%")
+            with st.container(key="ats_hr_reviewed_stats"):
+                left, right, pending = st.columns(3)
+                left.metric("Original evidence score", f"{before.get('score', 0)}/100")
+                right.metric("HR-reviewed score", f"{result.get('score', 0)}/100")
+                pending.metric("Still needs review", f"{result.get('review_weight', 0)}%")
             st.caption(
                 f"Updated by {most_recent.reviewer} · {most_recent.created_at:%d %b %Y}"
             )
