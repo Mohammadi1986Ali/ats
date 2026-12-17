@@ -212,11 +212,9 @@ def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
     assert not app.exception
     download, = app.get("download_button")
     assert download.proto.label == "Download CV"
-    assert download.proto.icon == ":material/download:"
     assert download.proto.help == "Download CV"
     view = app.button(key=f"view_application_{application.id}")
     assert view.label == "View CV"
-    assert view.proto.icon == ":material/visibility:"
     assert view.proto.help == "View CV"
     assert not app.checkbox
     assert not any(b.label in {"Review CV", "Preview CV"} for b in app.button)
@@ -226,7 +224,9 @@ def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
     assert next(button for button in app.button if button.label == "Previous").disabled
     assert next(button for button in app.button if button.label == "Next").disabled
 
-    app.button(key=f"remove_application_{application.id}").click().run()
+    remove = app.button(key=f"remove_application_{application.id}")
+    assert remove.label == remove.proto.help == "Remove application"
+    remove.click().run()
     confirm_button = f"confirm_remove_application_{application.id}"
     assert any("permanently deletes" in warning.value for warning in app.warning)
     assert ats.applications.list()[0].status == "Uploaded"

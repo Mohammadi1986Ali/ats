@@ -1446,20 +1446,20 @@ button [data-testid="stMarkdownContainer"] p {
     font-size: .74rem;
     font-variant-numeric: tabular-nums;
 }
-[class*="st-key-ats_application_actions_"] button {
-    white-space: nowrap;
-}
 /* Keep the icon buttons' text available to assistive technology. */
-[class*="st-key-ats_application_actions_"]
-:is([class*="st-key-view_application_"], [class*="st-key-download_application_"]) button {
+[class*="st-key-ats_application_actions_"] button {
+    position: relative;
     width: 2.25rem;
     min-width: 2.25rem;
+    height: 2.25rem;
     min-height: 2.25rem;
     padding: 0;
 }
-[class*="st-key-ats_application_actions_"]
-:is([class*="st-key-view_application_"], [class*="st-key-download_application_"])
-button [data-testid="stMarkdownContainer"] {
+[class*="st-key-ats_application_actions_"] button:not(:hover):not(:focus-visible) {
+    background: transparent;
+    border-color: transparent;
+}
+[class*="st-key-ats_application_actions_"] button [data-testid="stMarkdownContainer"] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1467,14 +1467,30 @@ button [data-testid="stMarkdownContainer"] {
     overflow: hidden;
     clip-path: inset(50%);
 }
-[class*="st-key-ats_application_actions_"] [class*="st-key-remove_application_"] {
-    margin-inline-start: .25rem;
+[class*="st-key-ats_application_actions_"] button::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 1.125rem;
+    height: 1.125rem;
+    background: currentColor;
+    mask: var(--ats-row-action-icon) center / contain no-repeat;
+}
+[class*="st-key-ats_application_actions_"] [class*="st-key-view_application_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%222.5%22/%3E%3C/svg%3E");
+}
+[class*="st-key-ats_application_actions_"] [class*="st-key-download_application_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4%22/%3E%3C/svg%3E");
+}
+[class*="st-key-ats_application_actions_"] [class*="st-key-remove_application_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6m4 4v6m4-6v6%22/%3E%3C/svg%3E");
 }
 .st-key-ats_applicants_list
 :is(.st-key-ats_applicants_header, [class*="st-key-ats_applicant_row_"])
 > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) 5rem 10rem;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) 5rem 8rem;
     gap: .65rem;
     align-items: center;
 }

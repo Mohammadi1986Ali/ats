@@ -492,7 +492,7 @@ def _application_row_actions(ats, application, scope):
         if application.status == "Uploaded":
             st.button(
                 "View CV", key=f"view_application_{application_id}", disabled=not documents,
-                icon=":material/visibility:", help="View CV",
+                help="View CV",
                 on_click=_open_application_dialog, args=("view", scope, application_id),
             )
             if len(documents) == 1:
@@ -502,32 +502,31 @@ def _application_row_actions(ats, application, scope):
             else:
                 st.button(
                     "Download CV", key=f"download_application_{application_id}",
-                    icon=":material/download:", help="Download CV",
+                    help="Download CV",
                     disabled=not documents,
                     on_click=_open_application_dialog, args=("download", scope, application_id),
                 )
         if application.status == "Uploaded" or documents:
+            label = "Remove application" if application.status == "Uploaded" else "Retry removal"
             st.button(
-                "Remove" if application.status == "Uploaded" else "Retry removal",
-                key=f"remove_application_{application_id}", type="tertiary",
+                label, key=f"remove_application_{application_id}", type="tertiary", help=label,
                 on_click=_open_application_dialog, args=("remove", scope, application_id),
             )
 
 
 def _application_cv_download(ats, document, *, key, icon_only=False):
     label = "Download CV" if icon_only else "Download"
-    icon = ":material/download:" if icon_only else None
     try:
         filename, data, kind = ats.documents.download(document.id)
     except (ATSError, OSError):
         st.button(
-            label, key=key, disabled=True, icon=icon,
+            label, key=key, disabled=True,
             help="The CV file is unavailable.",
         )
         return
     st.download_button(
         label, data=data, file_name=filename, mime=_cv_mime(kind),
-        key=key, on_click="ignore", icon=icon, help=label if icon_only else None,
+        key=key, on_click="ignore", help=label if icon_only else None,
     )
 
 
