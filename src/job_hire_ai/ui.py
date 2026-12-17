@@ -491,14 +491,18 @@ def _application_row_actions(ats, application, scope):
     ):
         if application.status == "Uploaded":
             st.button(
-                "View", key=f"view_application_{application_id}", disabled=not documents,
+                "View CV", key=f"view_application_{application_id}", disabled=not documents,
+                icon=":material/visibility:", help="View CV",
                 on_click=_open_application_dialog, args=("view", scope, application_id),
             )
             if len(documents) == 1:
-                _row_cv_download(ats, documents[0], key=f"download_application_{application_id}")
+                _application_cv_download(
+                    ats, documents[0], key=f"download_application_{application_id}", icon_only=True,
+                )
             else:
                 st.button(
-                    "Download", key=f"download_application_{application_id}",
+                    "Download CV", key=f"download_application_{application_id}",
+                    icon=":material/download:", help="Download CV",
                     disabled=not documents,
                     on_click=_open_application_dialog, args=("download", scope, application_id),
                 )
@@ -510,15 +514,20 @@ def _application_row_actions(ats, application, scope):
             )
 
 
-def _row_cv_download(ats, document, *, key):
+def _application_cv_download(ats, document, *, key, icon_only=False):
+    label = "Download CV" if icon_only else "Download"
+    icon = ":material/download:" if icon_only else None
     try:
         filename, data, kind = ats.documents.download(document.id)
     except (ATSError, OSError):
-        st.button("Download", key=key, disabled=True, help="The CV file is unavailable.")
+        st.button(
+            label, key=key, disabled=True, icon=icon,
+            help="The CV file is unavailable.",
+        )
         return
     st.download_button(
-        "Download", data=data, file_name=filename, mime=_cv_mime(kind),
-        key=key, on_click="ignore",
+        label, data=data, file_name=filename, mime=_cv_mime(kind),
+        key=key, on_click="ignore", icon=icon, help=label if icon_only else None,
     )
 
 
@@ -569,7 +578,7 @@ def _download_application_cvs(ats, application):
     cv_id = st.selectbox("CV file", list(labels), format_func=labels.__getitem__,
                          key=f"application_download_choice_{application.id}")
     document = next(doc for doc in application.documents if doc.id == cv_id)
-    _row_cv_download(ats, document, key=f"download_cv_dialog_{document.id}")
+    _application_cv_download(ats, document, key=f"download_cv_dialog_{document.id}")
 
 
 @st.dialog("Remove application", on_dismiss=_close_application_dialog)

@@ -211,10 +211,16 @@ def test_candidate_row_actions_and_removal_ui(ats, vacancy, pdf):
     app = page(ats, "candidates")
     assert not app.exception
     download, = app.get("download_button")
-    assert download.proto.label == "Download"
+    assert download.proto.label == "Download CV"
+    assert download.proto.icon == ":material/download:"
+    assert download.proto.help == "Download CV"
+    view = app.button(key=f"view_application_{application.id}")
+    assert view.label == "View CV"
+    assert view.proto.icon == ":material/visibility:"
+    assert view.proto.help == "View CV"
     assert not app.checkbox
     assert not any(b.label in {"Review CV", "Preview CV"} for b in app.button)
-    app.button(key=f"view_application_{application.id}").click().run()
+    view.click().run()
     assert not app.exception
     assert any(element.value == "**1 of 1**" for element in app.markdown)
     assert next(button for button in app.button if button.label == "Previous").disabled
