@@ -1534,10 +1534,3 @@ button [data-testid="stMarkdownContainer"] p {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-[class*="st-key-ats_scoring_quote_"] [data-testid="stPopover"] button {
-    min-height: 1.75rem;
-    padding: .15rem .45rem;
-}
-[class*="st-key-ats_scoring_quote_"] [data-testid="stPopover"] button p {
-    font-size: .78rem;
-}

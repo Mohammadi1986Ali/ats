@@ -169,7 +169,7 @@ quote = {
     "source_excerpt": "Worked with FIX 4.4 " + "for market data and order routing " * 10
     + "<script>unsafe</script> end of the source quotation.",
 }
-_scoring_evidence(None, 1, 2, [
+_scoring_evidence(1, [
     {
         "criterion": "FIX", "criterion_id": "fix", "weight": 70, "status": "EVIDENCED",
         "evidence": [
@@ -185,7 +185,9 @@ _scoring_evidence(None, 1, 2, [
 
     assert not app.exception
     assert not app.dataframe
-    assert not app.radio  # Optional corrections stay out of the reading view.
+    assert not app.radio
+    assert not app.get("popover")
+    assert not app.button
     quotes = [item.value for item in app.get("html") if "ats-scoring-quote" in item.value]
     assert len(quotes) == 2  # Repeated citation removed, distinct pages kept.
     assert "Page 2</figcaption>" in quotes[0] and "Page 3</figcaption>" in quotes[1]
@@ -235,36 +237,3 @@ def test_requirement_evidence_links_only_exact_verified_saved_quotes():
     selected = requirement_evidence(finding, [java, wrong_page, unverified, uncited])
     assert [item.id for item in selected] == ["j"]
     assert requirement_evidence({"criterion": "Redis", "evidence": []}, [java]) == []
-
-
-def test_optional_quote_assessment_keeps_exact_source_and_existing_review_safeguard():
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_string("""
-from types import SimpleNamespace
-import streamlit as st
-from job_hire_ai.hr_review_ui import _review_quote
-
-def record(document, criterion, quote, decision, reviewer, reason, **kwargs):
-    st.session_state["recorded"] = (document, criterion, quote, decision, reviewer, reason, kwargs)
-
-quote = {
-    "source_reference": "pdf:p2:block4", "page_number": 2, "source_excerpt": "Java and Kafka",
-}
-latest = SimpleNamespace(id=12, corrected_value={"decision": "APPROVE"}, reviewer="HR",
-                         note="Confirmed", created_at="2026-12-17")
-reviews = SimpleNamespace(history=lambda *_: [latest], record=record)
-_review_quote(SimpleNamespace(jd_reviews=reviews), 8, "java", quote, "test")
-""").run()
-    app.text_input[0].set_value("HR reviewer")
-    next(item for item in app.text_area if item.label == "Reason *").set_value("Source checked")
-    app.button[0].click().run()
-    assert not app.exception
-    document, criterion, quote, decision, reviewer, reason, kwargs = app.session_state["recorded"]
-    assert (document, criterion, decision, reviewer, reason) == (
-        8, "java", "APPROVE", "HR reviewer", "Source checked",
-    )
-    assert quote == {
-        "source_reference": "pdf:p2:block4", "page_number": 2, "source_excerpt": "Java and Kafka",
-    }
-    assert kwargs["expected_last_event_id"] == 12

@@ -170,7 +170,7 @@ def requirement_evidence(finding, stored_evidence):
     return matched
 
 
-def _scoring_evidence(ats, document_id, profile_id, findings):
+def _scoring_evidence(document_id, findings):
     st.html('<h3 class="ats-jobs-toolbar-title">Scoring evidence</h3>')
     for finding in findings:
         criterion_id = finding["criterion_id"]
@@ -183,67 +183,15 @@ def _scoring_evidence(ats, document_id, profile_id, findings):
             )
             if not citations:
                 st.caption("No matching quote was found in the CV.")
-            for index, (reference, page, excerpt) in enumerate(citations):
-                quote = {
-                    "source_reference": reference, "page_number": page, "source_excerpt": excerpt,
-                }
-                key = f"{document_id}_{profile_id}_{criterion_id}_{index}"
-                with st.container(border=True, gap="xxsmall", key=f"ats_scoring_quote_{key}"):
+            for index, (_, page, excerpt) in enumerate(citations):
+                key = f"ats_scoring_quote_{document_id}_{criterion_id}_{index}"
+                with st.container(border=True, gap="xxsmall", key=key):
                     caption = f"Page {page}" if page else "CV excerpt"
                     st.html(
                         '<figure class="ats-scoring-quote">'
                         f'<figcaption>{escape(caption)}</figcaption>'
                         f'<blockquote>{escape(excerpt)}</blockquote></figure>'
                     )
-                    options = st.popover(
-                        "Review quote", key=f"jd_review_options_{key}", on_change="rerun",
-                        help="Optionally approve, reject, or correct this source quote.",
-                    )
-                    if options.open:
-                        with options:
-                            _review_quote(ats, document_id, criterion_id, quote, key)
-
-
-def _review_quote(ats, document_id, criterion_id, quote, key):
-    try:
-        events = ats.jd_reviews.history(document_id, criterion_id, quote)
-    except ATSError as exc:
-        st.error(str(exc))
-        return
-    if events:
-        latest = events[-1]
-        decision_label = (latest.corrected_value or {}).get("decision")
-        st.caption(f"Last assessment: {decision_label} · {latest.reviewer} · {latest.note}")
-    with st.form(f"jd_review_{key}"):
-        decision = st.radio(
-            "HR assessment", ["APPROVE", "REJECT", "CORRECT"],
-            format_func=str.title, horizontal=True,
-        )
-        corrected = st.text_area(
-            "Corrected quotation (only for Correct)",
-            help="The corrected text must occur in the same CV block.",
-        )
-        reviewer = st.text_input("Reviewer *")
-        reason = st.text_area("Reason *")
-        saved = st.form_submit_button("Save JD evidence review", type="primary")
-    if saved:
-        try:
-            ats.jd_reviews.record(
-                document_id, criterion_id, quote, decision, reviewer, reason,
-                corrected_excerpt=corrected,
-                expected_last_event_id=events[-1].id if events else None,
-            )
-            st.rerun()
-        except ATSError as exc:
-            st.error(str(exc))
-    if events:
-        with st.expander(f"JD evidence review history ({len(events)})"):
-            for event in reversed(events):
-                st.write(
-                    f"{event.created_at} · {event.reviewer} · "
-                    f"{(event.corrected_value or {}).get('decision')}"
-                )
-                st.caption(event.note)
 
 
 def candidate_review(ats, job, *, vacancies=None):
@@ -357,7 +305,7 @@ def candidate_review(ats, job, *, vacancies=None):
             if item["Evidence score"] is not None:
                 st.info("Evidence review is not available for this score.")
         else:
-            _scoring_evidence(ats, selected, profile.id, current_assessment.breakdown)
+            _scoring_evidence(selected, current_assessment.breakdown)
     else:
         st.info("Candidate profile is not available yet.")
 
