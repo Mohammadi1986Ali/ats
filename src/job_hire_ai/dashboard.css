@@ -998,7 +998,11 @@ button [data-testid="stMarkdownContainer"] p {
    Selection is shown by the blue tint and underline, not heavier text. */
 .st-key-ats_job_detail_header,
 .st-key-ats_job_workspace { gap: .65rem; }
-.st-key-ats_job_detail_title { gap: .4rem; }
+.st-key-ats_job_detail_title { gap: .55rem; }
+/* The compact h1 has no bottom padding for Streamlit's negative margin to offset. */
+.st-key-ats_job_detail_title [data-testid="stHeading"] [data-testid="stMarkdownContainer"] {
+    margin-block-end: 0;
+}
 .st-key-ats_job_workspace .st-key-ats_detail_progress { max-width: 46rem; }
 .stApp .stMainBlockContainer .st-key-ats_job_detail_header [data-testid="stHeading"] h1 {
     padding-block: 0;
