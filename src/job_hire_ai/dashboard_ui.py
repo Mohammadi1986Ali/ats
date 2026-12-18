@@ -156,16 +156,7 @@ def _scroll_job_to_top():
 
 def _overview(ats, jobs):
     with st.container(key="ats_dashboard_header"):
-        heading, actions = st.columns([5, 2], vertical_alignment="center")
-        heading.title("Dashboard")
-        refresh, add = actions.columns(2, gap="small")
-        refresh.button(
-            "Refresh", icon=":material/refresh:", key="dashboard_refresh", width="stretch",
-        )
-        add.button(
-            "New job", icon=":material/add:", type="primary", width="stretch",
-            on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
-        )
+        st.title("Dashboard")
 
     _, items = ats.pipeline.overview()
     by_job = defaultdict(list)
@@ -214,6 +205,15 @@ def _overview(ats, jobs):
         with st.container(key="ats_dashboard_search"):
             query = job_title_search(
                 "dashboard_job_search", on_change=lambda: _set_state("dashboard_job_page", 1),
+            )
+        with st.container(
+            key="ats_dashboard_actions", horizontal=True, horizontal_alignment="right",
+            vertical_alignment="center", gap="small", width="content",
+        ):
+            st.button("Refresh", icon=":material/refresh:", key="dashboard_refresh")
+            st.button(
+                "New job", icon=":material/add:", type="primary",
+                on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
             )
     matching = [
         job for job in jobs

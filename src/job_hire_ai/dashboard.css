@@ -1075,8 +1075,17 @@ button [data-testid="stMarkdownContainer"] p {
     max-width: 32rem;
     margin-inline-start: auto;
 }
+.st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+}
+.st-key-ats_dashboard_actions button {
+    min-height: 2.5rem;
+    white-space: nowrap;
+}
 @media (max-width: 620px) {
     .st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_search) {
+        flex-basis: 100%;
         max-width: none;
     }
 }
@@ -1096,12 +1105,12 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_dashboard .ats-job-data .job-directory-title,
 .st-key-ats_dashboard .ats-job-data strong,
 .st-key-ats_dashboard :is(.ats-section-heading, .ats-chart li strong, .ats-analytics-progress strong, .ats-trend-insights dd),
-.st-key-ats_dashboard_header button [data-testid="stMarkdownContainer"] p {
+.st-key-ats_dashboard_actions button [data-testid="stMarkdownContainer"] p {
     font-family: inherit;
     font-weight: 400;
 }
 .st-key-ats_dashboard_metrics [data-testid="stMetricValue"],
-.st-key-ats_dashboard_header button { font-weight: 400; }
+.st-key-ats_dashboard_actions button { font-weight: 400; }
 .st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p { font-size: .75rem; }
 .st-key-ats_dashboard_metrics [data-testid="stMetricIcon"] {
     color: var(--ats-blue-ink);
@@ -1146,13 +1155,14 @@ button [data-testid="stMarkdownContainer"] p {
 .ats-dashboard-cv-legend dd { order: -1; margin: 0; color: var(--ats-ink); font-size: .92rem; }
 .ats-dashboard-cv-legend i {
     display: inline-block;
-    width: .43rem;
-    height: .43rem;
-    margin-inline-end: .23rem;
-    border: 1px solid var(--ats-status-color);
+    box-sizing: border-box;
+    width: .62rem;
+    height: .62rem;
+    margin-inline-end: .3rem;
+    border: 1px solid color-mix(in srgb, var(--ats-status-color) 64%, var(--ats-ink));
     border-radius: 2px;
-    background: color-mix(in srgb, var(--ats-status-color) 14%, var(--ats-card));
-    vertical-align: .08em;
+    background: color-mix(in srgb, var(--ats-status-color) 72%, var(--ats-card));
+    vertical-align: 0;
 }
 @media (max-width: 640px) {
     .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
