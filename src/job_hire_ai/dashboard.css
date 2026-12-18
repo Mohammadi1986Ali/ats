@@ -1075,9 +1075,23 @@ button [data-testid="stMarkdownContainer"] p {
     max-width: 32rem;
     margin-inline-start: auto;
 }
-.st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
+.st-key-ats_dashboard_summary { container: ats-dashboard-summary / inline-size; }
+.st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_metrics) {
+    flex: 1 1 34rem;
+    min-width: 0;
+    max-width: 39rem;
+}
+.st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
     flex: 0 0 auto;
-    margin-inline-start: auto;
+}
+@container ats-dashboard-summary (max-width: 48rem) {
+    .st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_metrics) {
+        flex-basis: 100%;
+        max-width: none;
+    }
+    .st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
+        margin-inline-start: auto;
+    }
 }
 .st-key-ats_dashboard_actions button {
     min-height: 2.5rem;
@@ -1085,7 +1099,6 @@ button [data-testid="stMarkdownContainer"] p {
 }
 @media (max-width: 620px) {
     .st-key-ats_dashboard_filters > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_search) {
-        flex-basis: 100%;
         max-width: none;
     }
 }

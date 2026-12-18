@@ -185,13 +185,26 @@ def _overview(ats, jobs):
     scored = sum(s["scored"] for s in summaries.values())
     failed = sum(s["failed"] for s in summaries.values())
     classifications = sum((s["classes"] for s in summaries.values()), Counter())
-    with st.container(border=True, key="ats_dashboard_metrics"):
-        jobs_card, cv_chart = st.columns([1, 3], gap="medium", vertical_alignment="center")
-        jobs_card.metric("Total Jobs", len(jobs), icon=":material/work_outline:")
-        cv_chart.html(
-            cv_status_chart(scored, total - scored - failed, failed),
-            unsafe_allow_javascript=True,
-        )
+
+    with st.container(
+        key="ats_dashboard_summary", horizontal=True, vertical_alignment="center", gap="small",
+    ):
+        with st.container(border=True, key="ats_dashboard_metrics"):
+            jobs_card, cv_chart = st.columns([1, 3], gap="medium", vertical_alignment="center")
+            jobs_card.metric("Total Jobs", len(jobs), icon=":material/work_outline:")
+            cv_chart.html(
+                cv_status_chart(scored, total - scored - failed, failed),
+                unsafe_allow_javascript=True,
+            )
+        with st.container(
+            key="ats_dashboard_actions", horizontal=True, horizontal_alignment="right",
+            vertical_alignment="center", gap="small", width="content",
+        ):
+            st.button("Refresh", icon=":material/refresh:", key="dashboard_refresh")
+            st.button(
+                "New job", icon=":material/add:", type="primary",
+                on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
+            )
 
     with st.container(
         key="ats_dashboard_filters", horizontal=True, vertical_alignment="center", gap="small",
@@ -205,15 +218,6 @@ def _overview(ats, jobs):
         with st.container(key="ats_dashboard_search"):
             query = job_title_search(
                 "dashboard_job_search", on_change=lambda: _set_state("dashboard_job_page", 1),
-            )
-        with st.container(
-            key="ats_dashboard_actions", horizontal=True, horizontal_alignment="right",
-            vertical_alignment="center", gap="small", width="content",
-        ):
-            st.button("Refresh", icon=":material/refresh:", key="dashboard_refresh")
-            st.button(
-                "New job", icon=":material/add:", type="primary",
-                on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
             )
     matching = [
         job for job in jobs
