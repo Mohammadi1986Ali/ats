@@ -994,13 +994,83 @@ button [data-testid="stMarkdownContainer"] p {
     outline-offset: -3px;
 }
 
-/* Streamlit briefly empties a lazy tab while its new content loads. Keep enough
-   space for populated views, but let empty Match Details end at its message. */
-.st-key-ats_job_workspace [data-testid="stTabs"] {
-    overflow-anchor: none;
+/* Keep the job detail typography in the same family as the Dashboard.
+   Selection is shown by the blue tint and underline, not heavier text. */
+.st-key-ats_job_detail_header,
+.st-key-ats_job_workspace { gap: .65rem; }
+.st-key-ats_job_detail_title { gap: .4rem; }
+.st-key-ats_job_workspace .st-key-ats_detail_progress { max-width: 46rem; }
+.stApp .stMainBlockContainer .st-key-ats_job_detail_header [data-testid="stHeading"] h1 {
+    padding-block: 0;
+    font-family: inherit;
+    font-weight: 400;
+    overflow-wrap: anywhere;
 }
-.st-key-ats_job_workspace [data-testid="stTabs"]:not(:has(.st-key-ats_empty_match)) {
-    min-block-size: calc(100dvh + 3rem);
+.st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_title) {
+    flex: 1 1 19rem;
+    min-width: 0;
+}
+.st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_actions) {
+    flex: 0 0 auto;
+}
+.st-key-ats_job_detail_actions button { white-space: nowrap; }
+.ats-job-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .55rem;
+}
+.ats-job-detail-meta .ats-job-meta {
+    margin: 0;
+    font: inherit;
+    font-size: .82rem;
+}
+.st-key-ats_job_workspace [data-testid="stTabs"] { overflow-anchor: none; }
+.st-key-ats_job_workspace [data-testid="stTabs"] [role="tab"],
+.st-key-ats_job_workspace [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+.st-key-ats_job_workspace :is(.ats-cv-stats dt, .ats-evidence-row dt, .ats-requirement h4 span,
+    .ats-summary-entries li > strong, .ats-summary-skills li strong, .ats-pipeline-chart li strong,
+    .ats-chart li strong, .ats-more-evidence summary, .ats-trend-insights dd,
+    [class*="st-key-cv_preview_toolbar_"] strong, .st-key-ats_detail_requirements strong) {
+    font-weight: 400;
+}
+.st-key-ats_job_workspace :is(.ats-cv-title, .ats-pipeline-overview h3,
+    .ats-requirement h4, .ats-cv-summary h4, .ats-cv-stats dd strong,
+    .ats-scoring-alert-message strong, .ats-analytics-progress strong,
+    .ats-section-heading) {
+    font-family: inherit;
+    font-weight: 500;
+}
+.st-key-ats_job_workspace .ats-pill {
+    font-family: inherit;
+    font-weight: 400;
+}
+.st-key-ats_job_workspace .ats-cv-stats { padding: 0; }
+.st-key-ats_job_workspace .ats-evidence-row { padding-block: .4rem; }
+.st-key-ats_job_workspace .ats-requirement h4 { padding-block: .48rem; }
+.st-key-ats_job_workspace .ats-cv-summary { gap: .55rem; }
+.st-key-ats_job_workspace .ats-cv-summary section { padding: .6rem .8rem; }
+.st-key-ats_job_workspace .ats-summary-skills li { font-size: .8rem; }
+.st-key-ats_job_workspace .ats-pipeline-chart { gap: .6rem 1rem; }
+.st-key-ats_job_workspace .ats-pipeline-overview { flex: 0 1 12rem; }
+.st-key-ats_job_workspace .ats-pipeline-chart .ats-svg-host {
+    width: clamp(5rem, 8vw, 6.25rem);
+}
+.st-key-ats_job_workspace .ats-pipeline-chart ul {
+    flex-basis: 12rem;
+    max-width: 18rem;
+}
+.st-key-ats_job_workspace .ats-job-description {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+    .st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_title) {
+        flex-basis: 100%;
+    }
+    .st-key-ats_job_workspace .ats-pipeline-overview { flex-basis: 100%; }
+    .st-key-ats_job_workspace .ats-pipeline-chart ul { flex-basis: 9rem; }
 }
 
 [class*="st-key-cv_preview_sheet_"] { background: var(--ats-card); }

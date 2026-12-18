@@ -110,30 +110,38 @@ def render_job_details(ats, job, *, source):
             else "jobs_back", type="tertiary",
             on_click=open_job_page, args=(source,),
         )
-        heading, actions = st.columns([3, 2], vertical_alignment="center")
-        with heading:
-            st.title(_literal_markdown(job.title))
-            st.html(
-                job_status_badge(job.status) + '<span class="ats-job-meta">'
-                f'JOB-{job.id:03d} · Created {job.created_at:%b %d, %Y}</span>'
-            )
-        edit, upload = actions.columns(2)
-        edit.button(
-            "Edit Job", icon=":material/edit:", key=f"configure_{job.id}", width="stretch",
-            on_click=open_job_editor, args=(job.id, source),
-        )
-        if job.status == "Active":
-            if upload.button(
-                "Upload CVs", icon=":material/upload_file:", type="primary",
-                key=f"upload_{job.id}", width="stretch",
+        with st.container(
+            key="ats_job_detail_titlebar", horizontal=True,
+            vertical_alignment="center", gap="small",
+        ):
+            with st.container(key="ats_job_detail_title", gap="xxsmall"):
+                st.title(_literal_markdown(job.title), anchor=False)
+                st.html(
+                    '<div class="ats-job-detail-meta">'
+                    + job_status_badge(job.status)
+                    + '<span class="ats-job-meta">'
+                    f'Job {job.id} · Created {job.created_at:%b %d, %Y}</span></div>'
+                )
+            with st.container(
+                key="ats_job_detail_actions", horizontal=True, gap="small",
+                horizontal_alignment="right", vertical_alignment="center", width="content",
             ):
-                open_cv_upload(ats, job)
-        else:
-            upload.button(
-                "View CVs", icon=":material/folder_open:", type="primary",
-                key=f"upload_{job.id}", width="stretch",
-                on_click=open_job_page, args=("Applicants", job.id),
-            )
+                st.button(
+                    "Edit Job", icon=":material/edit:", key=f"configure_{job.id}",
+                    on_click=open_job_editor, args=(job.id, source),
+                )
+                if job.status == "Active":
+                    if st.button(
+                        "Upload CVs", icon=":material/upload_file:", type="primary",
+                        key=f"upload_{job.id}",
+                    ):
+                        open_cv_upload(ats, job)
+                else:
+                    st.button(
+                        "View CVs", icon=":material/folder_open:", type="primary",
+                        key=f"upload_{job.id}",
+                        on_click=open_job_page, args=("Applicants", job.id),
+                    )
     if st.session_state.pop(f"job_updated_{job.id}", False):
         st.success("Job updated.")
     with st.container(key="ats_job_workspace"):
@@ -426,12 +434,13 @@ def _job_details(ats, job):
         with candidates:
             _candidates(ats, job, results, items, snapshots)
     if jd.open:
-        with jd, st.container(border=True):
+        with jd, st.container(border=True, key="ats_detail_requirements"):
             render_ai_requirements(ats, job)
             with st.expander("Job description"):
-                st.text(job.description)
+                description = escape(job.description)
+                st.html(f'<p class="ats-job-description">{description}</p>')
     if analytics.open:
-        with analytics, st.container(border=True):
+        with analytics:
             _analytics(
                 summary["scored"], summary["total"], summary["classes"],
                 [snapshots[row["CV ID"]].created_at for row in results
@@ -623,11 +632,11 @@ def _result_detail(ats, row, item, score):
                 if row["Status"] != "Scored":
                     st.caption(row["Stage"])
                 if review is None:
-                    _matches(ats, score)
+                    _matches(score)
                 else:
                     _reviewed_matches(review)
                     with st.expander("Original automated evidence (before HR review)"):
-                        _matches(ats, score)
+                        _matches(score)
     if extracted.open:
         with extracted:
             profiles = ats.profiles.list(document_id=document_id)
@@ -645,8 +654,7 @@ def _result_detail(ats, row, item, score):
 
 def _reviewed_matches(review):
     st.caption(
-        f'{review["review_weight"]} unresolved points after HR review. '
-        "Original quotes below are the pre-review record, not the reviewed result."
+        "Original quotes below show the evidence before HR review."
     )
     blocks = []
     for finding in review["breakdown"]:
@@ -721,10 +729,7 @@ def _quote_list(quotes):
     )
 
 
-def _matches(ats, score):
-    config = ats.criteria.get(score.configuration_id)
-    if score.review_weight:
-        st.caption(f"{score.review_weight} unresolved points · JD version {config.version}")
+def _matches(score):
     blocks = []
     for finding in score.criterion_breakdown:
         status = EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved")
