@@ -270,7 +270,13 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert app.title[0].value == "Dashboard"
     menu = ["Dashboard", "Jobs", "Applicants", "CV Pipeline", "Settings", "Troubleshooting"]
     assert [button.label for button in app.sidebar.button] == menu
-    app.button(key=f"open_job_{vacancy.id}").click().run()
+    edit = app.button(key=f"configure_{vacancy.id}")
+    view = app.button(key=f"open_job_{vacancy.id}")
+    assert edit.label == "Edit" and edit.proto.type == "tertiary"
+    assert view.label == "View" and view.proto.type == "tertiary"
+    assert edit.proto.help == f"Edit {vacancy.title}"
+    assert view.proto.help == f"View {vacancy.title}"
+    view.click().run()
     assert not app.exception
     assert app.title[0].value == vacancy.title
     assert [button.label for button in app.sidebar.button] == menu

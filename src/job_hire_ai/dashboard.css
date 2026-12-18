@@ -300,7 +300,7 @@ div[data-testid="stMetric"] {
 /* Job table structure only. */
 .st-key-ats_jobs_panel {
     --job-fields: minmax(0, 3fr) minmax(6.3rem, 1fr) minmax(2.4rem, .45fr) minmax(5.5rem, 1.15fr);
-    --job-actions: minmax(11rem, 1.4fr);
+    --job-actions: 5.4rem;
     container: ats-jobs / inline-size;
     padding: 0;
     gap: 0;
@@ -805,13 +805,13 @@ button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
 }
-/* The job-opening action looks the same in both tables. */
-.stApp :is([class*="st-key-open_job_"], [class*="st-key-jobs_view_"]) button {
+/* Keep the labeled View button compact in the Jobs directory. */
+.stApp [class*="st-key-jobs_view_"] button {
     max-width: 5rem;
     min-height: 2rem;
     padding: .22rem .4rem;
 }
-.stApp :is([class*="st-key-open_job_"], [class*="st-key-jobs_view_"])
+.stApp [class*="st-key-jobs_view_"]
 button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
@@ -1080,12 +1080,6 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] { gap: .65rem; }
 .st-key-ats_dashboard :is(.ats-job-data, .ats-chart, .ats-analytics-progress) strong {
     font-weight: 500;
-}
-@media (min-width: 731px) {
-    [class*="st-key-ats_job_actions_"] button {
-        min-height: 2rem;
-        padding: .22rem .4rem;
-    }
 }
 @media (max-width: 730px) {
     .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
@@ -1429,7 +1423,7 @@ button [data-testid="stMarkdownContainer"] p {
     font-variant-numeric: tabular-nums;
 }
 /* Keep the icon buttons' text available to assistive technology. */
-[class*="st-key-ats_application_actions_"] button {
+:is([class*="st-key-ats_application_actions_"], [class*="st-key-ats_job_actions_"]) button {
     position: relative;
     width: 2.25rem;
     min-width: 2.25rem;
@@ -1437,7 +1431,7 @@ button [data-testid="stMarkdownContainer"] p {
     min-height: 2.25rem;
     padding: 0;
 }
-[class*="st-key-ats_application_actions_"] button [data-testid="stMarkdownContainer"] {
+:is([class*="st-key-ats_application_actions_"], [class*="st-key-ats_job_actions_"]) button [data-testid="stMarkdownContainer"] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1445,7 +1439,7 @@ button [data-testid="stMarkdownContainer"] p {
     overflow: hidden;
     clip-path: inset(50%);
 }
-[class*="st-key-ats_application_actions_"] button::before {
+:is([class*="st-key-ats_application_actions_"], [class*="st-key-ats_job_actions_"]) button::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -1455,6 +1449,7 @@ button [data-testid="stMarkdownContainer"] p {
     background: currentColor;
     mask: var(--ats-row-action-icon) center / contain no-repeat;
 }
+[class*="st-key-ats_job_actions_"] [class*="st-key-open_job_"] button,
 [class*="st-key-ats_application_actions_"] [class*="st-key-view_application_"] button {
     --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%222.5%22/%3E%3C/svg%3E");
 }
@@ -1463,6 +1458,9 @@ button [data-testid="stMarkdownContainer"] p {
 }
 [class*="st-key-ats_application_actions_"] [class*="st-key-remove_application_"] button {
     --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6m4 4v6m4-6v6%22/%3E%3C/svg%3E");
+}
+[class*="st-key-ats_job_actions_"] [class*="st-key-configure_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m14 6 4 4M4 20l4-.8 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z%22/%3E%3C/svg%3E");
 }
 .st-key-ats_applicants_list [class*="st-key-ats_applicant_row_"]
 > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {

@@ -353,18 +353,17 @@ def _jobs_table(jobs, summaries, criteria_ready):
                     f'<div data-label="Scoring"><span>{scored:,} of {total:,}</span>'
                     f'{_bar(percent, "CV scoring progress")}</div></div>'
                 )
-                with st.container(key=f"ats_job_actions_{job.id}"):
-                    edit, view = st.columns(2, gap="small")
-                    edit.button(
-                        "Edit", icon=":material/edit:", help=f"Edit {job.title}",
-                        key=f"configure_{job.id}",
+                with st.container(
+                    key=f"ats_job_actions_{job.id}", horizontal=True, gap="xxsmall",
+                    vertical_alignment="center", wrap=False,
+                ):
+                    st.button(
+                        "Edit", help=f"Edit {job.title}", key=f"configure_{job.id}",
                         on_click=open_job_editor, args=(job.id, "Dashboard"), type="tertiary",
-                        width="stretch",
                     )
-                    view.button(
-                        "View", icon=":material/arrow_forward:", help=f"View {job.title}",
-                        key=f"open_job_{job.id}",
-                        on_click=open_job_page, args=("Dashboard", job.id), width="stretch",
+                    st.button(
+                        "View", help=f"View {job.title}", key=f"open_job_{job.id}",
+                        on_click=open_job_page, args=("Dashboard", job.id), type="tertiary",
                     )
     with st.container(key="ats_jobs_footer"):
         count, controls = st.columns([4, 2], vertical_alignment="center")
