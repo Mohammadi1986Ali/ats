@@ -197,8 +197,8 @@ def _overview(ats, jobs):
                 unsafe_allow_javascript=True,
             )
         with st.container(
-            key="ats_dashboard_actions", horizontal=True, horizontal_alignment="right",
-            vertical_alignment="center", gap="small", width="content",
+            key="ats_dashboard_actions", horizontal=True, horizontal_alignment="center",
+            vertical_alignment="center", gap="small",
         ):
             st.button("Refresh", icon=":material/refresh:", key="dashboard_refresh")
             st.button(

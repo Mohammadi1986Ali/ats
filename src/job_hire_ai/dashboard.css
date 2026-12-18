@@ -1082,15 +1082,13 @@ button [data-testid="stMarkdownContainer"] p {
     max-width: 39rem;
 }
 .st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
-    flex: 0 0 auto;
+    flex: 1 0 14rem;
+    min-width: 0;
 }
 @container ats-dashboard-summary (max-width: 48rem) {
     .st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_metrics) {
         flex-basis: 100%;
         max-width: none;
-    }
-    .st-key-ats_dashboard_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_dashboard_actions) {
-        margin-inline-start: auto;
     }
 }
 .st-key-ats_dashboard_actions button {
