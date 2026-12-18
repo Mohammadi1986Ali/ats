@@ -1,10 +1,10 @@
 """CV evidence previews keep every literal excerpt and its source."""
 
-from job_hire_ai.dashboard_ui import _quote_list
+from job_hire_ai.dashboard_ui import _quote_list, _requirement_block
 
 
 def test_short_evidence_never_needs_expanding():
-    assert _quote_list([]) == "—"
+    assert "No CV excerpt available." in _quote_list([])
     quotes = [
         {"source_excerpt": "Java and <Spring>", "page_number": 2},
         {"source_excerpt": "Kafka", "source_reference": "Paragraph 4"},
@@ -32,4 +32,37 @@ def test_preview_prefers_distinct_context_and_keeps_remaining_quotes_expandable(
     assert "CV page 1" in more and "CV page 3" in more
     assert "Show 2 more excerpts" in more
     assert "Hide 2 excerpts" in more
-    assert "Show 1 more excerpt<" in _quote_list(quotes[:3])
+    preview, more = _quote_list(quotes[:3]).split('<details class="ats-more-evidence">')
+    assert preview.count("<li>") == 1
+    assert "Show 2 more excerpts" in more
+    assert "CV page 1" in more and "CV page 3" in more
+
+
+def test_clear_citations_are_shown_first_and_cutoffs_are_marked():
+    quotes = [
+        {"source_excerpt": "Specializing in Java development, with a strong", "page_number": 1},
+        {"source_excerpt": "Used Java SE/EE, object-oriented programming,", "page_number": 2},
+        {
+            "source_excerpt": "Built payment services in Java.\nMaintained automated tests.",
+            "page_number": 3,
+        },
+        {"source_excerpt": "Database: MSSQL, Oracle, PostgreSQL, MongoDB", "page_number": 4},
+    ]
+    preview, more = _quote_list(quotes).split('<details class="ats-more-evidence">')
+    assert "CV page 3" in preview and "CV page 4" in preview
+    assert "CV page 1" in more and "CV page 2" in more
+    assert 'programming<span aria-label="excerpt continues">…</span>' in more
+    assert 'with a strong<span aria-label="excerpt continues">…</span>' in more
+    assert "Built payment services in Java. Maintained automated tests." in preview
+    assert "PostgreSQL, MongoDB" in preview and "excerpt continues" not in preview
+    assert quotes[1]["source_excerpt"].endswith(",")
+
+
+def test_weight_match_and_points_are_distinct_fields_in_the_header():
+    # A display-only change must use the recorded points, not compute them from the match.
+    card = _requirement_block("Java <JVM>", 15, "EVIDENCED", 10, details=())
+    header = card.split("</header>")[0]
+    assert "<h4>Java &lt;JVM&gt;</h4>" in header
+    assert "<dt>Weight</dt><dd>15%</dd>" in header
+    assert "<dt>Match</dt>" in header and "Verified evidence" in header
+    assert "<dt>Points earned</dt><dd>10 / 15</dd>" in header

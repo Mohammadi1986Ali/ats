@@ -187,28 +187,30 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
                 assert ui.radio(key=radio_key).value == document_id
                 assert not ui.exception
                 assert any(
-                    "HR-reviewed score" in element.value and ">0 / 100<" in element.value
+                    "Reviewed by HR" in element.value and ">0 / 100<" in element.value
                     for element in ui.get("html")
                 )
                 evidence = next(
                     element.value for element in ui.get("html")
                     if "ats-reviewed-evidence" in element.value
                 )
-                assert "Docker <span>(75%)</span>" in evidence
-                assert "<dt>Points</dt><dd>0/75</dd>" in evidence
+                assert "<h4>Docker</h4>" in evidence
+                assert "<dt>Weight</dt><dd>75%</dd>" in evidence
+                assert "<dt>Points earned</dt><dd>0 / 75</dd>" in evidence
                 assert "<dt>Quotes excluded</dt><dd>1</dd>" in evidence
                 assert ui.expander[0].label == "Original automated evidence (before HR review)"
                 automated = next(
                     element.value for element in ui.get("html")
                     if "ats-original-evidence" in element.value
                 )
-                assert "<dt>Points</dt><dd>75/75</dd>" in automated
+                assert "<dt>Points earned</dt><dd>75 / 75</dd>" in automated
                 assert "CV page 1" in automated
                 ui.text_input(key=f"result_query_{job.id}").input("candidate-1").run()
                 assert not ui.exception
                 assert any("25 / 100" in element.value for element in ui.get("html"))
                 assert any(
-                    "<dt>Points</dt><dd>25/25</dd>" in element.value for element in ui.get("html")
+                    "<dt>Points earned</dt><dd>25 / 25</dd>" in element.value
+                    for element in ui.get("html")
                 )
                 sql_cv = next(row["CV"] for row in rows if row["Filename"] == "candidate-1.pdf")
                 assert ui.radio(key=radio_key).value == sql_cv

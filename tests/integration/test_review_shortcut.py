@@ -1,3 +1,5 @@
+from urllib.parse import unquote
+
 from streamlit.testing.v1 import AppTest
 
 
@@ -12,7 +14,11 @@ _analytics(3, 3, Counter({"Good": 1, "Medium": 1, "Weak": 1}), [])
     chart, = [
         item.value for item in app.get("html") if "Classification of 3 scored CVs" in item.value
     ]
-    for label in ("Good", "Medium", "Weak"):
-        assert f">{label}</span>" in chart
+    labels = ("Weak", "Medium", "Good")
+    offsets = [chart.index(f">{label}</span>") for label in labels]
+    assert offsets == sorted(offsets)
+    svg = unquote(chart)
+    offsets = [svg.index(f'aria-label="{label}:') for label in labels]
+    assert offsets == sorted(offsets)
     assert "Needs review" not in chart
     assert not app.button

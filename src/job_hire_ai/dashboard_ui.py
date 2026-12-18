@@ -293,7 +293,7 @@ def _bar(percentage, label):
 
 def _classification_chart(counts):
     total = sum(counts.values())
-    palette = [(label, color) for label, (_, color) in CLASSIFICATIONS.items()]
+    palette = [(label, CLASSIFICATIONS[label][1]) for label in ("Weak", "Medium", "Good")]
     legend = []
     for label, color in palette:
         count = counts[label]
@@ -601,14 +601,16 @@ def _dataframe(rows, **kwargs):
 def _result_detail(ats, row, item, score):
     document_id = row["CV ID"]
     st.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
-    score_label = f"{row['Score']} / 100" if score is not None else "—"
+    score_label = f"{row['Score']} / 100" if row["Score"] is not None else "Not scored"
     review = row["HR review"]
-    score_title = "HR-reviewed score" if review is not None else "Automated score"
+    source = "Reviewed by HR" if review is not None else "Calculated by ATS"
+    score_source = f"<small>{source}</small>" if row["Score"] is not None else ""
     classification = row["Classification"]
     badge = _pill(classification, CLASSIFICATIONS[classification][0]) if classification else "—"
     st.html(
         '<dl class="ats-cv-stats">'
-        f'<div><dt>{score_title}</dt><dd><strong>{score_label}</strong></dd></div>'
+        '<div class="ats-cv-score"><dt>CV score</dt>'
+        f'<dd><strong>{score_label}</strong>{score_source}</dd></div>'
         f'<div><dt>Classification</dt><dd>{badge}</dd></div>'
         f'<div><dt>Status</dt><dd>{_status(row["Status"])}</dd></div></dl>'
     )
@@ -653,18 +655,17 @@ def _result_detail(ats, row, item, score):
 
 
 def _reviewed_matches(review):
-    st.caption(
-        "Original quotes below show the evidence before HR review."
-    )
+    st.caption("Original quotes below show the evidence before HR review.")
     blocks = []
     for finding in review["breakdown"]:
         status, weight = finding["HR status"], finding["weight"]
-        blocks.append(_requirement_block(finding["criterion"], weight, (
-            _evidence_row("Match", escape(EVIDENCE_LABELS.get(status, "Unresolved"))),
-            _evidence_row("Points", escape(f'{weight if status == "EVIDENCED" else 0}/{weight}')),
-            _evidence_row("Review", escape(finding["reason"])),
-            _evidence_row("Quotes excluded", escape(str(finding["excluded_sources"]))),
-        )))
+        blocks.append(_requirement_block(
+            finding["criterion"], weight, status, weight if status == "EVIDENCED" else 0,
+            details=(
+                _evidence_row("Review", escape(finding["reason"])),
+                _evidence_row("Quotes excluded", escape(str(finding["excluded_sources"]))),
+            ),
+        ))
     st.html(f'<div class="ats-evidence-list ats-reviewed-evidence">{"".join(blocks)}</div>')
 
 
@@ -672,54 +673,86 @@ def _evidence_row(label, content):
     return f'<div class="ats-evidence-row"><dt>{label}</dt><dd>{content}</dd></div>'
 
 
-def _requirement_block(name, weight, rows):
+def _requirement_block(name, weight, status, earned, *, details):
+    match = EVIDENCE_LABELS.get(status, "Unresolved")
+    tone = {"EVIDENCED": "green", "REVIEW_REQUIRED": "amber"}.get(status, "gray")
+    maximum = escape(str(weight))
     return (
         '<article class="ats-requirement">'
-        f'<h4>{escape(name)} <span>({escape(str(weight))}%)</span></h4>'
-        f'<dl>{"".join(rows)}</dl></article>'
+        '<header class="ats-requirement-header">'
+        f'<h4>{escape(name)}</h4><dl class="ats-requirement-metrics">'
+        f'<div><dt>Weight</dt><dd>{maximum}%</dd></div>'
+        f'<div><dt>Match</dt><dd>{_pill(match, tone)}</dd></div>'
+        f'<div><dt>Points earned</dt><dd>{escape(str(earned))} / {maximum}</dd></div>'
+        '</dl></header>'
+        f'<dl class="ats-requirement-details">{"".join(details)}</dl></article>'
     )
 
 
-def _preview_quote_indices(quotes):
-    # All quotes are already verified matches. Prefer self-contained excerpts
-    # over short mentions or long blocks, without changing the saved evidence.
-    excerpts = [" ".join(quote["source_excerpt"].casefold().split()) for quote in quotes]
-    ranked = sorted(
-        range(len(quotes)),
-        key=lambda index: not 8 <= len(excerpts[index].split()) <= 45,
-    )
-    first = ranked[0]
-    second = next(
-        (
-            index for index in ranked[1:]
-            if excerpts[index] not in excerpts[first] and excerpts[first] not in excerpts[index]
-        ),
-        ranked[1],
-    )
-    return {first, second}
+def _cutoff_excerpt(text):
+    # A comma or a dangling connector usually marks a line that was cut off,
+    # not a complete quote. Do not invent a continuation.
+    return text.endswith((",", ";", ":")) or bool(re.search(
+        r"\b(?:and|or|with|for|to|in|of|the|a|an|with a (?:strong|solid))$", text, re.I,
+    ))
+
+
+def _preview_quote_indices(excerpts):
+    def rank(index):
+        text = excerpts[index]
+        words = len(text.split())
+        return (
+            _cutoff_excerpt(text) or (len(text) > 2 and text[0].islower() and "." in text),
+            not 6 <= words <= 45,
+            not text.endswith((".", "!", "?")) and ":" not in text,
+        )
+
+    ranked = sorted(range(len(excerpts)), key=rank)
+    preview, normalized = [], []
+    for index in ranked:
+        folded = excerpts[index].casefold()
+        if any(folded in other or other in folded for other in normalized):
+            continue
+        preview.append(index)
+        normalized.append(folded)
+        if len(preview) == 2:
+            break
+    return preview
 
 
 def _quote_list(quotes):
-    if not quotes:
-        return "—"
-    rows = []
+    excerpts, rows = [], []
     for quote in quotes:
+        # Reflow extracted line breaks without replacing words in the source.
+        text = " ".join(quote["source_excerpt"].split())
+        if not text:
+            continue
+        excerpts.append(text)
+        if _cutoff_excerpt(text):
+            shown = f'{escape(text.rstrip(",;:"))}<span aria-label="excerpt continues">…</span>'
+        else:
+            shown = escape(text)
         reference = (
             f'CV page {quote["page_number"]}' if quote.get("page_number")
-            else quote.get("source_reference")
+            else quote.get("source_reference") or "Original CV"
         )
-        source = f'<small>{escape(reference)}</small>' if reference else ""
-        rows.append(f'<li><p>{escape(quote["source_excerpt"])}</p>{source}</li>')
+        rows.append(
+            f'<li><blockquote>{shown}</blockquote><small>{escape(reference)}</small></li>'
+        )
 
     def list_html(items):
         return f'<ul class="ats-quote-list">{"".join(items)}</ul>'
 
-    if len(rows) <= 2:
+    if not rows:
+        return '<p class="ats-no-evidence">No CV excerpt available.</p>'
+    if len(rows) == 1:
         return list_html(rows)
-    preview = _preview_quote_indices(quotes)
-    visible = list_html(row for index, row in enumerate(rows) if index in preview)
-    additional = list_html(row for index, row in enumerate(rows) if index not in preview)
+    preview = _preview_quote_indices(excerpts)
+    visible = list_html(rows[index] for index in preview)
     count = len(rows) - len(preview)
+    if not count:
+        return visible
+    additional = list_html(row for index, row in enumerate(rows) if index not in preview)
     noun = "excerpt" if count == 1 else "excerpts"
     return (
         f'{visible}<details class="ats-more-evidence"><summary>'
@@ -730,15 +763,14 @@ def _quote_list(quotes):
 
 
 def _matches(score):
-    blocks = []
-    for finding in score.criterion_breakdown:
-        status = EVIDENCE_LABELS.get(finding["evidence_status"], "Unresolved")
-        points = f'{finding["documented_points"]}/{finding["weight"]}'
-        blocks.append(_requirement_block(finding["name"], finding["weight"], (
-            _evidence_row("Match", escape(status)),
-            _evidence_row("Points", escape(points)),
-            _evidence_row("Evidence from CV", _quote_list(finding["evidence"])),
-        )))
+    blocks = [
+        _requirement_block(
+            finding["name"], finding["weight"], finding["evidence_status"],
+            finding["documented_points"],
+            details=(_evidence_row("CV evidence", _quote_list(finding["evidence"])),),
+        )
+        for finding in score.criterion_breakdown
+    ]
     if blocks:
         st.html(f'<div class="ats-evidence-list ats-original-evidence">{"".join(blocks)}</div>')
 
