@@ -56,24 +56,24 @@ def inline_chart(svg, chart_id, *, ring_tooltip=False):
     )
 
 
-def cv_status_strip(scored, processing, failed):
-    states = (("scored", "Scored", scored), ("processing", "Processing", processing),
-              ("failed", "Failed", failed))
-    counts = "".join(
-        f'<div class="ats-cv-status-{key}"><dt>{label}</dt><dd>{count:,}</dd></div>'
-        for key, label, count in states
+def cv_status_chart(scored, processing, failed):
+    counts = {"Scored": scored, "Processing": processing, "Failed": failed}
+    palette = (("Scored", "#378add"), ("Processing", "#ef9f27"), ("Failed", "#c24444"))
+    total = sum(counts.values())
+    noun = "CV" if total == 1 else "CVs"
+    ring = donut_ring(counts, palette, aria_label="CV status breakdown")
+    chart = inline_chart(ring, "ats-dashboard-cv-ring", ring_tooltip=True)
+    legend = "".join(
+        f'<div><dt><i style="--ats-status-color:{color}" aria-hidden="true"></i>{label}</dt>'
+        f'<dd>{counts[label]:,}</dd></div>'
+        for label, color in palette
     )
-    present = [(key, count) for key, _, count in states if count > 0]
-    bar = ""
-    if len(present) > 1:
-        segments = "".join(
-            f'<span class="ats-cv-status-{key}" style="flex-grow:{count}"></span>'
-            for key, count in present
-        )
-        bar = f'<div class="ats-cv-status-bar" aria-hidden="true">{segments}</div>'
     return (
-        '<div class="ats-cv-status-caption">CV status</div>'
-        f'<dl class="ats-cv-status-counts" aria-label="CV status counts">{counts}</dl>{bar}'
+        '<section class="ats-dashboard-cv-status" aria-label="CV status">'
+        f'<div class="ats-dashboard-cv-ring">{chart}'
+        '<div class="ats-dashboard-cv-total">'
+        f'<strong>{total:,}</strong><span>{noun}</span></div></div>'
+        f'<dl class="ats-dashboard-cv-legend" aria-label="CV status counts">{legend}</dl></section>'
     )
 
 

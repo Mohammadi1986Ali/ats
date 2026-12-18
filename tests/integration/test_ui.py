@@ -50,7 +50,11 @@ def open_scoring(app, vacancy):
 def test_empty_dashboard_ui(ats):
     app = page(ats, "dashboard")
     assert not app.exception
-    assert [metric.value for metric in app.metric] == ["0", "0"]
+    assert [(metric.label, metric.value) for metric in app.metric] == [("Total Jobs", "0")]
+    assert any(
+        '<strong>0</strong><span>CVs</span>' in element.value
+        for element in app.get("html")
+    )
     assert any("Create a job" in info.value for info in app.info)
     assert any(button.label == "New job" for button in app.button)
 

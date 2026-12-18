@@ -11,7 +11,7 @@ from job_hire_ai.ai_ui import render_ai_requirements
 from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
 from job_hire_ai.cv_upload_ui import open_cv_upload
 from job_hire_ai.dashboard_charts import (
-    cv_status_strip,
+    cv_status_chart,
     donut_ring,
     inline_chart,
     scoring_days,
@@ -195,11 +195,12 @@ def _overview(ats, jobs):
     failed = sum(s["failed"] for s in summaries.values())
     classifications = sum((s["classes"] for s in summaries.values()), Counter())
     with st.container(border=True, key="ats_dashboard_metrics"):
-        jobs_card, cvs_card, status_card = st.columns([1, 1, 2.4])
+        jobs_card, cv_chart = st.columns([1, 3], gap="medium", vertical_alignment="center")
         jobs_card.metric("Total Jobs", len(jobs), icon=":material/work_outline:")
-        cvs_card.metric("Total CVs", total, icon=":material/description:")
-        with status_card, st.container(border=True, key="ats_dashboard_status_strip"):
-            st.html(cv_status_strip(scored, total - scored - failed, failed))
+        cv_chart.html(
+            cv_status_chart(scored, total - scored - failed, failed),
+            unsafe_allow_javascript=True,
+        )
 
     with st.container(
         key="ats_dashboard_filters", horizontal=True, vertical_alignment="center", gap="small",

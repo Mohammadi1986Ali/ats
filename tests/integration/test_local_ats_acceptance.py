@@ -159,17 +159,16 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
 """, default_timeout=30).run()
             assert not ui.exception
             if view == "dashboard":
-                assert {m.label: m.value for m in ui.metric} == {
-                    "Total Jobs": "1", "Total CVs": "3",
-                }
-                strip = next(
+                assert {m.label: m.value for m in ui.metric} == {"Total Jobs": "1"}
+                status_chart = next(
                     element.value for element in ui.get("html")
                     if 'aria-label="CV status counts"' in element.value
                 )
-                assert "<dt>Scored</dt><dd>3</dd>" in strip
-                assert "<dt>Processing</dt><dd>0</dd>" in strip
-                assert "<dt>Failed</dt><dd>0</dd>" in strip
-                assert "ats-cv-status-bar" not in strip
+                assert "<strong>3</strong><span>CVs</span>" in status_chart
+                assert "</i>Scored</dt><dd>3</dd>" in status_chart
+                assert "</i>Processing</dt><dd>0</dd>" in status_chart
+                assert "</i>Failed</dt><dd>0</dd>" in status_chart
+                assert 'aria-label="Scored: 100% (3 of 3 CVs)"' in unquote(status_chart)
                 ui.button(key=f"open_job_{job.id}").click().run()
                 assert not ui.exception
                 assert ui.title[0].value == job.title

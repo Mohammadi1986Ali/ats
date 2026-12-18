@@ -1,8 +1,9 @@
 from collections import Counter
 from datetime import datetime
+from urllib.parse import unquote
 
 from job_hire_ai.dashboard_charts import (
-    cv_status_strip,
+    cv_status_chart,
     donut_ring,
     scoring_days,
     scoring_period_details,
@@ -47,14 +48,23 @@ def test_processing_donut_has_adjacent_slices_and_keeps_clear_center():
     assert "<text" not in ring
     assert 'data-tip="Extracted, not matched: 25% · 1 CV"' in ring
 
-def test_cv_status_bar_only_appears_when_statuses_are_mixed():
-    completed = cv_status_strip(10, 0, 0)
-    assert "<dt>Scored</dt><dd>10</dd>" in completed
-    assert "<dt>Failed</dt><dd>0</dd>" in completed
-    assert 'class="ats-cv-status-bar"' not in completed
-    assert 'class="ats-cv-status-bar"' not in cv_status_strip(0, 0, 0)
+def test_cv_status_donut_keeps_zero_counts_in_the_legend_only():
+    chart = unquote(cv_status_chart(10, 5, 0))
+    assert '<strong>15</strong><span>CVs</span>' in chart
+    assert '</i>Failed</dt><dd>0</dd>' in chart
+    assert chart.count('class="ats-ring-slice"') == 2
+    assert 'aria-label="Scored: 67% (10 of 15 CVs)"' in chart
+    assert 'aria-label="Processing: 33% (5 of 15 CVs)"' in chart
+    assert 'aria-label="Failed:' not in chart
 
-    mixed = cv_status_strip(7, 2, 1)
-    for count in (7, 2, 1):
-        assert f'flex-grow:{count}' in mixed
-    assert 'class="ats-cv-status-bar" aria-hidden="true"' in mixed
+
+def test_cv_status_donut_handles_empty_and_fully_failed():
+    empty = unquote(cv_status_chart(0, 0, 0))
+    assert 'class="ats-ring-track"' in empty
+    assert 'class="ats-ring-slice"' not in empty
+    assert '<strong>0</strong><span>CVs</span>' in empty
+
+    failed = unquote(cv_status_chart(0, 0, 1))
+    assert '<strong>1</strong><span>CV</span>' in failed
+    assert '<circle class="ats-ring-slice" stroke="#c24444"' in failed
+    assert 'aria-label="Failed: 100% (1 of 1 CV)"' in failed

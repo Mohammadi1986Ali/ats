@@ -272,7 +272,9 @@ div[data-testid="stMetric"] {
 }
 
 .st-key-ats_dashboard_metrics [data-testid="stMetric"] {
-    padding: .48rem .7rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
 }
 
 .st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p {
@@ -290,11 +292,12 @@ div[data-testid="stMetric"] {
     font-weight: 500;
 }
 
-/* Metrics are separate cards; the outer grid remains transparent. */
 .st-key-ats_dashboard_metrics {
-    border: 0 !important;
-    background: transparent !important;
-    padding: 0 !important;
+    max-width: 39rem;
+    background: var(--ats-card);
+    border-color: var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    padding: .45rem .8rem;
 }
 
 /* Job table structure only. */
@@ -1081,20 +1084,6 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_dashboard :is(.ats-job-data, .ats-chart, .ats-analytics-progress) strong {
     font-weight: 500;
 }
-@media (max-width: 730px) {
-    .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .st-key-ats_dashboard_metrics [data-testid="stColumn"] {
-        width: auto !important;
-        min-width: 0 !important;
-    }
-    .st-key-ats_dashboard_metrics [data-testid="stColumn"]:last-child {
-        grid-column: 1 / -1;
-    }
-}
-
 .stApp:has(.st-key-ats_dashboard_header) .stMainBlockContainer { padding-top: 4rem !important; }
 
 
@@ -1106,7 +1095,6 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_dashboard .ats-table-heading,
 .st-key-ats_dashboard .ats-job-data .job-directory-title,
 .st-key-ats_dashboard .ats-job-data strong,
-.st-key-ats_dashboard .ats-cv-status-counts dd,
 .st-key-ats_dashboard :is(.ats-section-heading, .ats-chart li strong, .ats-analytics-progress strong, .ats-trend-insights dd),
 .st-key-ats_dashboard_header button [data-testid="stMarkdownContainer"] p {
     font-family: inherit;
@@ -1114,7 +1102,6 @@ button [data-testid="stMarkdownContainer"] p {
 }
 .st-key-ats_dashboard_metrics [data-testid="stMetricValue"],
 .st-key-ats_dashboard_header button { font-weight: 400; }
-.st-key-ats_dashboard .ats-cv-status-counts dt,
 .st-key-ats_dashboard_metrics [data-testid="stMetricLabel"] p { font-size: .75rem; }
 .st-key-ats_dashboard_metrics [data-testid="stMetricIcon"] {
     color: var(--ats-blue-ink);
@@ -1123,70 +1110,70 @@ button [data-testid="stMarkdownContainer"] p {
     margin-inline-end: .15rem;
 }
 
-.st-key-ats_dashboard_status_strip {
-    background: var(--ats-card);
-    border-color: var(--ats-border);
-    border-radius: var(--ats-card-radius);
-    min-height: 4.55rem;
-    padding: .48rem .7rem;
-    justify-content: center;
-}
-.ats-cv-status-caption {
-    color: var(--ats-muted);
-    font-size: .75rem;
-    font-weight: 400;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-.ats-cv-status-counts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: .55rem;
-    margin: .22rem 0 0;
-    padding: 0;
-}
-.ats-cv-status-counts > div {
+.ats-dashboard-cv-status {
     display: flex;
-    align-items: baseline;
-    gap: .3rem;
+    align-items: center;
+    justify-content: flex-start;
+    column-gap: clamp(.55rem, 2vw, 1.45rem);
+    padding-inline-start: .65rem;
+    border-inline-start: 1px solid var(--ats-divider);
 }
-.ats-cv-status-counts dt {
-    color: var(--ats-muted);
-    font-size: .79rem;
-    overflow-wrap: anywhere;
+.ats-dashboard-cv-ring {
+    position: relative;
+    flex: 0 0 4.3rem;
 }
-.ats-cv-status-counts dd {
-    order: -1;
+.ats-dashboard-cv-ring .ats-ring-svg { display: block; width: 100%; }
+.ats-dashboard-cv-total {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    line-height: 1.08;
+    pointer-events: none;
+}
+.ats-dashboard-cv-total strong { font-size: .82rem; font-weight: 500; }
+.ats-dashboard-cv-total span { color: var(--ats-muted); font-size: .63rem; }
+.ats-dashboard-cv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .22rem clamp(.55rem, 2vw, 1.35rem);
     margin: 0;
-    color: var(--ats-ink);
-    font-size: 1rem;
-    font-weight: 500;
     font-variant-numeric: tabular-nums;
 }
-.ats-cv-status-bar {
-    display: flex;
-    gap: 2px;
-    height: .27rem;
-    margin-top: .35rem;
-    overflow: hidden;
-    border-radius: 999px;
-}
-.ats-cv-status-bar span { flex-basis: 0; }
-.ats-cv-status-scored { --ats-cv-status-color: var(--ats-blue); }
-.ats-cv-status-processing { --ats-cv-status-color: #ef9f27; }
-.ats-cv-status-failed { --ats-cv-status-color: #9c570d; }
-.ats-cv-status-bar span { background: var(--ats-cv-status-color); }
-.ats-cv-status-counts dt::before {
-    content: "";
+.ats-dashboard-cv-legend > div { display: flex; align-items: baseline; gap: .3rem; }
+.ats-dashboard-cv-legend dt { color: var(--ats-muted); font-size: .79rem; white-space: nowrap; }
+.ats-dashboard-cv-legend dd { order: -1; margin: 0; color: var(--ats-ink); font-size: .92rem; }
+.ats-dashboard-cv-legend i {
     display: inline-block;
     width: .43rem;
     height: .43rem;
     margin-inline-end: .23rem;
-    box-sizing: border-box;
-    border: 1px solid var(--ats-cv-status-color);
+    border: 1px solid var(--ats-status-color);
     border-radius: 2px;
-    background: color-mix(in srgb, var(--ats-cv-status-color) 14%, var(--ats-card));
+    background: color-mix(in srgb, var(--ats-status-color) 14%, var(--ats-card));
     vertical-align: .08em;
+}
+@media (max-width: 640px) {
+    .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
+        display: grid;
+        grid-template-columns: minmax(0, .8fr) minmax(0, 1.65fr);
+        align-items: center;
+    }
+    .st-key-ats_dashboard_metrics [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .ats-dashboard-cv-legend { flex-direction: column; }
+}
+
+@media (max-width: 380px) {
+    .st-key-ats_dashboard_metrics [data-testid="stHorizontalBlock"] {
+        grid-template-columns: minmax(0, 4.65rem) minmax(0, 1fr);
+        gap: .35rem;
+    }
+    .ats-dashboard-cv-status { column-gap: .35rem; padding-inline-start: .45rem; }
+    .ats-dashboard-cv-ring { flex-basis: 3.5rem; }
 }
 
 /* Pipeline stages use real buttons so details can open without selecting a grid cell. */
