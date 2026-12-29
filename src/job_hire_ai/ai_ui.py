@@ -138,26 +138,11 @@ def render_ai_requirements(ats, vacancy):
         if not draft and st.button("Edit scoring criteria", key=f"edit_criteria_{vacancy.id}"):
             _create_draft(ats, vacancy.id)
 
-    can_open_editor = can_edit and not manual_editor
-    can_create_empty = not draft and not no_requirements and not active
-    if can_open_editor or can_create_empty:
-        with st.expander("More scoring options"):
-            if can_open_editor and st.button(
-                "Edit criteria manually", key=f"open_manual_editor_{draft.id}",
-            ):
-                prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
-                st.session_state[f"restore_checklist_{draft.id}"] = {
-                    key: value for key, value in st.session_state.items()
-                    if key.startswith(prefix) and (key.endswith(("_priority", "_weight"))
-                        or key[len(prefix):] in {"edited_weights", "added", "removed", "add_open",
-                                                "add_name", "add_quote"})
-                }
-                st.session_state[editor_key] = True
-                st.rerun()
-            if can_create_empty and st.button(
-                "Create New Draft", key=f"new_draft_{vacancy.id}",
-            ):
-                _create_draft(ats, vacancy.id)
+    if not draft and not no_requirements and not active and st.button(
+        "Create New Draft", key=f"new_draft_{vacancy.id}",
+    ):
+        _create_draft(ats, vacancy.id)
+
 
 def _open_logs(vacancy_id):
     st.session_state.navigation = "Troubleshooting"
@@ -320,13 +305,13 @@ def _checklist(ats, vacancy, draft):
     elif needs_quote:
         message = (
             "Couldn’t verify these criteria: " + ", ".join(needs_quote)
-            + ". Remove them or edit them in More scoring options."
+            + ". Remove them and add a requirement with the correct quote."
         )
     elif repeated:
         message = "Remove duplicate criteria: " + ", ".join(repeated) + "."
     elif needs_split:
         message = (
-            "Remove grouped or invalid suggestions, or edit them in More scoring options: "
+            "Remove grouped or invalid suggestions and add separate requirements: "
             + ", ".join(needs_split) + "."
         )
     elif total != 100:

@@ -621,11 +621,8 @@ def test_offline_manual_draft_editor_and_approval(ats, vacancy):
     ats.criteria.save_draft(draft.id, [value.model_dump()], draft.revision)
     app.run()
     assert not app.exception
-    app.button(key=f"open_manual_editor_{draft.id}").click().run()
-    next(button for button in app.button if button.label == "Save Draft").click().run()
-    assert not app.exception
-    next(box for box in app.checkbox if "I checked" in box.label).check().run()
-    next(button for button in app.button if button.label == "Approve criteria").click().run()
+    assert not any(e.label == "More scoring options" for e in app.expander)
+    app.button(key=f"apply_quick_criteria_{draft.id}").click().run()
     assert not app.exception
     assert ats.criteria.get(draft.id).status == "APPROVED"
     assert any("Scoring is active" in item.value for item in app.caption)
@@ -992,21 +989,18 @@ def test_quick_review_removes_redundant_skill_aliases_from_saved_draft(ats):
     assert sum(row.weight for row in result.criteria) == 100
 
 
-def test_manual_editor_replaces_checklist_without_losing_tentative_choices(ats):
+def test_checklist_keeps_tentative_choices_without_more_scoring_options(ats):
     app, _, draft_id = _checklist_draft(ats)
-    def java(app):
-        return next(w for w in app.segmented_control if w.label == "Priority for Java")
-
-    java(app).set_value("Required").run()
-    app.button(key=f"open_manual_editor_{draft_id}").click().run()
+    java = next(w for w in app.segmented_control if w.label == "Priority for Java")
+    java.set_value("Preferred").run()
     assert not app.exception
-    assert app.data_editor
-    assert not any(w.label.startswith("Priority for ") for w in app.segmented_control)
-    assert not any(b.label == "Use these criteria for scoring" for b in app.button)
-    app.button(key=f"back_to_review_{draft_id}").click().run()
-    assert not app.exception
+    assert not any(e.label == "More scoring options" for e in app.expander)
+    assert not any(w.label == "Edit criteria manually" for w in app.button)
     assert not app.data_editor
-    assert java(app).value == "Required"
+    app.run()
+    assert next(w for w in app.segmented_control if w.label == "Priority for Java").value == (
+        "Preferred"
+    )
     assert ats.criteria.get(draft_id).status == "DRAFT"
 
 
@@ -1042,38 +1036,36 @@ def test_description_edit_keeps_old_scoring_until_replacement_is_confirmed(
 
 
 @pytest.mark.parametrize("fix", ["quote", "remove"])
-def test_manual_quote_issue_can_be_fixed_or_removed_in_place(ats, fix):
+def test_quick_quote_issue_can_be_fixed_by_removing_or_readding(ats, fix):
     _, vacancy, draft_id = _checklist_draft(ats)
     draft = ats.criteria.get(draft_id)
     from job_hire_ai.services.criteria_service import criterion_input
 
     records = [criterion_input(row).model_dump() for row in draft.criteria]
     records[0]["source_excerpt"] = "Java is a programming language."
-    records[0]["weight"] = 0
-    records[1]["weight"] = 100
-    records[2]["weight"] = 0
     ats.criteria.save_draft(draft.id, records, draft.revision)
     app = open_scoring(page(ats, "jobs"), vacancy)
-    app.button(key=f"open_manual_editor_{draft_id}").click().run()
-    assert not app.exception
-    assert app.button(key=f"approve_{draft_id}").disabled
-    assert not any(w.label == "Reviewer name or ID" for w in app.text_input)
-    assert not any(w.label == "Approval details" for w in app.expander)
+    apply_key = f"apply_quick_criteria_{draft_id}"
+    assert app.button(key=apply_key).disabled
+    assert not any(e.label == "More scoring options" for e in app.expander)
+    next(w for w in app.button if w.proto.help == "Remove Java").click().run()
     if fix == "quote":
-        next(w for w in app.text_area if w.label == "Fix quote for Java").input("Java").run()
-    else:
-        next(w for w in app.checkbox if w.label == "Remove Java from the draft").check().run()
-    app.button(key=f"save_draft_{draft_id}").click().run()
+        next(w for w in app.button if w.label == "Add requirement").click().run()
+        next(w for w in app.text_input if w.label == "Requirement").input("Java")
+        quote = next(w for w in app.text_area if w.label == "Exact quote from job description")
+        quote.input("Java")
+        next(w for w in app.button if w.label == "Add").click().run()
     assert not app.exception
-    assert any(w.label == "Reviewer name or ID" for w in app.text_input)
+    assert not app.button(key=apply_key).disabled
+    app.button(key=apply_key).click().run()
+    assert not app.exception
     revised = ats.criteria.get(draft_id)
-    assert revised.status == "DRAFT"
+    assert revised.status == "APPROVED"
     assert [(r.name, r.source_excerpt) for r in revised.criteria] == (
-        [("Java", "Java"), ("Redis", "Redis"), ("Spring", "Spring")]
+        [("Redis", "Redis"), ("Spring", "Spring"), ("Java", "Java")]
         if fix == "quote" else [("Redis", "Redis"), ("Spring", "Spring")]
     )
-    next(w for w in app.checkbox if w.label.startswith("I checked")).check().run()
-    assert not app.button(key=f"approve_{draft_id}").disabled
+    assert sum(r.weight for r in revised.criteria) == 100
 
 
 def test_cv_diagnostics_are_only_shown_in_troubleshooting_logs(
