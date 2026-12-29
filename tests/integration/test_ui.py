@@ -1316,7 +1316,11 @@ def test_hr_pipeline_shows_live_progress_across_jobs_with_filters(ats, vacancy, 
     assert "Showing 1–15 of 50 CVs" in [w.value for w in app.caption]
     cv_rows, stages = tables(app)
     assert app.expander[0].label == "Pipeline stages"
-    assert "<th scope=\"row\">Reading CV</th><td>47</td><td>1</td><td>1</td><td>1</td>" in stages
+    assert app.expander[0].proto.expanded
+    assert 'aria-label="Has failed CVs"' in stages and "Reading CV" in stages
+    assert 'ats-pipeline-processing">47</span>' in stages
+    assert 'ats-pipeline-failed">1</span>' in stages
+    assert "1 / 50" in stages
     assert "QA CV.pdf" in cv_rows
     assert "Attempts" not in stages and "private diagnostic" not in cv_rows
 

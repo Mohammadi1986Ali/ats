@@ -19,6 +19,49 @@ STATUS_COLORS = {
 }
 
 
+# CSS masks keep the icons sharp and avoid relying on installed emoji fonts.
+def _status_icon(state, label=None):
+    accessible = f' role="img" aria-label="{escape(label)}"' if label else ' aria-hidden="true"'
+    return f'<span class="ats-pipeline-symbol ats-pipeline-{state}"{accessible}></span>'
+
+
+def _stage_state(queued, running, done, failed, waiting, missing):
+    if done and not (queued or running or failed or waiting or missing):
+        return "complete", "Complete"
+    if failed:
+        return "failed", "Has failed CVs"
+    if running or queued:
+        return "processing", "Processing"
+    if waiting:
+        return "waiting", "Waiting"
+    return "unrecorded", "Not recorded"
+
+
+def _stage_cells(row):
+    title, queued, running, done, failed, waiting, *remaining = row
+    missing = remaining[0] if remaining else 0
+    total = queued + running + done + failed + waiting + missing
+    state, label = _stage_state(queued, running, done, failed, waiting, missing)
+    percent = 100 * done / total if total else 0
+    cells = [f'<th scope="row"><span class="ats-pipeline-stage">'
+             f'{_status_icon(state, label)}<span>{escape(title)}</span></span></th>']
+    for index, value in enumerate(row[1:], 1):
+        if index == 3:
+            completion = (
+                f'<span class="ats-pipeline-completion ats-pipeline-{state}">'
+                f'<span class="ats-pipeline-completion-track" aria-hidden="true">'
+                f'<span style="width:{percent:.2f}%"></span></span>'
+                f'<span>{done:,} / {total:,}</span></span>'
+            )
+            cells.append(f'<td>{completion}</td>')
+        else:
+            tone = ("zero" if not value else {1: "processing", 2: "processing", 4: "failed",
+                                              5: "waiting", 6: "unrecorded"}[index])
+            cells.append(f'<td><span class="ats-pipeline-number ats-pipeline-{tone}">'
+                         f'{value:,}</span></td>')
+    return [cells[0], cells[3], *cells[1:3], *cells[4:]]
+
+
 def stage_totals(items):
     for stage in AUTOMATIC_STAGES:
         counts = Counter(item.get(stage) for item in items)
@@ -49,17 +92,23 @@ def cv_progress_rows(ats, jobs, items):
 
 
 def _badge(status):
-    return f'<span class="ats-job-status ats-{STATUS_COLORS[status]}">{escape(status)}</span>'
+    state = {"Scored": "complete", "Running": "processing", "Queued": "waiting",
+             "Waiting": "waiting", "Needs criteria": "waiting", "Failed": "failed"}[status]
+    return (f'<span class="ats-job-status ats-pipeline-badge ats-{STATUS_COLORS[status]}">'
+            f'{_status_icon(state)}{escape(status)}</span>')
 
 
 def _table(label, headings, rows, *, numeric=False, badges=False):
     headers = "".join(f'<th scope="col">{escape(heading)}</th>' for heading in headings)
     body = []
     for row in rows:
-        cells = [f'<th scope="row">{escape(str(row[0]))}</th>']
-        for index, value in enumerate(row[1:], 1):
-            content = _badge(value) if badges and index == len(row) - 1 else escape(str(value))
-            cells.append(f"<td>{content}</td>")
+        if numeric:
+            cells = _stage_cells(row)
+        else:
+            cells = [f'<th scope="row">{escape(str(row[0]))}</th>']
+            for index, value in enumerate(row[1:], 1):
+                content = _badge(value) if badges and index == len(row) - 1 else escape(str(value))
+                cells.append(f"<td>{content}</td>")
         body.append(f"<tr>{''.join(cells)}</tr>")
     kind = " ats-hr-pipeline-counts" if numeric else ""
     st.html(
@@ -119,14 +168,14 @@ def _live_progress(ats, selected):
         st.rerun()
 
     _show_cv_progress(rows)
-    with st.expander("Pipeline stages", expanded=False, key="hr_pipeline_stage_totals"):
+    with st.expander("Pipeline stages", expanded=True, key="hr_pipeline_stage_totals"):
         _show_stage_totals(items)
 
 
 def _show_stage_totals(items):
     totals = list(stage_totals(items))
     show_unrecorded = any(row[-1] for row in totals)
-    headings = ("Stage", *(label for _, label in STAGE_COLUMNS))
+    headings = ("Stage", "Completed", "Queued", "Running", "Failed", "Waiting")
     if show_unrecorded:
         headings += ("Not recorded",)
     _table(

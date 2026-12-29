@@ -1520,9 +1520,77 @@ button [data-testid="stMarkdownContainer"] p {
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
+/* A completed stage gets a green tick; incomplete stages show their actual state. */
+.ats-pipeline-stage, .ats-pipeline-completion {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+}
+.ats-pipeline-symbol {
+    display: inline-grid;
+    flex: 0 0 1.45rem;
+    width: 1.45rem;
+    height: 1.45rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--ats-neutral-tint);
+}
+.ats-pipeline-symbol::before {
+    content: "";
+    width: .95rem;
+    height: .95rem;
+    background: currentColor;
+    mask: var(--ats-stage-icon) center / contain no-repeat;
+}
+.ats-pipeline-symbol.ats-pipeline-complete {
+    --ats-stage-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m5 12 4 4L19 6%22/%3E%3C/svg%3E");
+}
+.ats-pipeline-symbol.ats-pipeline-processing {
+    --ats-stage-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M20 12a8 8 0 1 1-8-8m0 0v4m0-4h4%22/%3E%3C/svg%3E");
+}
+.ats-pipeline-symbol.ats-pipeline-waiting {
+    --ats-stage-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228%22/%3E%3Cpath d=%22M12 7v5l3 2%22/%3E%3C/svg%3E");
+}
+.ats-pipeline-symbol.ats-pipeline-failed {
+    --ats-stage-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228%22/%3E%3Cpath d=%22M12 7v6m0 3h.01%22/%3E%3C/svg%3E");
+}
+.ats-pipeline-symbol.ats-pipeline-unrecorded {
+    --ats-stage-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228%22/%3E%3Cpath d=%22M9 12h6%22/%3E%3C/svg%3E");
+}
+.ats-pipeline-badge { display: inline-flex; align-items: center; gap: .16rem; }
+.ats-pipeline-badge .ats-pipeline-symbol {
+    flex: 0 0 .85rem; width: .85rem; height: .85rem; background: transparent; color: inherit;
+}
+.ats-pipeline-badge .ats-pipeline-symbol::before { width: .85rem; height: .85rem; }
+.ats-pipeline-complete { color: var(--ats-mint-ink); }
+.ats-pipeline-symbol.ats-pipeline-complete { background: var(--ats-mint-tint); }
+.ats-pipeline-processing { color: var(--ats-blue-ink); }
+.ats-pipeline-symbol.ats-pipeline-processing { background: var(--ats-blue-tint); }
+.ats-pipeline-waiting { color: var(--ats-amber-ink); }
+.ats-pipeline-symbol.ats-pipeline-waiting { background: var(--ats-amber-tint); }
+.ats-pipeline-failed { color: var(--ats-alert-ink); }
+.ats-pipeline-symbol.ats-pipeline-failed { background: var(--ats-alert-tint); }
+.ats-pipeline-unrecorded { color: var(--ats-muted); }
+.ats-pipeline-zero { color: #777e85; }
+.ats-pipeline-completion { white-space: nowrap; }
+.ats-pipeline-completion-track {
+    width: clamp(2.5rem, 8vw, 6rem);
+    height: .35rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ats-track);
+}
+.ats-pipeline-completion-track > span {
+    display: block;
+    height: 100%;
+    background: var(--ats-blue);
+    border-radius: inherit;
+}
+.ats-pipeline-complete .ats-pipeline-completion-track > span { background: #65ad9b; }
+.ats-pipeline-number:not(.ats-pipeline-zero) { font-weight: 500; }
 @media (max-width: 48rem) {
     .ats-hr-pipeline-table :is(th, td) { padding: .38rem .3rem; }
-    .ats-hr-pipeline-counts { min-width: 19rem; }
+    .ats-hr-pipeline-counts { min-width: 31rem; }
     .ats-hr-pipeline-table:not(.ats-hr-pipeline-counts) { min-width: 21rem; }
 }
 
