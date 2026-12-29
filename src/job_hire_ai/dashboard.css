@@ -1928,6 +1928,7 @@ button [data-testid="stMarkdownContainer"] p {
 }
 .st-key-ats_job_settings { gap: .5rem; background: var(--ats-card); }
 .st-key-ats_job_settings hr { margin-block: .45rem; }
+.st-key-ats_job_settings .ats-jobs-toolbar-title { margin-block: .45rem 0; }
 .st-key-ats_job_settings [data-testid="stForm"] {
     padding: 0;
     border: 0;
