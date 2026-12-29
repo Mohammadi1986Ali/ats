@@ -728,7 +728,15 @@ div[data-testid="stMetric"] {
     overflow-wrap: anywhere;
 }
 .ats-no-evidence { margin: 0; color: var(--ats-muted); }
-.ats-quote-list { list-style: none; margin: 0; padding: 0; max-width: 72ch; }
+/* Let short excerpts fit on a single line when the card is wide enough. */
+.ats-evidence-row .ats-quote-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+}
 .ats-quote-list li {
     padding: .35rem .65rem;
     border-inline-start: 2px solid var(--ats-blue-border);
@@ -739,7 +747,10 @@ div[data-testid="stMetric"] {
     padding: 0;
     border: 0;
     color: var(--ats-ink);
+    font: inherit;
     line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .ats-quote-list small {
     display: block;
