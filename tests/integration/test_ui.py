@@ -862,9 +862,9 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
     assert not app.data_editor
     assert not any(b.label in {"Save Draft", "Approve criteria"} for b in app.button)
     assert not any("From the job description:" in c.value for c in app.caption)
-    for name, value in (("Java", "Required"), ("Redis", "Preferred"), ("Spring", "Ignore")):
+    for name, value in (("Java", "Required"), ("Redis", "Preferred")):
         next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(value)
-    app.run()
+    next(w for w in app.button if w.proto.help == "Remove Spring").click().run()
     assert not app.exception
     assert not app.button(key=apply_key).disabled
     assert [w.value for w in app.number_input if w.label.startswith("Weight for ")] == expected
@@ -883,11 +883,7 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
 
 def test_checklist_edits_prefilled_weights_directly_and_validates_total(ats):
     app, _, draft_id = _checklist_draft(ats)
-    for name in ("Java", "Redis", "Spring"):
-        next(w for w in app.segmented_control if w.label == f"Priority for {name}").set_value(
-            "Required" if name != "Spring" else "Ignore",
-        )
-    app.run()
+    next(w for w in app.button if w.proto.help == "Remove Spring").click().run()
 
     def weight(name):
         return next(w for w in app.number_input if w.label == f"Weight for {name} (%)")
@@ -904,6 +900,40 @@ def test_checklist_edits_prefilled_weights_directly_and_validates_total(ats):
     assert not app.button(key=apply_key).disabled
     app.button(key=apply_key).click().run()
     assert [row.weight for row in ats.criteria.get(draft_id).criteria] == [65, 35]
+
+
+def test_checklist_add_and_remove_requirement_before_approval(ats):
+    vacancy = ats.vacancies.create(VacancyInput(
+        title="Backend engineer", description="Required: Java. Preferred: Redis.",
+    ))
+    draft_id = ats.criteria.create_draft(vacancy.id)
+    ats.criteria.save_draft(draft_id, [CriterionInput(
+        name="Java", category="Technical skills", description="Java",
+        requirement_type="REQUIRED", source_excerpt="Required: Java.", display_order=1,
+    ).model_dump()], 1)
+    app = page(ats, "jobs")
+    open_scoring(app, vacancy)
+    assert all(w.options == ["Required", "Preferred"] for w in app.segmented_control
+               if w.label.startswith("Priority for "))
+    next(w for w in app.button if w.label == "Add requirement").click().run()
+    next(w for w in app.text_input if w.label == "Requirement").input("Redis")
+    next(w for w in app.text_area if w.label == "Exact quote from job description").input(
+        "Preferred: Redis.",
+    )
+    next(w for w in app.button if w.label == "Add").click().run()
+    assert not app.exception
+    assert len(ats.criteria.get(draft_id).criteria) == 1
+    next(w for w in app.segmented_control if w.label == "Priority for Redis").set_value(
+        "Preferred",
+    ).run()
+    assert [w.value for w in app.number_input if w.label.startswith("Weight for ")] == [75, 25]
+    next(w for w in app.button if w.proto.help == "Remove Java").click().run()
+    assert [w.value for w in app.number_input if w.label.startswith("Weight for ")] == [100]
+    app.button(key=f"apply_quick_criteria_{draft_id}").click().run()
+    assert not app.exception
+    approved = ats.criteria.get(draft_id)
+    assert approved.status == "APPROVED"
+    assert [(r.name, r.weight) for r in approved.criteria] == [("Redis", 100)]
 
 
 def test_quick_review_requires_an_exact_quote(ats):
@@ -925,8 +955,7 @@ def test_quick_review_requires_an_exact_quote(ats):
     assert app.button(key=apply_key).disabled
     assert not any(w.label == "Exact quote for Java" for w in app.text_area)
     assert any("Couldn’t verify these criteria" in w.value for w in app.caption)
-    java = next(w for w in app.segmented_control if w.label == "Priority for Java")
-    java.set_value("Ignore").run()
+    next(w for w in app.button if w.proto.help == "Remove Java").click().run()
     assert not app.button(key=apply_key).disabled
 
 

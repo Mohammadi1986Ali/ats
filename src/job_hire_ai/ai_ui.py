@@ -1,6 +1,7 @@
 import math
 import re
 from collections import Counter
+from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
@@ -9,6 +10,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from job_hire_ai.ai.jd_grounding import (
     independent_criteria_needed,
+    technology_matches,
     without_redundant_category_rows,
 )
 from job_hire_ai.ai.requirement_text import declares_no_requirements, is_absence_criterion
@@ -145,7 +147,10 @@ def render_ai_requirements(ats, vacancy):
             ):
                 prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
                 st.session_state[f"restore_checklist_{draft.id}"] = {
-                    key: value for key, value in st.session_state.items() if key.startswith(prefix)
+                    key: value for key, value in st.session_state.items()
+                    if key.startswith(prefix) and (key.endswith(("_priority", "_weight"))
+                        or key[len(prefix):] in {"edited_weights", "added", "removed", "add_open",
+                                                "add_name", "add_quote"})
                 }
                 st.session_state[editor_key] = True
                 st.rerun()
@@ -184,45 +189,102 @@ def _checklist(ats, vacancy, draft):
     kept, needs_priority, needs_quote, needs_split = [], [], [], []
     weight_slots = []
     original = without_redundant_category_rows(draft.criteria, vacancy.description)
-    layout = [3, 4, 2]
+    added_key, removed_key = f"{prefix}added", f"{prefix}removed"
+    additions = st.session_state.get(added_key, [])
+    removed = set(st.session_state.get(removed_key, []))
+    records = [(row.criterion_key, criterion_input(row)) for row in original]
+    records += [(row_id, CriterionInput.model_validate(value)) for row_id, value in additions]
+    # Preserve previously excluded rows when upgrading from the old Ignore control.
+    removed.update(row_id for row_id, _ in records
+                   if st.session_state.get(f"{prefix}{row_id}_priority") == "Ignore")
+    st.session_state[removed_key] = list(removed)
+    baseline = [data.model_copy() for _, data in records]
+    visible = [(row_id, data) for row_id, data in records if row_id not in removed]
+    layout = [3, 3, 2, 1]
     with st.container(key="ats_quick_criteria", gap="xxsmall"):
         with st.container(key="ats_quick_criteria_header", gap="xxsmall"):
-            for col, label in zip(st.columns(layout, gap="small"),
-                                  ("Requirement", "Priority", "Weight (%)"), strict=True):
+            for col, label in zip(
+                st.columns(layout, gap="small"),
+                ("Requirement", "Priority", "Weight (%)", "Actions"), strict=True,
+            ):
                 col.html(f'<span class="ats-quick-criteria-label">{label}</span>')
-        for row in original:
-            data = criterion_input(row)
-            key = f"{prefix}{row.criterion_key}"
+        for row_id, data in visible:
+            key = f"{prefix}{row_id}"
             with st.container(key=key, gap="xxsmall"):
-                name_col, priority_col, weight_col = st.columns(layout, gap="small",
-                                                                vertical_alignment="center")
-                name_col.markdown(_literal(row.name))
+                name_col, priority_col, weight_col, action_col = st.columns(
+                    layout, gap="small", vertical_alignment="center",
+                )
+                name_col.markdown(_literal(data.name))
                 current = {
                     "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": "Required",
-                }[row.requirement_type]
+                }[data.requirement_type]
                 choice = priority_col.segmented_control(
-                    f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
+                    f"Priority for {data.name}", ("Required", "Preferred"),
                     default=current, key=f"{key}_priority", label_visibility="collapsed",
                     width="content",
                 )
-                if choice == "Ignore":
-                    weight_col.caption("—")
-                    continue
+                if action_col.button("Remove", key=f"{key}_remove", type="tertiary",
+                                     help=f"Remove {data.name}"):
+                    st.session_state[removed_key] = [*removed, row_id]
+                    st.rerun()
                 weight_slots.append((weight_col.empty(), f"{key}_weight"))
                 if not choice:
-                    needs_priority.append(row.name)
+                    needs_priority.append(data.name)
                 else:
                     data.requirement_type = RequirementType(choice.upper())
 
-                if verify_evidence(row.source_excerpt, vacancy.description) != "VERIFIED":
-                    needs_quote.append(row.name)
+                if verify_evidence(data.source_excerpt, vacancy.description) != "VERIFIED":
+                    needs_quote.append(data.name)
                 if is_absence_criterion(data) or (
                     data.category == Category.TECHNICAL_SKILLS and independent_criteria_needed(
                         data.name, data.description, data.source_excerpt,
                     )
                 ):
-                    needs_split.append(row.name)
+                    needs_split.append(data.name)
                 kept.append(data)
+
+    add_open = f"{prefix}add_open"
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        if st.button("Add requirement", icon=":material/add:", key=f"{prefix}add",
+                     disabled=len(visible) >= 50):
+            st.session_state[add_open] = True
+        if removed and st.button("Restore removed requirements", type="tertiary",
+                                 key=f"{prefix}restore_removed"):
+            for row_id in removed:
+                if st.session_state.get(f"{prefix}{row_id}_priority") == "Ignore":
+                    st.session_state.pop(f"{prefix}{row_id}_priority", None)
+            st.session_state[removed_key] = []
+            st.rerun()
+    if st.session_state.get(add_open):
+        with st.form(f"{prefix}add_form", border=True):
+            name = st.text_input("Requirement", max_chars=200, key=f"{prefix}add_name")
+            quote = st.text_area("Exact quote from job description", max_chars=3000,
+                                 key=f"{prefix}add_quote", height=90)
+            with st.container(horizontal=True):
+                add = st.form_submit_button("Add", type="primary")
+                cancel = st.form_submit_button("Cancel")
+        if cancel:
+            st.session_state[add_open] = False
+            st.rerun()
+        if add:
+            name, quote = name.strip(), quote.strip()
+            if not name or verify_evidence(quote, vacancy.description) != "VERIFIED":
+                st.error("Enter a requirement and an exact quote from the job description.")
+            elif any(data.name.casefold() == name.casefold() for _, data in visible):
+                st.error("This requirement is already in the list.")
+            elif len(visible) >= 50:
+                st.error("Use at most 50 criteria.")
+            else:
+                category = Category.TECHNICAL_SKILLS if technology_matches(name) else Category.OTHER
+                value = CriterionInput(
+                    name=name, description=name, source_excerpt=quote, category=category,
+                    requirement_type=RequirementType.REQUIRED, display_order=1,
+                )
+                st.session_state[added_key] = [
+                    *additions, (uuid4().hex, value.model_dump(mode="json")),
+                ]
+                st.session_state[add_open] = False
+                st.rerun()
 
     repeated = [
         name for name, count in Counter(item.name.casefold() for item in kept).items() if count > 1
@@ -230,7 +292,9 @@ def _checklist(ats, vacancy, draft):
     edited_weights = st.session_state.get(edited_weights_key, False)
     if kept:
         for item, (slot, key), suggested in zip(
-            kept, weight_slots, _suggested_checklist_weights(vacancy, kept, original), strict=True,
+            kept, weight_slots, _suggested_checklist_weights(
+                vacancy, kept, baseline,
+            ), strict=True,
         ):
             if not edited_weights or key not in st.session_state:
                 st.session_state[key] = suggested
@@ -249,18 +313,20 @@ def _checklist(ats, vacancy, draft):
             )
     if not kept:
         message = "Keep at least one criterion to turn on scoring."
+    elif len(kept) > 50:
+        message = "Use at most 50 criteria. Remove the extra requirements."
     elif needs_priority:
         message = "Choose a priority for: " + ", ".join(needs_priority) + "."
     elif needs_quote:
         message = (
             "Couldn’t verify these criteria: " + ", ".join(needs_quote)
-            + ". Choose Ignore or edit them in More scoring options."
+            + ". Remove them or edit them in More scoring options."
         )
     elif repeated:
-        message = "Choose Ignore on duplicate criteria: " + ", ".join(repeated) + "."
+        message = "Remove duplicate criteria: " + ", ".join(repeated) + "."
     elif needs_split:
         message = (
-            "Ignore grouped or invalid suggestions, or edit them in More scoring options: "
+            "Remove grouped or invalid suggestions, or edit them in More scoring options: "
             + ", ".join(needs_split) + "."
         )
     elif total != 100:
@@ -276,6 +342,8 @@ def _checklist(ats, vacancy, draft):
         key=f"apply_quick_criteria_{draft.id}",
     ):
         try:
+            for order, item in enumerate(kept, 1):
+                item.display_order = order
             revision = ats.criteria.save_draft(
                 draft.id, [item.model_dump(mode="json") for item in kept], draft.revision,
             )

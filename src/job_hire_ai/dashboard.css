@@ -1871,6 +1871,9 @@ button [data-testid="stMarkdownContainer"] p {
     padding-block: 0 .25rem;
 }
 .st-key-ats_detail_requirements { gap: .55rem; }
+.st-key-ats_detail_requirements [data-testid="stHeading"] [data-testid="stMarkdownContainer"] {
+    margin-block-end: 0;
+}
 .st-key-ats_quick_criteria {
     border: 1px solid var(--ats-border);
     border-radius: var(--ats-tile-radius);
@@ -1948,4 +1951,31 @@ button [data-testid="stMarkdownContainer"] p {
 .stApp .st-key-ats_job_settings [class*="st-key-delete_job_"] button:not(:disabled):hover {
     background: #fce1df;
     border-color: #b94a45;
+}
+
+/* Keep removal distinct from the Required/Preferred choice. */
+.st-key-ats_quick_criteria [class*="st-key-quick_criterion_"][class*="_remove"] button {
+    position: relative;
+    width: 2.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+}
+.st-key-ats_quick_criteria [class*="st-key-quick_criterion_"][class*="_remove"] button
+[data-testid="stMarkdownContainer"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.st-key-ats_quick_criteria [class*="st-key-quick_criterion_"][class*="_remove"] button::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 1.125rem;
+    height: 1.125rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6m4 4v6m4-6v6%22/%3E%3C/svg%3E") center / contain no-repeat;
 }
