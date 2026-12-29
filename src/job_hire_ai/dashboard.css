@@ -1938,3 +1938,13 @@ button [data-testid="stMarkdownContainer"] p {
     font-size: .875rem;
     font-weight: 400;
 }
+
+.stApp .st-key-ats_job_settings [class*="st-key-delete_job_"] button:not(:disabled) {
+    background: #fff1f0;
+    border-color: #df9c98;
+    color: #962e2b;
+}
+.stApp .st-key-ats_job_settings [class*="st-key-delete_job_"] button:not(:disabled):hover {
+    background: #fce1df;
+    border-color: #b94a45;
+}

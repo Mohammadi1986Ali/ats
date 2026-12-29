@@ -125,6 +125,7 @@ def test_job_settings_tab_on_dashboard_updates_bands_and_retains_confirmation(at
     app.run()
     assert not app.exception
     assert app.button(key=f"delete_job_{vacancy.id}").disabled
+    assert not any(e.label == "Delete this job" for e in app.expander)
     next(w for w in app.number_input if w.label == "Medium starts at").set_value(45)
     next(w for w in app.number_input if w.label == "Good starts at").set_value(80)
     next(w for w in app.button if w.label == "Save score bands").click().run()
@@ -134,6 +135,10 @@ def test_job_settings_tab_on_dashboard_updates_bands_and_retains_confirmation(at
     assert app.session_state[f"ats_job_tabs_{vacancy.id}"] == "Job Settings"
     assert app.button(key=f"delete_job_{vacancy.id}").disabled
 
+    app.checkbox(key=f"confirm_job_delete_{vacancy.id}").check().run()
+    assert not app.button(key=f"delete_job_{vacancy.id}").disabled
+    app.checkbox(key=f"confirm_job_delete_{vacancy.id}").uncheck().run()
+    assert app.button(key=f"delete_job_{vacancy.id}").disabled
 
 def test_form_defaults_unspecified_priority_and_preserves_preferred(ats, monkeypatch):
     description = "Collaboration Talkative. Preferred: Java."

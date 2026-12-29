@@ -370,12 +370,14 @@ def _job_settings(ats, vacancy, *, source):
             except ATSError as exc:
                 st.error(str(exc))
         st.divider()
-        with st.expander("Delete this job"):
+        st.html('<h3 class="ats-jobs-toolbar-title">Delete this job</h3>')
+        st.caption("Permanently deletes this job, its CVs and analysis records.")
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             confirm = st.checkbox(
-                "Permanently delete this job, its CVs, and its analysis records",
-                key=f"confirm_job_delete_{vacancy.id}",
+                "I confirm permanent deletion", key=f"confirm_job_delete_{vacancy.id}",
             )
-            if st.button("Delete job", disabled=not confirm, key=f"delete_job_{vacancy.id}"):
+            if st.button("Delete job", disabled=not confirm, key=f"delete_job_{vacancy.id}",
+                         icon=":material/delete_outline:"):
                 try:
                     ats.deletion.delete_vacancies([vacancy.id])
                     st.session_state.pop("workspace_job_id", None)
