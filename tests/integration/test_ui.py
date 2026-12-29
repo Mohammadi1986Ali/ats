@@ -108,11 +108,31 @@ def test_create_and_edit_vacancy_ui(ats, monkeypatch):
     assert app.success[0].value == "Job updated."
     assert [item.id for item in ats.criteria.history(vacancy.id)] == [active.id]
 
+    app.session_state[f"ats_job_tabs_{vacancy.id}"] = "Job Settings"
+    app.run()
+    assert app.button(key=f"delete_job_{vacancy.id}").disabled
     next(button for button in app.button if button.label == "Archive vacancy").click().run()
     assert ats.vacancies.list()[0].status == "Archived"
     next(button for button in app.button if button.label == "Reactivate vacancy").click().run()
     assert ats.vacancies.list()[0].status == "Active"
 
+
+
+def test_job_settings_tab_on_dashboard_updates_bands_and_retains_confirmation(ats, vacancy):
+    app = page(ats, "dashboard")
+    app.button(key=f"open_job_{vacancy.id}").click().run()
+    app.session_state[f"ats_job_tabs_{vacancy.id}"] = "Job Settings"
+    app.run()
+    assert not app.exception
+    assert app.button(key=f"delete_job_{vacancy.id}").disabled
+    next(w for w in app.number_input if w.label == "Medium starts at").set_value(45)
+    next(w for w in app.number_input if w.label == "Good starts at").set_value(80)
+    next(w for w in app.button if w.label == "Save score bands").click().run()
+    assert not app.exception
+    job, = ats.vacancies.list()
+    assert (job.medium_threshold, job.good_threshold) == (45, 80)
+    assert app.session_state[f"ats_job_tabs_{vacancy.id}"] == "Job Settings"
+    assert app.button(key=f"delete_job_{vacancy.id}").disabled
 
 
 def test_form_defaults_unspecified_priority_and_preserves_preferred(ats, monkeypatch):
@@ -383,7 +403,7 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert app.title[0].value == vacancy.title
     assert [button.label for button in app.sidebar.button] == menu
     assert [tab.label for tab in app.tabs] == [
-        "Candidates (0)", "JD Requirements", "Analytics",
+        "Candidates (0)", "JD Requirements", "Analytics", "Job Settings",
     ]
     app.sidebar.button(key="nav_dashboard").click().run()
     assert app.title[0].value == "Dashboard"
@@ -831,7 +851,9 @@ def test_checklist_chooses_priorities_excludes_item_and_applies_weights(ats, man
     apply_key = f"apply_quick_criteria_{draft_id}"
     assert not any(w.label == "Set weights manually" for w in app.checkbox)
     assert sum(w.value for w in app.number_input if w.label.startswith("Weight for ")) == 100
-    assert app.button(key=apply_key).disabled
+    assert all(w.value == "Required" for w in app.segmented_control
+               if w.label.startswith("Priority for "))
+    assert not app.button(key=apply_key).disabled
     assert not app.data_editor
     assert not any(b.label in {"Save Draft", "Approve criteria"} for b in app.button)
     assert not any("From the job description:" in c.value for c in app.caption)

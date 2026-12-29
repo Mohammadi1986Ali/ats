@@ -120,11 +120,6 @@ def jobs(ats):
             _edit_job(ats, vacancy)
         else:
             render_job_details(ats, vacancy, source="Jobs")
-            with st.expander("Job settings"):
-                if st.button("Archive vacancy" if vacancy.status == "Active"
-                             else "Reactivate vacancy"):
-                    _set_job_status(ats, vacancy)
-                _job_settings(ats, vacancy)
         return
     if st.session_state.get("show_create_vacancy"):
         with st.container(key="ats_job_workspace_header"):
@@ -351,11 +346,22 @@ def _set_job_status(ats, vacancy):
         st.error(str(exc))
 
 
-def _job_settings(ats, vacancy):
-    with st.expander("Score bands"):
-        with st.form(f"score_bands_{vacancy.id}"):
-            medium = st.number_input("Medium starts at", 1, 99, vacancy.medium_threshold)
-            good = st.number_input("Good starts at", 2, 100, vacancy.good_threshold)
+def _job_settings(ats, vacancy, *, source):
+    with st.container(border=True, key="ats_job_settings"):
+        st.html('<h3 class="ats-jobs-toolbar-title">Job status</h3>')
+        active = vacancy.status == "Active"
+        st.caption("Archiving stops new CV uploads; existing applications are retained." if active
+                   else "Reactivate this job to accept new CVs.")
+        if st.button("Archive vacancy" if active else "Reactivate vacancy",
+                     icon=":material/archive:" if active else ":material/unarchive:",
+                     key=f"settings_job_status_{vacancy.id}"):
+            _set_job_status(ats, vacancy)
+        st.divider()
+        st.html('<h3 class="ats-jobs-toolbar-title">Score bands</h3>')
+        with st.form(f"score_bands_{vacancy.id}", border=False):
+            left, right = st.columns(2)
+            medium = left.number_input("Medium starts at", 1, 99, vacancy.medium_threshold)
+            good = right.number_input("Good starts at", 2, 100, vacancy.good_threshold)
             save = st.form_submit_button("Save score bands")
         if save:
             try:
@@ -363,19 +369,20 @@ def _job_settings(ats, vacancy):
                 notify("Score bands updated.")
             except ATSError as exc:
                 st.error(str(exc))
-    with st.expander("Delete this job"):
-        confirm = st.checkbox(
-            "Permanently delete this job, its CVs, and its analysis records",
-            key=f"confirm_job_delete_{vacancy.id}",
-        )
-        if st.button("Delete job", disabled=not confirm, key=f"delete_job_{vacancy.id}"):
-            try:
-                ats.deletion.delete_vacancies([vacancy.id])
-                st.session_state.pop("workspace_job_id", None)
-                st.session_state.pop("jobs_detail_id", None)
-                notify("Job deleted.")
-            except ATSError as exc:
-                st.error(str(exc))
+        st.divider()
+        with st.expander("Delete this job"):
+            confirm = st.checkbox(
+                "Permanently delete this job, its CVs, and its analysis records",
+                key=f"confirm_job_delete_{vacancy.id}",
+            )
+            if st.button("Delete job", disabled=not confirm, key=f"delete_job_{vacancy.id}"):
+                try:
+                    ats.deletion.delete_vacancies([vacancy.id])
+                    st.session_state.pop("workspace_job_id", None)
+                    open_job_page(source)
+                    notify("Job deleted.")
+                except ATSError as exc:
+                    st.error(str(exc))
 
 
 APPLICANTS_PER_PAGE = 10

@@ -428,8 +428,8 @@ def _job_details(ats, job, *, source):
             if action.button("Review criteria", key=f"review_job_criteria_{job.id}"):
                 st.session_state[tabs_key] = "JD Requirements"
                 st.rerun()
-    candidates, jd, analytics = st.tabs(
-        [candidates_label, "JD Requirements", "Analytics"],
+    candidates, jd, analytics, settings = st.tabs(
+        [candidates_label, "JD Requirements", "Analytics", "Job Settings"],
         key=f"ats_job_tabs_{job.id}", on_change="rerun",
     )
     if candidates.open:
@@ -448,6 +448,11 @@ def _job_details(ats, job, *, source):
                 [snapshots[row["CV ID"]].created_at for row in results
                  if row["Status"] == "Scored"],
             )
+    if settings.open:
+        with settings:
+            from job_hire_ai.ui import _job_settings
+
+            _job_settings(ats, job, source=source)
 
 
 def _pipeline_chart(items, results):

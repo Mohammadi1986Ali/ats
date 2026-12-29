@@ -1861,3 +1861,80 @@ button [data-testid="stMarkdownContainer"] p {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* The job requirements review follows the same compact table style as Jobs. */
+.stApp .stMainBlockContainer .st-key-ats_detail_requirements [data-testid="stHeading"] :is(h2,h3) {
+    font-family: inherit;
+    font-size: 1.35rem;
+    font-weight: 400;
+    line-height: 1.25;
+    padding-block: 0 .25rem;
+}
+.st-key-ats_detail_requirements { gap: .55rem; }
+.st-key-ats_quick_criteria {
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    overflow: hidden;
+    gap: 0;
+    container: ats-criteria / inline-size;
+    background: var(--ats-card);
+}
+.st-key-ats_quick_criteria_header {
+    background: color-mix(in srgb, var(--ats-table-top) 42%, var(--ats-card));
+    padding: .5rem .75rem;
+}
+.ats-quick-criteria-label {
+    color: var(--ats-blue-ink);
+    font-size: .75rem;
+    font-weight: 400;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+}
+.st-key-ats_quick_criteria [class*="st-key-quick_criterion_"][data-testid="stVerticalBlock"] {
+    padding: .3rem .75rem;
+    border-top: 1px solid var(--ats-divider);
+    gap: .15rem;
+}
+.st-key-ats_quick_criteria :is([data-testid="stMarkdownContainer"] p, button, input) {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+}
+.st-key-ats_quick_criteria button { min-height: 2rem; }
+.st-key-ats_quick_criteria button[aria-pressed="true"] {
+    background: var(--ats-blue-tint);
+    color: var(--ats-blue-ink);
+    border-color: var(--ats-blue-border);
+}
+.st-key-ats_quick_criteria [data-testid="stNumberInput"] input { padding-block: .3rem; }
+@container ats-criteria (max-width: 35rem) {
+    .st-key-ats_quick_criteria_header { display: none; }
+    .st-key-ats_quick_criteria [class*="st-key-quick_criterion_"] [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap;
+    }
+    .st-key-ats_quick_criteria [class*="st-key-quick_criterion_"] [data-testid="stColumn"] {
+        flex: 1 1 12rem;
+        width: auto !important;
+        min-width: 0;
+    }
+    .st-key-ats_quick_criteria [class*="st-key-quick_criterion_"] [data-testid="stColumn"]:first-child {
+        flex-basis: 100%;
+    }
+    .st-key-ats_quick_criteria [data-testid="stNumberInput"]::before {
+        content: "Weight (%)";
+        font-size: .75rem;
+        color: var(--ats-muted);
+    }
+}
+.st-key-ats_job_settings { gap: .5rem; background: var(--ats-card); }
+.st-key-ats_job_settings hr { margin-block: .45rem; }
+.st-key-ats_job_settings [data-testid="stForm"] {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.st-key-ats_job_settings :is([data-testid="stWidgetLabel"] p, button p) {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+}

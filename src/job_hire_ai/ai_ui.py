@@ -173,7 +173,6 @@ def _literal(text):
 
 
 def _checklist(ats, vacancy, draft):
-    st.subheader("Review suggested criteria")
     # Keep tentative choices when the reviewer briefly opens the manual editor.
     prefix = f"quick_criterion_{draft.id}_{draft.revision}_"
     if st.session_state.get(f"restore_checklist_{draft.id}"):
@@ -181,42 +180,49 @@ def _checklist(ats, vacancy, draft):
             if key.startswith(prefix):
                 st.session_state[key] = value
     edited_weights_key = f"{prefix}edited_weights"
-    st.caption("Choose what to score. Suggested weights are filled in and can be edited.")
+    st.caption("Review the priorities and weights, then apply the criteria for scoring.")
     kept, needs_priority, needs_quote, needs_split = [], [], [], []
     weight_slots = []
     original = without_redundant_category_rows(draft.criteria, vacancy.description)
-    for row in original:
-        data = criterion_input(row)
-        key = f"{prefix}{row.criterion_key}"
-        with st.container(key=key, width=860):
-            name_col, priority_col, weight_col = st.columns([3, 5, 2],
-                                                            vertical_alignment="center")
-            name_col.markdown(_literal(row.name))
-            current = {
-                "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": None,
-            }[row.requirement_type]
-            choice = priority_col.segmented_control(
-                f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
-                default=current, key=f"{key}_priority", label_visibility="collapsed",
-                width="content",
-            )
-            if choice == "Ignore":
-                continue
-            weight_slots.append((weight_col.empty(), f"{key}_weight"))
-            if not choice:
-                needs_priority.append(row.name)
-            else:
-                data.requirement_type = RequirementType(choice.upper())
-
-            if verify_evidence(row.source_excerpt, vacancy.description) != "VERIFIED":
-                needs_quote.append(row.name)
-            if is_absence_criterion(data) or (
-                data.category == Category.TECHNICAL_SKILLS and independent_criteria_needed(
-                    data.name, data.description, data.source_excerpt,
+    layout = [3, 4, 2]
+    with st.container(key="ats_quick_criteria", gap="xxsmall"):
+        with st.container(key="ats_quick_criteria_header", gap="xxsmall"):
+            for col, label in zip(st.columns(layout, gap="small"),
+                                  ("Requirement", "Priority", "Weight (%)"), strict=True):
+                col.html(f'<span class="ats-quick-criteria-label">{label}</span>')
+        for row in original:
+            data = criterion_input(row)
+            key = f"{prefix}{row.criterion_key}"
+            with st.container(key=key, gap="xxsmall"):
+                name_col, priority_col, weight_col = st.columns(layout, gap="small",
+                                                                vertical_alignment="center")
+                name_col.markdown(_literal(row.name))
+                current = {
+                    "REQUIRED": "Required", "PREFERRED": "Preferred", "UNCLEAR": "Required",
+                }[row.requirement_type]
+                choice = priority_col.segmented_control(
+                    f"Priority for {row.name}", ("Required", "Preferred", "Ignore"),
+                    default=current, key=f"{key}_priority", label_visibility="collapsed",
+                    width="content",
                 )
-            ):
-                needs_split.append(row.name)
-            kept.append(data)
+                if choice == "Ignore":
+                    weight_col.caption("—")
+                    continue
+                weight_slots.append((weight_col.empty(), f"{key}_weight"))
+                if not choice:
+                    needs_priority.append(row.name)
+                else:
+                    data.requirement_type = RequirementType(choice.upper())
+
+                if verify_evidence(row.source_excerpt, vacancy.description) != "VERIFIED":
+                    needs_quote.append(row.name)
+                if is_absence_criterion(data) or (
+                    data.category == Category.TECHNICAL_SKILLS and independent_criteria_needed(
+                        data.name, data.description, data.source_excerpt,
+                    )
+                ):
+                    needs_split.append(row.name)
+                kept.append(data)
 
     repeated = [
         name for name, count in Counter(item.name.casefold() for item in kept).items() if count > 1
@@ -230,7 +236,8 @@ def _checklist(ats, vacancy, draft):
                 st.session_state[key] = suggested
             item.weight = slot.number_input(
                 f"Weight for {item.name} (%)", min_value=0, max_value=100, step=1,
-                key=key, on_change=_mark_weights_edited, args=(edited_weights_key,),
+                key=key, label_visibility="collapsed",
+                on_change=_mark_weights_edited, args=(edited_weights_key,),
             )
     total = sum(item.weight or 0 for item in kept)
     if kept:
