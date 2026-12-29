@@ -1,6 +1,7 @@
 import logging
 import os
 import subprocess
+from html import escape
 from importlib.metadata import version
 from pathlib import Path
 
@@ -104,46 +105,65 @@ def applicant_workspace(ats):
 
 
 def models(ats):
-    st.subheader("Models")
     profiles = list(MODEL_PROFILES)
     default = next(
         (name for name, tag in MODEL_PROFILES.items() if tag == ats.ollama_settings.model), None
     )
-    choice = st.selectbox(
-        "Model profile", profiles, index=profiles.index(default) if default else None,
-        format_func=lambda name: f"{name} · {MODEL_PROFILES[name]}",
-    )
-    st.caption(f"Active model: {ats.ollama_settings.model}")
-    if st.button("Apply model profile", disabled=choice is None or choice == default):
-        try:
-            save_model_profile(ats.storage.directory.parent, choice)
-        except OSError:
-            st.error("Could not save the model profile. Check data directory permissions.")
-        else:
-            st.rerun()
+    with st.container(border=True, key="ats_settings_models", gap="small"):
+        st.html('<h2 class="ats-settings-section-title">AI model</h2>')
+        st.html(
+            '<div class="ats-settings-current">'
+            '<span class="ats-settings-label">Active model</span>'
+            f'<span class="ats-job-status ats-green">{escape(ats.ollama_settings.model)}</span>'
+            '</div>'
+        )
+        st.caption("Choose the local model for job-description and CV analysis.")
+        choice = st.selectbox(
+            "Model profile", profiles, index=profiles.index(default) if default else None,
+            format_func=lambda name: f"{name} · {MODEL_PROFILES[name]}",
+        )
+        if st.button(
+            "Apply model profile", type="primary", disabled=choice is None or choice == default,
+        ):
+            try:
+                save_model_profile(ats.storage.directory.parent, choice)
+            except OSError:
+                st.error("Could not save the model profile. Check data directory permissions.")
+            else:
+                st.rerun()
+        st.caption("Changes apply to new analysis runs. Existing CVs are retained.")
 
 
 def local_settings(ats):
-    st.subheader("Local installation")
-    st.text(f"Data directory: {ats.storage.directory.parent}")
-    st.text(f"Database engine: {ats.db.engine.dialect.name}")
-    st.text(f"Maximum CV file size: {ats.storage.max_bytes // 1024**2} MB")
-    st.text(f"Running local code: {app_revision}")
-    st.caption("Local prototype · no authentication. Use on a trusted computer.")
+    details = (
+        ("Data directory", str(ats.storage.directory.parent)),
+        ("Database engine", ats.db.engine.dialect.name),
+        ("Maximum CV file size", f"{ats.storage.max_bytes // 1024**2} MB"),
+        ("Running local code", app_revision),
+    )
+    with st.container(border=True, key="ats_settings_installation", gap="xxsmall"):
+        st.html('<h2 class="ats-settings-section-title">Installation details</h2>')
+        for number, (label, value) in enumerate(details):
+            with st.container(key=f"ats_settings_row_{number}", gap="xxsmall"):
+                name, detail = st.columns([1, 2], vertical_alignment="center")
+                name.text(f"{label}:", width="stretch")
+                detail.text(value, width="stretch")
+        st.caption("Local prototype · no authentication. Use on a trusted computer.")
 
 
 def settings_workspace(ats):
-    st.title("Settings")
-    installation, model = st.tabs(
-        ["Local installation", "Models"],
-        key="settings_workspace_tab", on_change="rerun",
-    )
-    if installation.open:
-        with installation:
-            local_settings(ats)
-    if model.open:
-        with model:
-            models(ats)
+    with st.container(key="ats_settings_workspace", gap="small"):
+        st.title("Settings")
+        installation, model = st.tabs(
+            ["Local installation", "Models"],
+            key="settings_workspace_tab", on_change="rerun",
+        )
+        if installation.open:
+            with installation:
+                local_settings(ats)
+        if model.open:
+            with model:
+                models(ats)
 
 
 pages = {
@@ -159,6 +179,7 @@ if page not in pages:
     page = "Dashboard"
 
 st.html(Path(__file__).parent / "src" / "job_hire_ai" / "dashboard.css")
+st.html(Path(__file__).parent / "src" / "job_hire_ai" / "settings_typography.css")
 st.sidebar.html(
     '<div class="ats-brand"><span class="ats-brand-mark" aria-hidden="true">J</span>'
     '<span>Job Hire AI</span></div>'

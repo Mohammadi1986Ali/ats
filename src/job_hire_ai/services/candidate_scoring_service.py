@@ -15,6 +15,7 @@ from job_hire_ai.database.models import (
     CandidateProfile,
     CandidateScoreSnapshot,
     CriteriaConfiguration,
+    DocumentPipelineStage,
     JobApplication,
     JobCriterion,
     JobMatchResult,
@@ -237,6 +238,11 @@ class CandidateScoringService:
                         ),
                         JobApplication.status == "Uploaded",
                         CriteriaConfiguration.status == "APPROVED",
+                        ~select(DocumentPipelineStage.id).where(
+                            DocumentPipelineStage.document_id == CandidateScoreSnapshot.document_id,
+                            DocumentPipelineStage.stage == "PROFILE_EXTRACTION",
+                            DocumentPipelineStage.force_reanalysis.is_(True),
+                        ).correlate(CandidateScoreSnapshot).exists(),
                     )
                     .order_by(
                         CandidateScoreSnapshot.vacancy_id, CandidateScoreSnapshot.document_id,

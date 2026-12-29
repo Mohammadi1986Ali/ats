@@ -514,6 +514,9 @@ class DocumentPipelineStage(Base):
     )
     stage: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20), index=True)
+    force_reanalysis: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"),
+    )
     attempts: Mapped[int] = mapped_column(default=0)
     started_at: Mapped[datetime | None]
     completed_at: Mapped[datetime | None]

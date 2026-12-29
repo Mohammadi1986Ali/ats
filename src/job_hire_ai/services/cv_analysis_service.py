@@ -190,11 +190,11 @@ class CVAnalysisService:
                     progress(self.summary(batch_id), None, None)
         return self.summary(batch_id)
 
-    def process_automatic(self, vacancy_id, document_id):
+    def process_automatic(self, vacancy_id, document_id, *, force=False):
         # Acquire the shared inference lock before writing a batch. A busy manual
         # analysis should leave the automatic stage queued without duplicate batches.
         with worker_lock(self.lock_path):
-            batch_id = self.create_batch(vacancy_id, [document_id])
+            batch_id = self.create_batch(vacancy_id, [document_id], force=force)
             self._process_next(batch_id, progress=None, propagate_transient=True)
             return self.jobs(batch_id)[0]
 

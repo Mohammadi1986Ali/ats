@@ -1,0 +1,82 @@
+/* One regular-weight UI type system. The app theme supplies the sans-serif family;
+   don't override icon fonts, the original CV preview, or code typography. */
+:is(.stApp, [data-testid="stDialog"], [role="dialog"]) :where(h1, h2, h3, h4, h5, h6, p, a, strong, b, small, label, button, input,
+    textarea, select, option, legend, summary, dt, dd, th, td, li, span, div, text) {
+    font-weight: 400 !important;
+}
+.stApp :is(.ats-job-meta, .ats-pill) { font-family: inherit; }
+.stApp [data-testid="stText"] :is(pre, span) { font-family: inherit; }
+
+/* Shared section-title scale, with hierarchy expressed by size, not weight. */
+.stApp .stMainBlockContainer [data-testid="stHeading"] :is(h2,h3) {
+    font-size: 1.35rem;
+    line-height: 1.25;
+}
+.stApp [data-testid="stTabs"] [role="tab"] { font-size: .875rem; }
+.stApp [data-testid="stTabs"] [role="tab"] p { font: inherit; }
+
+/* Settings cards are compact, with persistent labels and aligned values. */
+.st-key-ats_settings_workspace [data-testid="stHeading"] h1 { padding-block: .2rem .3rem; }
+:is(.st-key-ats_settings_installation, .st-key-ats_settings_models) {
+    background: var(--ats-card);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    padding: .8rem 1rem;
+    max-width: 46rem;
+}
+.ats-settings-section-title {
+    font-family: inherit;
+    font-size: 1.35rem;
+    line-height: 1.25;
+    margin: 0 0 .35rem;
+    padding: 0;
+}
+[class*="st-key-ats_settings_row_"][data-testid="stVerticalBlock"] {
+    padding: .45rem .1rem;
+    border-bottom: 1px solid var(--ats-divider);
+}
+[class*="st-key-ats_settings_row_"] [data-testid="stText"] {
+    font-size: .875rem;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+[class*="st-key-ats_settings_row_"] [data-testid="stText"] :is(pre, span) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+}
+[class*="st-key-ats_settings_row_"] [data-testid="stColumn"]:first-child {
+    color: var(--ats-muted);
+}
+.ats-settings-current {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem .9rem;
+    align-items: center;
+    background: var(--ats-tile);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    padding: .6rem .75rem;
+    font-size: .875rem;
+}
+.ats-settings-label { color: var(--ats-muted); }
+:is(.st-key-ats_settings_installation, .st-key-ats_settings_models) [data-testid="stCaptionContainer"] p {
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.st-key-ats_settings_models [data-testid="stSelectbox"] { max-width: 32rem; }
+.st-key-ats_settings_models [data-testid="stWidgetLabel"] p,
+.st-key-ats_settings_models button [data-testid="stMarkdownContainer"] p {
+    font-size: .875rem;
+}
+@media (max-width: 620px) {
+    [class*="st-key-ats_settings_row_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+    [class*="st-key-ats_settings_row_"] [data-testid="stColumn"] {
+        width: 100% !important;
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+}

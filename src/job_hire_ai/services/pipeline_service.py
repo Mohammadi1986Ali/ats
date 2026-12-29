@@ -73,6 +73,14 @@ def _retry_ready():
     )
 
 
+def _previous_stage_complete(name):
+    previous = aliased(DocumentPipelineStage)
+    return select(previous.id).where(
+        previous.document_id == DocumentPipelineStage.document_id,
+        previous.stage == name, previous.status == "COMPLETED",
+    ).correlate(DocumentPipelineStage).exists()
+
+
 class PipelineService:
     def __init__(
         self, db, documents, data_dir: Path, *, embeddings_enabled=False,
@@ -144,6 +152,31 @@ class PipelineService:
                     "Automatic text processing worker could not start. "
                     "Check data/pipeline-worker.log and restart the ATS."
                 ) from exc
+
+    def reprocess_document(self, document_id: int) -> None:
+        """Queue a fresh analysis; preserve the original file and historical snapshots."""
+        with self.db.transaction() as session:
+            document = session.get(CandidateDocument, document_id, with_for_update=True)
+            if document is None:
+                raise ATSError("CV no longer exists.")
+            application = session.get(JobApplication, document.application_id)
+            if application is None or application.status != "Uploaded":
+                raise ATSError("Only uploaded CVs can be reprocessed.")
+            stages = {row.stage: row for row in session.scalars(
+                select(DocumentPipelineStage)
+                .where(DocumentPipelineStage.document_id == document_id)
+                .order_by(DocumentPipelineStage.id).with_for_update()
+            )}
+            if not set(PIPELINE_STAGES) <= stages.keys():
+                raise ATSError("This CV does not have a complete pipeline record.")
+            if any(row.status in {"PENDING", "RUNNING"} for row in stages.values()):
+                raise ATSError("This CV is already queued or processing.")
+            for name in PIPELINE_STAGES:
+                row = stages[name]
+                row.status = "PENDING" if name == "TEXT_EXTRACTION" else "WAITING"
+                row.attempts = 0
+                row.started_at = row.completed_at = row.duration_ms = row.error_summary = None
+                row.force_reanalysis = name == "PROFILE_EXTRACTION"
 
     def process_next(self) -> bool:
         """Claim one pending text stage atomically; release DB while extracting."""
@@ -273,6 +306,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
+                        _previous_stage_complete("TEXT_EXTRACTION"),
                         *ready,
                     )
                     .values(
@@ -363,6 +397,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
+                        _previous_stage_complete("EMBEDDING"),
                         *ready,
                     )
                     .values(
@@ -372,9 +407,9 @@ class PipelineService:
                 ).rowcount
                 if not claimed:
                     return True
-                document = session.get(
-                    CandidateDocument, session.get(DocumentPipelineStage, stage_id).document_id
-                )
+                stage = session.get(DocumentPipelineStage, stage_id)
+                force_reanalysis = stage.force_reanalysis
+                document = session.get(CandidateDocument, stage.document_id)
                 document_id, vacancy_id = document.id, document.vacancy_id
 
         if stage_id is None:
@@ -386,7 +421,9 @@ class PipelineService:
         try:
             # CVAnalysisService already enforces strict schemas, real evidence
             # references, bounded Ollama retries, and transactional profile saving.
-            job = self.profile_analyzer.process_automatic(vacancy_id, document_id)
+            job = self.profile_analyzer.process_automatic(
+                vacancy_id, document_id, **({"force": True} if force_reanalysis else {}),
+            )
             if job.status not in {"COMPLETED", "NEEDS_REVIEW"}:
                 raise ATSError(
                     job.error_summary or "CV profile extraction failed; inspect the analysis run."
@@ -416,6 +453,8 @@ class PipelineService:
             if stage is not None:
                 retry = transient and stage.attempts < MAX_STAGE_ATTEMPTS
                 stage.status = "PENDING" if retry else "FAILED" if error else "COMPLETED"
+                if not error:
+                    stage.force_reanalysis = False
                 stage.error_summary = (
                     f"{error} Automatic retry scheduled." if retry else error or review_note
                 )
@@ -452,6 +491,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
+                        _previous_stage_complete("PROFILE_EXTRACTION"),
                         DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
                     )
                     .values(
@@ -533,6 +573,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
+                        _previous_stage_complete("EVIDENCE_VALIDATION"),
                         DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
                     )
                     .values(
@@ -680,6 +721,7 @@ class PipelineService:
                     update(DocumentPipelineStage)
                     .where(
                         DocumentPipelineStage.id == stage_id,
+                        _previous_stage_complete("MATCHING"),
                         DocumentPipelineStage.status.in_(["PENDING", "WAITING"]),
                     )
                     .values(

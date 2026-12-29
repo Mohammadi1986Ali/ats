@@ -515,6 +515,8 @@ def _applications(ats, all_applications, scope):
                 _view_application_cv(ats, selected)
             elif mode == "download" and selected.status == "Uploaded" and selected.documents:
                 _download_application_cvs(ats, selected)
+            elif mode == "reprocess" and selected.status == "Uploaded" and selected.documents:
+                _reprocess_application_cv(ats, selected)
             elif mode == "remove" and (selected.status == "Uploaded" or selected.documents):
                 _confirm_application_removal(ats, selected)
             else:
@@ -604,6 +606,11 @@ def _application_row_actions(ats, application, scope):
                     disabled=not documents,
                     on_click=_open_application_dialog, args=("download", scope, application_id),
                 )
+            st.button(
+                "Reprocess CV", key=f"reprocess_application_{application_id}",
+                help="Reprocess CV", type="tertiary", disabled=not documents,
+                on_click=_open_application_dialog, args=("reprocess", scope, application_id),
+            )
         if application.status == "Uploaded" or documents:
             label = "Remove application" if application.status == "Uploaded" else "Retry removal"
             st.button(
@@ -677,6 +684,31 @@ def _download_application_cvs(ats, application):
                          key=f"application_download_choice_{application.id}")
     document = next(doc for doc in application.documents if doc.id == cv_id)
     _application_cv_download(ats, document, key=f"download_cv_dialog_{document.id}")
+
+
+@st.dialog("Reprocess CV", on_dismiss=_close_application_dialog)
+def _reprocess_application_cv(ats, application):
+    st.caption(f"Job: {application.vacancy.title}")
+    labels = _application_cv_labels(application.documents)
+    if len(labels) == 1:
+        document_id, = labels
+        st.write(labels[document_id])
+    else:
+        document_id = st.selectbox("CV file", list(labels), format_func=labels.__getitem__,
+                                   key=f"reprocess_cv_choice_{application.id}")
+    st.caption("Run the CV pipeline again using the original file. Previous analysis is retained.")
+    with st.container(horizontal=True):
+        if st.button("Cancel", key=f"cancel_reprocess_{application.id}"):
+            _close_application_dialog()
+            st.rerun()
+        if st.button("Reprocess CV", type="primary", key=f"confirm_reprocess_{application.id}"):
+            try:
+                ats.pipeline.reprocess_document(document_id)
+            except ATSError as exc:
+                st.error(str(exc))
+            else:
+                _close_application_dialog()
+                notify("CV queued for reprocessing. Follow its progress in CV Pipeline.")
 
 
 @st.dialog("Remove application", on_dismiss=_close_application_dialog)
