@@ -638,7 +638,7 @@ def _result_detail(ats, row, item, score):
                 if review is None:
                     _matches(score)
                 else:
-                    _reviewed_matches(review)
+                    _reviewed_matches(review, document_id)
                     with st.expander("Original automated evidence (before HR review)"):
                         _matches(score)
     if extracted.open:
@@ -656,10 +656,44 @@ def _result_detail(ats, row, item, score):
             _original_cv(ats, document_id)
 
 
-def _reviewed_matches(review):
+MATCH_FILTERS = {
+    "All": None, "Unverified": "REVIEW_REQUIRED",
+    "No evidence": "NOT_EVIDENCED", "Verified": "EVIDENCED",
+}
+
+
+def _match_findings(findings, *, status_field, selected="All"):
+    """Show actual unverified evidence first, then absent evidence and verified matches."""
+    status = MATCH_FILTERS.get(selected)
+    order = {"REVIEW_REQUIRED": 0, "NOT_EVIDENCED": 1, "EVIDENCED": 3}
+    return sorted(
+        (row for row in findings if status is None or row[status_field] == status),
+        key=lambda row: order.get(row[status_field], 2),
+    )
+
+
+def _select_match_findings(findings, status_field, key):
+    counts = Counter(row[status_field] for row in findings)
+    with st.container(key=f"ats_match_filters_{key}", gap="xxsmall"):
+        selected = st.segmented_control(
+            "Filter criteria by evidence", list(MATCH_FILTERS), default="All",
+            format_func=lambda label: (
+                f"{label} ({len(findings) if label == 'All' else counts[MATCH_FILTERS[label]]})"
+            ),
+            label_visibility="collapsed", key=key,
+        )
+    visible = _match_findings(findings, status_field=status_field, selected=selected)
+    if findings and not visible:
+        st.caption("No criteria with this status.")
+    return visible
+
+
+def _reviewed_matches(review, document_id):
     st.caption("Original quotes below show the evidence before HR review.")
     blocks = []
-    for finding in review["breakdown"]:
+    for finding in _select_match_findings(
+        review["breakdown"], "HR status", f"ats_reviewed_match_filter_{document_id}",
+    ):
         status, weight = finding["HR status"], finding["weight"]
         blocks.append(_requirement_block(
             finding["criterion"], weight, status, weight if status == "EVIDENCED" else 0,
@@ -679,8 +713,9 @@ def _requirement_block(name, weight, status, earned, *, details):
     match = EVIDENCE_LABELS.get(status, "Unresolved")
     tone = {"EVIDENCED": "green", "REVIEW_REQUIRED": "amber"}.get(status, "gray")
     maximum = escape(str(weight))
+    emphasis = " ats-requirement-unverified" if status == "REVIEW_REQUIRED" else ""
     return (
-        '<article class="ats-requirement">'
+        f'<article class="ats-requirement{emphasis}">'
         '<header class="ats-requirement-header">'
         f'<h4>{escape(name)}</h4><dl class="ats-requirement-metrics">'
         f'<div><dt>Weight</dt><dd>{maximum}%</dd></div>'
@@ -769,9 +804,15 @@ def _matches(score):
         _requirement_block(
             finding["name"], finding["weight"], finding["evidence_status"],
             finding["documented_points"],
-            details=(_evidence_row("CV evidence", _quote_list(finding["evidence"])),),
+            details=(
+                '<div class="ats-evidence-row ats-quote-evidence">'
+                '<dt class="ats-source-label">Source excerpts</dt>'
+                f'<dd>{_quote_list(finding["evidence"])}</dd></div>',
+            ),
         )
-        for finding in score.criterion_breakdown
+        for finding in _select_match_findings(
+            score.criterion_breakdown, "evidence_status", f"ats_match_filter_{score.document_id}",
+        )
     ]
     if blocks:
         st.html(f'<div class="ats-evidence-list ats-original-evidence">{"".join(blocks)}</div>')

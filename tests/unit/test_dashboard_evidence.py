@@ -1,6 +1,6 @@
 """CV evidence previews keep every literal excerpt and its source."""
 
-from job_hire_ai.dashboard_ui import _quote_list, _requirement_block
+from job_hire_ai.dashboard_ui import _match_findings, _quote_list, _requirement_block
 
 
 def test_short_evidence_never_needs_expanding():
@@ -66,3 +66,24 @@ def test_weight_match_and_points_are_distinct_fields_in_the_header():
     assert "<dt>Weight</dt><dd>15%</dd>" in header
     assert "<dt>Match</dt>" in header and "Verified evidence" in header
     assert "<dt>Points earned</dt><dd>10 / 15</dd>" in header
+
+
+def test_match_filter_prioritizes_unverified_and_keeps_absent_evidence_distinct():
+    findings = [
+        {"name": "Java", "evidence_status": "EVIDENCED"},
+        {"name": "Python", "evidence_status": "NOT_EVIDENCED"},
+        {"name": "Docker", "evidence_status": "REVIEW_REQUIRED"},
+        {"name": "Redis", "evidence_status": "EVIDENCED"},
+    ]
+    def names(selected):
+        return [row["name"] for row in _match_findings(
+            findings, status_field="evidence_status", selected=selected,
+        )]
+    assert names("All") == ["Docker", "Python", "Java", "Redis"]
+    assert names("Unverified") == ["Docker"]
+    assert names("No evidence") == ["Python"]
+    assert names("Verified") == ["Java", "Redis"]
+    assert findings[0]["name"] == "Java"
+    assert "ats-requirement-unverified" in _requirement_block(
+        "Docker", 20, "REVIEW_REQUIRED", 0, details=(),
+    )

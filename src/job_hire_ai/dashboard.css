@@ -737,26 +737,46 @@ div[data-testid="stMetric"] {
     max-width: none;
     box-sizing: border-box;
 }
-.ats-quote-list li {
-    padding: .35rem .65rem;
+/* Compact evidence: quote and source reference share a row, without a repeated heading. */
+.ats-quote-evidence { padding-block: .35rem; }
+.ats-quote-evidence dd { margin: 0; }
+.ats-source-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.ats-requirement-unverified { border-color: var(--ats-amber-ink); }
+.ats-requirement-unverified .ats-requirement-header { background: var(--ats-amber-tint); }
+.ats-evidence-row .ats-quote-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: baseline;
+    gap: .55rem;
+    padding: .2rem .55rem;
     border-inline-start: 2px solid var(--ats-blue-border);
 }
-.ats-quote-list li + li { margin-top: .35rem; }
-.ats-quote-list blockquote {
+.ats-quote-list li + li { margin-top: .2rem; }
+.ats-evidence-row .ats-quote-list blockquote {
     margin: 0;
     padding: 0;
     border: 0;
     color: var(--ats-ink);
-    font: inherit;
-    line-height: 1.5;
+    font-size: .8rem;
+    font-weight: 400;
+    line-height: 1.4;
     white-space: normal;
     overflow-wrap: anywhere;
 }
-.ats-quote-list small {
-    display: block;
-    margin-top: .18rem;
+.ats-evidence-row .ats-quote-list small {
     color: var(--ats-muted);
-    font-size: .75rem;
+    font-size: .72rem;
+    line-height: 1.4;
+    max-width: min(12rem, 30vw);
+    overflow-wrap: anywhere;
+    text-align: right;
 }
 .ats-more-evidence { margin-top: .5rem; }
 .ats-more-evidence summary {
@@ -770,7 +790,7 @@ div[data-testid="stMetric"] {
 .ats-more-evidence summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .ats-more-evidence:not([open]) .ats-evidence-open,
 .ats-more-evidence[open] .ats-evidence-closed { display: none; }
-.ats-more-evidence .ats-quote-list { margin-top: .45rem; }
+.ats-evidence-row .ats-more-evidence .ats-quote-list { margin-top: .3rem; }
 
 
 /* Match the Dashboard's page gutters without capping the Jobs list. */
