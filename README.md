@@ -72,9 +72,10 @@ ollama serve
 
 In another terminal, run `uv sync`, `uv run alembic upgrade head` and
 `uv run streamlit run app.py`. Existing Step 1 tables and uploads remain intact.
-Install `llama3.2:3b` with Ollama for the optional Evaluation profile. Select
-**Local model** in the sidebar to switch between Development (`llama3.2:1b`)
-and Evaluation (`llama3.2:3b`). **Test Model** checks availability and validates
+Install `llama3.2:3b` or `qwen2.5:7b` with Ollama for the optional model profiles.
+Select **Settings → Models** to choose Development (`llama3.2:1b`), Evaluation
+(`llama3.2:3b`), or Detailed analysis (`qwen2.5:7b`, slower). **Test Model** checks
+availability and validates
 a small structured response while measuring latency. Development uses a lightweight,
 explicitly partial CV parser in automatic processing. Evaluation uses local model
 inference with a shared per-CV call and time limit. `.env.example` lists the

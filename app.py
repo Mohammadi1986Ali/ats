@@ -122,6 +122,13 @@ def models(ats):
             "Model profile", profiles, index=profiles.index(default) if default else None,
             format_func=lambda name: f"{name} · {MODEL_PROFILES[name]}",
         )
+        descriptions = {
+            "Development": "Fastest option for testing and bulk processing.",
+            "Evaluation": "Balanced option for fuller CV analysis.",
+            "Detailed analysis": "Slower option for detailed analysis; longer CV runs.",
+        }
+        if choice:
+            st.caption(descriptions[choice])
         if st.button(
             "Apply model profile", type="primary", disabled=choice is None or choice == default,
         ):

@@ -187,6 +187,8 @@ def test_model_profile_selection_persists(tmp_path):
     assert selected_model_profile(tmp_path) is None
     save_model_profile(tmp_path, "Evaluation")
     assert OllamaSettings.for_profile(selected_model_profile(tmp_path)).model == "llama3.2:3b"
+    save_model_profile(tmp_path, "Detailed analysis")
+    assert OllamaSettings.for_profile(selected_model_profile(tmp_path)).model == "qwen2.5:7b"
     save_model_profile(tmp_path, "Development")
     assert OllamaSettings.for_profile(selected_model_profile(tmp_path)).model == "llama3.2:1b"
 

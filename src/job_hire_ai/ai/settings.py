@@ -7,7 +7,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from job_hire_ai.settings import ROOT
 
-MODEL_PROFILES = {"Development": "llama3.2:1b", "Evaluation": "llama3.2:3b"}
+MODEL_PROFILES = {
+    "Development": "llama3.2:1b",
+    "Evaluation": "llama3.2:3b",
+    "Detailed analysis": "qwen2.5:7b",
+}
 
 
 def selected_model_profile(directory: Path) -> str | None:

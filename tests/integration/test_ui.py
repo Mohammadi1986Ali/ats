@@ -439,6 +439,8 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     app.session_state.settings_workspace_tab = "Models"
     app.run()
     assert any(b.label == "Apply model profile" for b in app.button)
+    assert any("Detailed analysis" in option for widget in app.selectbox
+               if widget.label == "Model profile" for option in widget.options)
     assert not any(b.label == "Check Ollama connection" for b in app.button)
     app.sidebar.button(key="nav_troubleshooting").click().run()
     assert not app.exception
