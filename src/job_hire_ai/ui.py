@@ -1,4 +1,5 @@
 import io
+from base64 import b64encode
 from collections import defaultdict
 from html import escape
 
@@ -716,6 +717,22 @@ def _pdf_preview_toolbar(document_id, total, data, filename):
     return number
 
 
+def _pdf_page_preview(page):
+    # Glyph outlines preserve the PDF's typography at any screen size, without
+    # relying on installed browser fonts or enlarging a low-resolution bitmap.
+    try:
+        svg = page.get_svg_image(text_as_path=True)
+        if len(svg) <= 8_000_000:
+            return svg
+    except (RuntimeError, ValueError):
+        pass
+    # Bound the fallback for complex pages; a data URL avoids Streamlit's
+    # automatic 1460px image downsampling while retaining lossless PNG pixels.
+    scale = min(4, 3600 / max(page.rect.width, page.rect.height, 1))
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+    return "data:image/png;base64," + b64encode(pixmap.tobytes("png")).decode("ascii")
+
+
 def preview_cv(data, kind, document_id, *, filename=None):
     if kind == "pdf":
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
@@ -727,10 +744,10 @@ def preview_cv(data, kind, document_id, *, filename=None):
                 return
             number = _pdf_preview_toolbar(document_id, total, data, filename)
             page = pdf[number - 1]
-            scale = min(1.5, 1400 / max(page.rect.width, page.rect.height, 1))
-            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
             with st.container(border=True, key=f"cv_preview_sheet_{document_id}"):
-                st.image(pixmap.tobytes("png"))
+                st.image(
+                    _pdf_page_preview(page), width="stretch", alt=f"CV page {number} of {total}",
+                )
     else:
         if filename is not None:
             _preview_download(data, filename, "docx", document_id)
