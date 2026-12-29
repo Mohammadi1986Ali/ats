@@ -12,7 +12,8 @@ from job_hire_ai.errors import ATSError
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 from job_hire_ai.services.vacancy_service import validate_job_criteria
 
-PRIORITIES = {"Required": "REQUIRED", "Preferred": "PREFERRED", "Choose priority": "UNCLEAR"}
+DEFAULT_PRIORITY = "Required"
+PRIORITIES = {"Required": "REQUIRED", "Preferred": "PREFERRED"}
 PRIORITY_LABELS = {value: name for name, value in PRIORITIES.items()}
 COLUMNS = ("Requirement", "Priority", "Weight (%)", "Quote from job description")
 
@@ -37,7 +38,8 @@ def clear_form_widgets(prefix):
 
 def _criterion_record(row):
     return dict(zip(COLUMNS, (
-        row.name, PRIORITY_LABELS[row.requirement_type], row.weight, row.source_excerpt,
+        row.name, PRIORITY_LABELS.get(row.requirement_type, DEFAULT_PRIORITY),
+        row.weight, row.source_excerpt,
     ), strict=True))
 
 
@@ -48,7 +50,7 @@ def _form_criteria(records, metadata):
         quote = (entry.get("Quote from job description") or "").strip()
         priority = entry.get("Priority")
         weight = entry.get("Weight (%)")
-        if not (name or quote or priority or weight is not None):
+        if not (name or quote or weight is not None):
             continue
         prior = metadata.get(name.casefold(), {})
         category = Category.TECHNICAL_SKILLS if technology_matches(name) else Category.OTHER
@@ -56,7 +58,7 @@ def _form_criteria(records, metadata):
             name=name,
             category=prior.get("category", category),
             description=prior.get("description", name),
-            requirement_type=PRIORITIES.get(priority, "UNCLEAR"),
+            requirement_type=PRIORITIES.get(priority or DEFAULT_PRIORITY, "UNCLEAR"),
             source_excerpt=quote,
             weight=weight,
             display_order=order,
@@ -106,14 +108,21 @@ def job_criteria_editor(ats, prefix, description, state, approved=None):
     if replace:
         _replace_suggestions(ats, prefix, description.strip(), state)
 
+    # Older saved forms may contain the former priority placeholder. Default it
+    # in the editor without changing any published criteria or the extraction rules.
     frame = pd.DataFrame(state["rows"], columns=COLUMNS)
+    frame["Priority"] = frame["Priority"].map(
+        lambda priority: priority if priority in PRIORITIES else DEFAULT_PRIORITY,
+    ).astype("string")
     frame["Weight (%)"] = pd.to_numeric(frame["Weight (%)"], errors="coerce").astype("Int64")
     edited = st.data_editor(
         frame, hide_index=True, num_rows="dynamic", width="stretch",
         key=f"{prefix}_criteria_{state.get('generation', 0)}",
         column_config={
             "Requirement": st.column_config.TextColumn(required=True, max_chars=200),
-            "Priority": st.column_config.SelectboxColumn(options=list(PRIORITIES), required=True),
+            "Priority": st.column_config.SelectboxColumn(
+                options=list(PRIORITIES), required=True, default=DEFAULT_PRIORITY,
+            ),
             "Weight (%)": st.column_config.NumberColumn(min_value=0, max_value=100, step=1),
             "Quote from job description": st.column_config.TextColumn(max_chars=3000),
         },

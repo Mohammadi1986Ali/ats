@@ -114,6 +114,75 @@ def test_create_and_edit_vacancy_ui(ats, monkeypatch):
     assert ats.vacancies.list()[0].status == "Active"
 
 
+
+def test_form_defaults_unspecified_priority_and_preserves_preferred(ats, monkeypatch):
+    description = "Collaboration Talkative. Preferred: Java."
+    suggestions = [
+        CriterionInput(
+            name="Talkative", category="Other job-specific requirements", description="Talkative",
+            requirement_type="UNCLEAR", weight=50, source_excerpt="Collaboration Talkative",
+            display_order=1,
+        ),
+        CriterionInput(
+            name="Java", category="Technical skills", description="Java",
+            requirement_type="PREFERRED", weight=50, source_excerpt="Preferred: Java",
+            display_order=2,
+        ),
+    ]
+    monkeypatch.setattr(
+        "job_hire_ai.ai.job_analysis.JobAnalysisService.suggest_for_form",
+        lambda *_: suggestions,
+    )
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    app.text_input(key="new_t").input("Team member")
+    app.text_area(key="new_desc").input(description).run()
+    app.button(key="new_suggest").click().run()
+    assert app.data_editor[0].value["Priority"].tolist() == ["Required", "Preferred"]
+    assert app.button(key="new_publish").disabled
+    next(box for box in app.checkbox if box.label.startswith("I confirm")).check().run()
+    app.button(key="new_publish").click().run()
+    vacancy, = ats.vacancies.list()
+    approved, = ats.criteria.history(vacancy.id)
+    assert {row.name: row.requirement_type for row in approved.criteria} == {
+        "Talkative": "REQUIRED", "Java": "PREFERRED",
+    }
+
+
+def test_manually_added_criterion_defaults_to_required(ats):
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    app.text_input(key="new_t").input("Java Developer")
+    app.text_area(key="new_desc").input("Develop Java applications.").run()
+    app.session_state["new_criteria_0"] = {
+        "edited_rows": {}, "deleted_rows": [], "added_rows": [{
+            "Requirement": "Java", "Weight (%)": 100,
+            "Quote from job description": "Java applications",
+        }],
+    }
+    app.run()
+    assert not app.exception
+    next(box for box in app.checkbox if box.label.startswith("I confirm")).check().run()
+    app.button(key="new_publish").click().run()
+    vacancy, = ats.vacancies.list()
+    approved, = ats.criteria.history(vacancy.id)
+    assert approved.criteria[0].requirement_type == "REQUIRED"
+
+
+def test_saved_legacy_form_priority_placeholder_defaults_to_required(ats):
+    ats.vacancies.save_form({
+        "title": "Team member", "department": "", "description": "Collaboration Talkative",
+        "rows": [{"Requirement": "Talkative", "Priority": "Choose priority", "Weight (%)": 100,
+                  "Quote from job description": "Collaboration Talkative"}],
+        "metadata": {}, "rows_initialized": True,
+    })
+    app = page(ats, "jobs")
+    app.button(key="jobs_create").click().run()
+    assert app.data_editor[0].value["Priority"].tolist() == ["Required"]
+    assert app.button(key="new_publish").disabled
+    next(box for box in app.checkbox if box.label.startswith("I confirm")).check().run()
+    assert not app.button(key="new_publish").disabled
+
 def test_extraction_failure_keeps_unpublished_form(ats, monkeypatch):
     def fail_setup(*_args):
         raise ATSError("Model offline.")
