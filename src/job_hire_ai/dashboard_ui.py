@@ -110,42 +110,20 @@ def render_job_details(ats, job, *, source):
             else "jobs_back", type="tertiary",
             on_click=open_job_page, args=(source,),
         )
-        with st.container(
-            key="ats_job_detail_titlebar", horizontal=True,
-            vertical_alignment="center", gap="small",
-        ):
-            with st.container(key="ats_job_detail_title", gap="xxsmall"):
-                st.title(_literal_markdown(job.title), anchor=False)
-                st.html(
-                    '<div class="ats-job-detail-meta">'
-                    + job_status_badge(job.status)
-                    + '<span class="ats-job-meta">'
-                    f'Job {job.id} · Created {job.created_at:%b %d, %Y}</span></div>'
-                )
-            with st.container(
-                key="ats_job_detail_actions", horizontal=True, gap="small",
-                horizontal_alignment="right", vertical_alignment="center", width="content",
-            ):
-                st.button(
-                    "Edit Job", icon=":material/edit:", key=f"configure_{job.id}",
-                    on_click=open_job_editor, args=(job.id, source),
-                )
-                if job.status == "Active":
-                    if st.button(
-                        "Upload CVs", icon=":material/upload_file:", type="primary",
-                        key=f"upload_{job.id}",
-                    ):
-                        open_cv_upload(ats, job)
-                else:
-                    st.button(
-                        "View CVs", icon=":material/folder_open:", type="primary",
-                        key=f"upload_{job.id}",
-                        on_click=open_job_page, args=("Applicants", job.id),
-                    )
+        with st.container(key="ats_job_detail_title", gap="xxsmall"):
+            st.title(_literal_markdown(job.title), anchor=False)
+            st.html(
+                '<div class="ats-job-detail-meta">'
+                + job_status_badge(job.status)
+                + '<span class="ats-job-meta">'
+                f'Job {job.id} · Created {job.created_at:%b %d, %Y}</span></div>'
+            )
     if st.session_state.pop(f"job_updated_{job.id}", False):
         st.success("Job updated.")
     with st.container(key="ats_job_workspace"):
-        _job_details(ats, job)
+        _job_details(ats, job, source=source)
+    if st.session_state.pop(f"open_job_upload_{job.id}", False):
+        open_cv_upload(ats, job)
     _scroll_job_to_top()
 
 
@@ -396,7 +374,7 @@ def _jobs_table(jobs, summaries, criteria_ready):
 
 
 @st.fragment(run_every="4s")
-def _job_details(ats, job):
+def _job_details(ats, job, *, source):
     _, items = ats.pipeline.overview(job.id)
     scores = ats.candidate_scoring.list_for_vacancy(job.id)
     configs = ats.criteria.history(job.id)
@@ -410,6 +388,32 @@ def _job_details(ats, job):
     summary = _summary(results)
     candidates_label = f"Candidates ({len(results)})"
     tabs_key = f"ats_job_tabs_{job.id}"
+    with st.container(
+        key="ats_job_detail_summary", horizontal=True, vertical_alignment="center", gap="small",
+    ):
+        with st.container(border=True, key="ats_detail_progress"):
+            _pipeline_chart(items, results)
+        with st.container(
+            key="ats_job_detail_actions", horizontal=True, gap="small",
+            horizontal_alignment="right", vertical_alignment="center", width="content",
+        ):
+            if st.button("Edit Job", icon=":material/edit:", key=f"configure_{job.id}"):
+                open_job_editor(job.id, source)
+                st.rerun()
+            if job.status == "Active":
+                if st.button(
+                    "Upload CVs", icon=":material/upload_file:", type="primary",
+                    key=f"upload_{job.id}",
+                ):
+                    # Open the dialog outside the periodically refreshed fragment.
+                    st.session_state[f"open_job_upload_{job.id}"] = True
+                    st.rerun()
+            elif st.button(
+                "View CVs", icon=":material/folder_open:", type="primary",
+                key=f"upload_{job.id}",
+            ):
+                open_job_page("Applicants", job.id)
+                st.rerun()
     if approved is None and st.session_state.get(tabs_key) != "JD Requirements":
         with st.container(key="ats_scoring_alert"):
             message, action = st.columns([4, 1], vertical_alignment="center")
@@ -424,8 +428,6 @@ def _job_details(ats, job):
             if action.button("Review criteria", key=f"review_job_criteria_{job.id}"):
                 st.session_state[tabs_key] = "JD Requirements"
                 st.rerun()
-    with st.container(border=True, key="ats_detail_progress"):
-        _pipeline_chart(items, results)
     candidates, jd, analytics = st.tabs(
         [candidates_label, "JD Requirements", "Analytics"],
         key=f"ats_job_tabs_{job.id}", on_change="rerun",

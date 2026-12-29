@@ -1041,21 +1041,34 @@ button [data-testid="stMarkdownContainer"] p {
 .st-key-ats_job_detail_title [data-testid="stHeading"] [data-testid="stMarkdownContainer"] {
     margin-block-end: 0;
 }
-.st-key-ats_job_workspace .st-key-ats_detail_progress { max-width: 46rem; }
 .stApp .stMainBlockContainer .st-key-ats_job_detail_header [data-testid="stHeading"] h1 {
     padding-block: 0;
     font-family: inherit;
     font-weight: 400;
     overflow-wrap: anywhere;
 }
-.st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_title) {
-    flex: 1 1 19rem;
+/* Use the whole row: processing card on the left, actions vertically centered on the right. */
+.st-key-ats_job_detail_summary { container: ats-job-detail-summary / inline-size; }
+.st-key-ats_job_detail_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_detail_progress) {
+    flex: 1 1 26rem;
     min-width: 0;
+    max-width: none;
 }
-.st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_actions) {
+.st-key-ats_job_detail_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_actions) {
     flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
 }
-.st-key-ats_job_detail_actions button { white-space: nowrap; }
+.st-key-ats_job_detail_actions button { min-height: 2.5rem; white-space: nowrap; }
+@container ats-job-detail-summary (max-width: 44rem) {
+    .st-key-ats_job_detail_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_detail_progress) {
+        flex-basis: 100%;
+    }
+    .st-key-ats_job_detail_summary > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_actions) {
+        flex: 1 1 100%;
+    }
+    .st-key-ats_job_detail_actions { justify-content: flex-start; }
+}
 .ats-job-detail-meta {
     display: flex;
     flex-wrap: wrap;
@@ -1106,9 +1119,6 @@ button [data-testid="stMarkdownContainer"] p {
     overflow-wrap: anywhere;
 }
 @media (max-width: 640px) {
-    .st-key-ats_job_detail_titlebar > [data-testid="stLayoutWrapper"]:has(.st-key-ats_job_detail_title) {
-        flex-basis: 100%;
-    }
     .st-key-ats_job_workspace .ats-pipeline-overview { flex-basis: 100%; }
     .st-key-ats_job_workspace .ats-pipeline-chart ul { flex-basis: 9rem; }
 }
