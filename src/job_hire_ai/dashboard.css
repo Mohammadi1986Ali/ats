@@ -254,9 +254,10 @@ div[data-testid="stMetric"] {
 
 /* Keep the same title scale on every ATS page; section headings remain secondary. */
 .stApp .stMainBlockContainer [data-testid="stHeading"] h1 {
+    font-family: inherit;
     font-size: clamp(1.55rem, 2.45vw, 1.95rem);
     line-height: 1.18;
-    font-weight: 500;
+    font-weight: 400;
 }
 
 .stApp .stMainBlockContainer [data-testid="stHeading"] h2 {
@@ -1638,10 +1639,43 @@ button [data-testid="stMarkdownContainer"] p {
     min-height: 2rem;
     padding: .22rem .5rem;
 }
-:is(.st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination) [data-testid="stCaptionContainer"] p {
+.st-key-ats_applicants_pagination [data-testid="stCaptionContainer"] p {
     font-size: .74rem;
     font-variant-numeric: tabular-nums;
 }
+/* The Jobs directory footer follows the Dashboard footer's caption typography. */
+.st-key-ats_jobs_pagination [data-testid="stCaptionContainer"] p {
+    font-family: inherit;
+    font-size: .875rem;
+    line-height: 1.6;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Use the same regular-weight typography in New job and Edit job forms.
+   The form section title follows the Dashboard's Jobs section heading. */
+.stApp .stMainBlockContainer :is(.st-key-create_vacancy, .st-key-ats_edit_job_form)
+[data-testid="stHeading"] :is(h2, h3) {
+    font-family: inherit;
+    font-size: 1.35rem;
+    line-height: 1.2;
+    font-weight: 400;
+}
+:is(.st-key-create_vacancy, .st-key-ats_edit_job_form, .st-key-ats_job_workspace_header)
+:is([data-testid="stWidgetLabel"] p, button [data-testid="stMarkdownContainer"] p,
+    [data-testid="stCaptionContainer"] p, [data-testid="stFileUploaderDropzoneInstructions"] p) {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.6;
+}
+:is(.st-key-create_vacancy, .st-key-ats_edit_job_form) :is(input, textarea) {
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.6;
+}
+
 /* Keep the icon buttons' text available to assistive technology. */
 :is([class*="st-key-ats_application_actions_"], [class*="st-key-ats_job_actions_"]) button {
     position: relative;
