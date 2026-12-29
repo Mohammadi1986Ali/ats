@@ -635,12 +635,13 @@ def _result_detail(ats, row, item, score):
             else:
                 if row["Status"] != "Scored":
                     st.caption(row["Stage"])
+                source_blocks = _evidence_source_blocks(ats, score)
                 if review is None:
-                    _matches(score)
+                    _matches(score, source_blocks)
                 else:
                     _reviewed_matches(review, document_id)
                     with st.expander("Original automated evidence (before HR review)"):
-                        _matches(score)
+                        _matches(score, source_blocks)
     if extracted.open:
         with extracted:
             profiles = ats.profiles.list(document_id=document_id)
@@ -726,6 +727,15 @@ def _requirement_block(name, weight, status, earned, *, details):
     )
 
 
+def _evidence_source_blocks(ats, score):
+    # Use the source of the scored profile, not a separately extracted or newer CV.
+    try:
+        source = ats.profiles.source(score.profile_id)
+    except ATSError:
+        return {}
+    return {segment.reference: segment.text for segment in source.segments}
+
+
 def _cutoff_excerpt(text):
     # A comma or a dangling connector usually marks a line that was cut off,
     # not a complete quote. Do not invent a continuation.
@@ -734,12 +744,47 @@ def _cutoff_excerpt(text):
     ))
 
 
-def _preview_quote_indices(excerpts):
+_EXCERPT_BULLET = re.compile(r"^(?:[•·▪◦*]|[-–—]\s|\d+[.)]\s)")
+
+
+def _starts_mid_excerpt(text):
+    # Lowercase continuations (not bullet points or mixed-case technology names).
+    return len(text.split()) >= 3 and bool(re.match(r"^[a-z][a-z-]+\b", text))
+
+
+def _excerpt_boundaries(text, source_text=None):
+    """Display omitted-context markers only; never change the recorded quotation."""
+    leading, trailing = _starts_mid_excerpt(text), _cutoff_excerpt(text)
+    if not source_text:
+        return leading, trailing
+    # Match the exact words even when the PDF extractor inserted line breaks.
+    matches = list(re.finditer(r"\s+".join(map(re.escape, text.split())), source_text))
+    if len(matches) != 1:
+        return leading, trailing
+    start, end = matches[0].span()
+    before, after = source_text[:start], source_text[end:]
+    previous, following = before.rstrip(), after.lstrip()
+    if previous and not _EXCERPT_BULLET.match(text):
+        same_line = "\n" not in before[len(previous):]
+        if not previous.endswith((".", "!", "?", ":", ";")) and (same_line or leading):
+            leading = True
+    if following and not text.endswith((".", "!", "?", "…")):
+        same_line = "\n" not in after[:len(after) - len(following)]
+        if not _EXCERPT_BULLET.match(following) and (
+            same_line or _starts_mid_excerpt(following) or following[0].islower()
+        ):
+            trailing = True
+    return leading, trailing
+
+
+def _preview_quote_indices(excerpts, boundaries=None):
     def rank(index):
         text = excerpts[index]
         words = len(text.split())
         return (
-            _cutoff_excerpt(text) or (len(text) > 2 and text[0].islower() and "." in text),
+            any(boundaries[index]) if boundaries is not None else (
+                _cutoff_excerpt(text) or _starts_mid_excerpt(text)
+            ),
             not 6 <= words <= 45,
             not text.endswith((".", "!", "?")) and ":" not in text,
         )
@@ -757,18 +802,24 @@ def _preview_quote_indices(excerpts):
     return preview
 
 
-def _quote_list(quotes):
-    excerpts, rows = [], []
+def _quote_list(quotes, source_blocks=None):
+    excerpts, boundaries, rows = [], [], []
+    source_blocks = source_blocks or {}
     for quote in quotes:
         # Reflow extracted line breaks without replacing words in the source.
         text = " ".join(quote["source_excerpt"].split())
         if not text:
             continue
         excerpts.append(text)
-        if _cutoff_excerpt(text):
-            shown = f'{escape(text.rstrip(",;:"))}<span aria-label="excerpt continues">…</span>'
-        else:
-            shown = escape(text)
+        leading, trailing = _excerpt_boundaries(
+            text, source_blocks.get(quote.get("source_reference")),
+        )
+        boundaries.append((leading, trailing))
+        shown = escape(text.rstrip(",;:") if trailing else text)
+        if leading and not text.startswith(("…", "...")):
+            shown = f'<span aria-label="preceding context omitted">…</span> {shown}'
+        if trailing and not text.endswith(("…", "...")):
+            shown += '<span aria-label="excerpt continues">…</span>'
         reference = (
             f'CV page {quote["page_number"]}' if quote.get("page_number")
             else quote.get("source_reference") or "Original CV"
@@ -784,7 +835,7 @@ def _quote_list(quotes):
         return '<p class="ats-no-evidence">No CV excerpt available.</p>'
     if len(rows) == 1:
         return list_html(rows)
-    preview = _preview_quote_indices(excerpts)
+    preview = _preview_quote_indices(excerpts, boundaries)
     visible = list_html(rows[index] for index in preview)
     count = len(rows) - len(preview)
     if not count:
@@ -799,7 +850,7 @@ def _quote_list(quotes):
     )
 
 
-def _matches(score):
+def _matches(score, source_blocks=None):
     blocks = [
         _requirement_block(
             finding["name"], finding["weight"], finding["evidence_status"],
@@ -807,7 +858,7 @@ def _matches(score):
             details=(
                 '<div class="ats-evidence-row ats-quote-evidence">'
                 '<dt class="ats-source-label">Source excerpts</dt>'
-                f'<dd>{_quote_list(finding["evidence"])}</dd></div>',
+                f'<dd>{_quote_list(finding["evidence"], source_blocks)}</dd></div>',
             ),
         )
         for finding in _select_match_findings(

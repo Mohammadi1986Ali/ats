@@ -87,3 +87,38 @@ def test_match_filter_prioritizes_unverified_and_keeps_absent_evidence_distinct(
     assert "ats-requirement-unverified" in _requirement_block(
         "Docker", 20, "REVIEW_REQUIRED", 0, details=(),
     )
+
+
+def test_excerpt_markers_use_original_sentence_context_without_changing_quotes():
+    source = {
+        "pdf:p1:block1": (
+            "Built applications for high-demand environments. Solid foundation in Java SE/EE, "
+            "object-oriented programming, and automated testing."
+        ),
+        "pdf:p1:block2": (
+            "As a Java Developer, I was responsible for maintaining Core Banking\n"
+            "solutions aligned with business needs, leveraging Java SE/EE technologies."
+        ),
+        "pdf:p1:block3": "Senior Java Developer\n• Tech Stack: Java, Kafka\n• Cloud: Docker",
+    }
+    quotes = [
+        {"source_excerpt": "high-demand environments. Solid foundation in Java SE/EE, "
+         "object-oriented programming,", "source_reference": "pdf:p1:block1", "page_number": 1},
+        {"source_excerpt": "As a Java Developer, I was responsible for maintaining Core Banking",
+         "source_reference": "pdf:p1:block2", "page_number": 1},
+        {"source_excerpt": "solutions aligned with business needs, leveraging Java SE/EE "
+         "technologies.", "source_reference": "pdf:p1:block2", "page_number": 1},
+        {"source_excerpt": "Senior Java Developer", "source_reference": "pdf:p1:block3",
+         "page_number": 1},
+        {"source_excerpt": "• Tech Stack: Java, Kafka", "source_reference": "pdf:p1:block3",
+         "page_number": 1},
+    ]
+    html = _quote_list(quotes, source)
+    assert 'preceding context omitted">…</span> high-demand environments.' in html
+    assert 'programming<span aria-label="excerpt continues">…</span>' in html
+    assert 'Core Banking<span aria-label="excerpt continues">…</span>' in html
+    assert 'preceding context omitted">…</span> solutions aligned' in html
+    assert 'technologies.</blockquote>' in html
+    assert '<blockquote>Senior Java Developer</blockquote>' in html
+    assert '<blockquote>• Tech Stack: Java, Kafka</blockquote>' in html
+    assert quotes[0]["source_excerpt"].endswith("programming,")
