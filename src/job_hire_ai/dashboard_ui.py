@@ -188,7 +188,7 @@ def _overview(ats, jobs):
         ):
             st.button("Refresh", icon=":material/refresh:", key="dashboard_refresh")
             st.button(
-                "New job", icon=":material/add:", type="primary",
+                "New Job", icon=":material/add:", type="primary",
                 on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
             )
 

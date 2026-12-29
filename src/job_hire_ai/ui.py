@@ -129,7 +129,7 @@ def jobs(ats):
     if st.session_state.get("show_create_vacancy"):
         with st.container(key="ats_job_workspace_header"):
             heading, actions = st.columns([3, 2], vertical_alignment="center")
-            heading.title("New job")
+            heading.title("New Job")
             actions.button(
                 "All jobs", icon=":material/arrow_back:", key="jobs_back",
                 on_click=open_job_page, args=("Jobs",),
@@ -140,11 +140,11 @@ def jobs(ats):
     heading, action = st.columns([4, 1], vertical_alignment="center")
     heading.title("Jobs")
     action.button(
-        "New job", icon=":material/add:", type="primary", width="stretch",
+        "New Job", icon=":material/add:", type="primary", width="stretch",
         key="jobs_create", on_click=open_job_page, args=("Jobs",), kwargs={"create": True},
     )
     if not vacancies:
-        st.info("No jobs yet. Select New job to add one.")
+        st.info("No jobs yet. Select New Job to add one.")
         return
 
     archived = sum(job.status == "Archived" for job in vacancies)

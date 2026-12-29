@@ -56,7 +56,7 @@ def test_empty_dashboard_ui(ats):
         for element in app.get("html")
     )
     assert any("Create a job" in info.value for info in app.info)
-    assert any(button.label == "New job" for button in app.button)
+    assert any(button.label == "New Job" for button in app.button)
 
 
 def _suggest_job_criterion(monkeypatch, name, quote, weight=100, priority="REQUIRED"):
@@ -74,7 +74,7 @@ def test_create_and_edit_vacancy_ui(ats, monkeypatch):
     _suggest_job_criterion(monkeypatch, "Java", "Java applications")
     app = page(ats, "jobs")
     app.button(key="jobs_create").click().run()
-    assert [heading.value for heading in app.title] == ["New job"]
+    assert [heading.value for heading in app.title] == ["New Job"]
     assert app.button(key="new_publish").disabled
     app.text_input(key="new_t").input("Senior Java Developer")
     app.text_input(key="new_d").input("Engineering")

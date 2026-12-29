@@ -28,7 +28,7 @@ and the Dashboard reads each CV's processing status from the database. Keep `.en
 
 ## Create or edit a job
 
-In **Jobs → New job**, enter the description and suggest or add scoring criteria.
+In **Jobs → New Job**, enter the description and suggest or add scoring criteria.
 Confirm at least one valid criterion, with weights totaling 100%, to create the job.
 **Save draft** keeps an incomplete form out of the jobs list. When editing a job,
 changes that invalidate the current criteria stay unpublished until replacement
