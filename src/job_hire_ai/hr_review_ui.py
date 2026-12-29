@@ -1,14 +1,11 @@
 """Source-grounded CV review; scores document evidence, not hiring decisions."""
-from collections import Counter
+from collections import defaultdict
 from html import escape
 
-import pandas as pd
 import streamlit as st
 
-from job_hire_ai.cv_summary import cv_summary_html, cv_summary_warnings
-from job_hire_ai.dashboard_view import EVIDENCE_LABELS
-from job_hire_ai.errors import ATSError
-from job_hire_ai.services.candidate_scoring_service import as_assessment
+from job_hire_ai.dashboard_ui import _candidate_workspace
+from job_hire_ai.dashboard_view import EVIDENCE_LABELS, candidate_results
 from job_hire_ai.services.llama_scoring_service import score_band
 
 
@@ -195,179 +192,32 @@ def _scoring_evidence(document_id, findings):
 
 
 def candidate_review(ats, job, *, vacancies=None):
-    scope = job.id if job else "all"
+    """Use exactly the same score and CV viewer as the job's Candidates tab."""
+    scope = f"review_{job.id if job else 'all'}"
     _, all_items = ats.pipeline.overview(job.id if job else None)
     if not all_items:
-        st.info("No uploaded CVs for this job.")
+        st.info("No uploaded CVs for this job." if job else "No uploaded CVs yet.")
         return
-    search_box, cv_box = st.columns([1, 2], vertical_alignment="center")
-    search = search_box.text_input(
-        "Search CVs", key=f"hr_review_search_{scope}", placeholder="Search by filename or job…",
-    ).strip().casefold()
-    options = {
-        row["CV"]: row for row in all_items
-        if search in f'{row["Filename"]} {row["Job"]}'.casefold()
-    }
-    if not options:
-        st.info("No matching CVs.")
-        return
-    key = f"hr_review_cv_{scope}"
-    if st.session_state.get(key) not in options:
-        st.session_state[key] = next(iter(options))
-    labels = {
-        doc_id: row["Filename"] + (f' · {row["Job"]}' if scope == "all" else "")
-        for doc_id, row in options.items()
-    }
-    collisions = Counter(labels.values())
-    numbered = Counter()
-    for doc_id, label in labels.items():
-        if collisions[label] > 1:
-            numbered[label] += 1
-            labels[doc_id] = f"{label} · File {numbered[label]}"
-    selected = cv_box.selectbox(
-        "CV to review", list(options), key=key, format_func=labels.__getitem__,
-    )
-    if job is None:
-        job = (vacancies or {}).get(options[selected]["Job ID"])
-        if job is None:
-            st.info("This job is no longer available.")
-            return
-    snapshot = next((
-        score for score in ats.candidate_scoring.list_for_vacancy(job.id)
-        if score.document_id == selected
-    ), None)
-    outcome = as_assessment(snapshot) if snapshot else ats.llama_scoring.current(selected)
-    reviews = ats.hr_scores.current_for_evidence_scores([snapshot]) if snapshot else {}
-    item, = review_summary(
-        [options[selected]], {selected: outcome}, {selected: snapshot},
-        job.good_threshold, job.medium_threshold,
-    )
-    if reviewed := reviews.get(selected):
-        points = reviewed["score"]
-        item.update({
-            "Evidence score": points,
-            "Classification": score_band(
-                points, job.good_threshold, job.medium_threshold,
-            ),
-        })
-    with st.container(border=True, key="ats_hr_cv_overview"):
-        with st.container(key="ats_hr_cv_header"):
-            heading, download = st.columns([4, 1], vertical_alignment="center")
-            heading.html(
-                '<header class="ats-application-heading">'
-                f'<h3 class="ats-cv-title">{escape(item["Filename"])}</h3>'
-                f'<p>Job: {escape(job.title)}</p></header>'
-            )
-            with download:
-                try:
-                    filename, data, kind = ats.documents.download(selected)
-                    mime = (
-                        "application/pdf" if kind == "pdf"
-                        else "application/vnd.openxmlformats-officedocument."
-                        "wordprocessingml.document"
-                    )
-                    st.download_button(
-                        "Download CV", data=data, file_name=filename, on_click="ignore",
-                        mime=mime, key=f"hr_review_download_{selected}",
-                    )
-                except ATSError as exc:
-                    st.warning(f"Original CV unavailable: {exc}")
-        score = item["Evidence score"]
-        if score is None:
-            if job.id not in ats.criteria.current_approved_job_ids([job]):
-                st.warning("Scoring is paused until this job’s criteria are approved.")
-            elif item["Pipeline scoring"] == "FAILED":
-                st.warning("Scoring failed for this CV. Check CV Pipeline for its status.")
-            else:
-                st.caption("Not scored yet. Evidence will appear once scoring is complete.")
-        else:
-            source = "Reviewed by HR" if selected in reviews else "Calculated by ATS"
-            st.html(
-                '<dl class="ats-hr-score-line">'
-                '<div><dt>CV score</dt>'
-                f'<dd><span>{escape(str(score))}/100</span> <small>{source}</small></dd></div>'
-                '<div><dt>Classification</dt>'
-                f'<dd>{escape(item["Classification"])}</dd></div></dl>'
-            )
-    profiles = ats.profiles.list(document_id=selected)
-    if profiles:
-        profile = profiles[0]
-        with st.expander("CV Summary"):
-            payload = ats.profiles.effective(profile)
-            warnings = cv_summary_warnings(payload, profile.warnings or ())
-            st.html(cv_summary_html(payload, warnings))
-        current_assessment = outcome
-        if (
-            current_assessment is None or current_assessment.status != "COMPLETED"
-            or not current_assessment.breakdown
-            or current_assessment.profile_id != profile.id
-        ):
-            if item["Evidence score"] is not None:
-                st.info("Evidence review is not available for this score.")
-        else:
-            _scoring_evidence(selected, current_assessment.breakdown)
-    else:
-        st.info("Candidate profile is not available yet.")
-
-    score_history = []
-    if outcome is not None and outcome.status == "COMPLETED":
-        st.markdown("#### Update the reviewed score")
-        st.caption("Uses saved evidence reviews. The original automated score stays on record.")
-        try:
-            score_history = ats.hr_scores.history(selected)
-        except ATSError as exc:
-            st.warning(str(exc))
-        if score_history:
-            most_recent = score_history[0]
-            result = most_recent.corrected_value or {}
-            before = most_recent.original_value or {}
-            with st.container(key="ats_hr_reviewed_stats"):
-                left, right = st.columns(2)
-                left.metric("Original ATS score", f"{before.get('score', 0)}/100")
-                right.metric("HR-reviewed score", f"{result.get('score', 0)}/100")
-            st.caption(
-                f"Updated by {most_recent.reviewer} · {most_recent.created_at:%d %b %Y}"
-            )
-            if not ats.hr_scores.is_current(selected, most_recent):
-                st.warning(
-                    "This HR score is out of date. New evidence reviews or "
-                    "AI rescoring happened afterward. Recalculate before use."
-                )
-            else:
-                st.caption("Current for the latest saved HR evidence reviews.")
-            if result.get("breakdown"):
-                st.dataframe(
-                    pd.DataFrame(result["breakdown"]),
-                    hide_index=True, width="stretch",
-                    column_config={
-                        "criterion": st.column_config.TextColumn("JD requirement"),
-                        "AI status": st.column_config.TextColumn(width="small"),
-                        "HR status": st.column_config.TextColumn(width="small"),
-                        "weight": st.column_config.NumberColumn("Weight (%)", width="small"),
-                    },
-                )
-            with st.expander(f"Previous HR score calculations ({len(score_history)})"):
-                for snapshot in score_history:
-                    value = snapshot.corrected_value or {}
-                    st.write(
-                        f"{snapshot.created_at} · {snapshot.reviewer} · "
-                        f"Score {value.get('score', '?')}/100"
-                    )
-                    st.caption(snapshot.note)
-        else:
-            st.info("No HR-reviewed score has been recorded for this CV.")
-        with st.form(f"hr_recalculate_{selected}"):
-            reviewer = st.text_input("Reviewer name *", key=f"hr_score_reviewer_{selected}")
-            reason = st.text_area(
-                "Reason for recalculation *", key=f"hr_score_note_{selected}"
-            )
-            submitted = st.form_submit_button(
-                "Recalculate using HR evidence reviews", type="primary"
-            )
-        if submitted:
-            try:
-                ats.hr_scores.calculate(selected, reviewer, reason)
-                st.success("HR-reviewed score calculation saved.")
-                st.rerun()
-            except ATSError as exc:
-                st.error(str(exc))
+    job_map = {job.id: job} if job else (vacancies or {v.id: v for v in ats.vacancies.list()})
+    by_job = defaultdict(list)
+    for item in all_items:
+        by_job[item["Job ID"]].append(item)
+    current_jobs = [job_map[job_id] for job_id in by_job if job_id in job_map]
+    ready = ats.criteria.current_approved_job_ids(current_jobs)
+    scores = ats.candidate_scoring.list_for_vacancies(by_job)
+    reviewed = ats.hr_scores.current_for_evidence_scores(scores)
+    by_score_job = defaultdict(list)
+    for score in scores:
+        by_score_job[score.vacancy_id].append(score)
+    results, snapshots = [], {}
+    for vacancy in current_jobs:
+        rows, saved = candidate_results(
+            vacancy, by_job[vacancy.id], by_score_job[vacancy.id], vacancy.id in ready,
+            reviewed=reviewed,
+        )
+        for row in rows:
+            row["Job"] = vacancy.title
+        results.extend(rows)
+        snapshots.update(saved)
+    with st.container(key="ats_review_workspace", gap="small"):
+        _candidate_workspace(ats, job, results, all_items, snapshots, scope=scope)

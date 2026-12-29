@@ -238,17 +238,18 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
                 assert not ui.exception
                 assert any("Reading CV" == row.value for row in ui.markdown)
             else:
-                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
+                ui.radio(key=f"ats_cv_radio_review_{job.id}").set_value(document_id).run()
                 assert not ui.exception
                 score, = [
-                    w.value for w in ui.get("html") if 'class="ats-hr-score-line"' in w.value
+                    w.value for w in ui.get("html") if 'class="ats-cv-stats"' in w.value
                 ]
-                assert "<span>0/100</span> <small>Reviewed by HR</small>" in score
+                assert "<strong>0 / 100</strong><small>Reviewed by HR</small>" in score
                 assert not any(m.label in {"Points to review", "Still needs review"}
                                for m in ui.metric)
                 other = next(cv for cv in scores if cv != document_id)
-                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(other).run()
+                ui.radio(key=f"ats_cv_radio_review_{job.id}").set_value(other).run()
                 assert any("<small>Calculated by ATS</small>" in w.value for w in ui.get("html"))
-                ui.selectbox(key=f"hr_review_cv_{job.id}").set_value(document_id).run()
+                ui.radio(key=f"ats_cv_radio_review_{job.id}").set_value(document_id).run()
                 assert not ui.json
-                assert any(expander.label.startswith("Docker · 75%") for expander in ui.expander)
+                assert any("ats-reviewed-evidence" in w.value for w in ui.get("html"))
+                assert not any(w.label == "Update the reviewed score" for w in ui.markdown)

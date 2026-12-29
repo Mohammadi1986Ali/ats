@@ -82,6 +82,7 @@ def candidate_results(job, items, scores, criteria_ready, reviewed=None):
             "Application": item["Application"],
             "Status": state,
             "Stage": stage,
+            "Criteria ready": criteria_ready,
             "Score": effective_score,
             "HR review": review,
             "Verified requirements": " ".join(verified),
@@ -111,7 +112,7 @@ def filter_results(results, query, selection):
             row["Status"], cv_processing_label(row["Status"]), row["Classification"],
         })
         and any(query in str(row.get(field, "")).casefold() for field in (
-            "Filename", "CV ID", "Application", "Candidate name", "Verified requirements",
+            "Filename", "CV ID", "Application", "Candidate name", "Verified requirements", "Job",
         ))
     ]
 

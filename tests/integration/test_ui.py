@@ -490,13 +490,16 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     other_cv = items[0]["CV"]
     app.session_state.candidate_workspace_tab = "Review CVs"
     app.run()
-    app.selectbox(key="hr_review_cv_all").set_value(other_cv).run()
+    app.text_input(key="result_query_review_all").input("other-job").run()
+    app.radio(key="ats_cv_radio_review_all").set_value(other_cv).run()
     assert not app.exception
     assert app.selectbox(key="applicant_job_choice").value is None
-    assert app.selectbox(key="hr_review_cv_all").value == other_cv
+    assert app.radio(key="ats_cv_radio_review_all").value == other_cv
     assert not app.metric
-    assert any("Scoring is paused" in w.value for w in app.warning)
+    assert any("Scoring is paused" in w.value for w in app.caption)
     assert any("Job: Senior Java Developer" in w.value for w in app.get("html"))
+    app.session_state[f"ats_cv_tabs_{other_cv}"] = "Original CV"
+    app.run()
     assert [w.proto.label for w in app.get("download_button")] == ["Download CV"]
     app.session_state.candidate_workspace_tab = "Applications"
     app.run()
@@ -516,11 +519,12 @@ def test_applicants_keep_job_and_filters_and_open_exact_cv_for_review(
     document_id = next(item["CV"] for item in items if item["Filename"] == "sample-11.pdf")
     app.session_state.candidate_workspace_tab = "Review CVs"
     app.run()
-    app.selectbox(key=f"hr_review_cv_{extra.id}").set_value(document_id).run()
+    app.text_input(key=f"result_query_review_{extra.id}").input("sample-11").run()
+    app.radio(key=f"ats_cv_radio_review_{extra.id}").set_value(document_id).run()
     assert not app.exception
     assert app.session_state.candidate_workspace_tab == "Review CVs"
     assert app.selectbox(key="applicant_job_choice").value == extra.id
-    assert app.selectbox(key=f"hr_review_cv_{extra.id}").value == document_id
+    assert app.radio(key=f"ats_cv_radio_review_{extra.id}").value == document_id
     assert not app.json
     app.session_state.candidate_workspace_tab = "Applications"
     app.run()

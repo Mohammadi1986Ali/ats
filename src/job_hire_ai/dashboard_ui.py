@@ -510,22 +510,24 @@ def _candidates(ats, job, results, items, snapshots):
         _candidate_workspace(ats, job, results, items, snapshots)
 
 
-def _candidate_workspace(ats, job, results, items, snapshots):
+def _candidate_workspace(ats, job, results, items, snapshots, *, scope=None):
+    scope = scope if scope is not None else job.id
     with st.container(border=True, key="ats_candidate_table"):
         heading, search, filters = st.columns(
             [1.15, 1.6, 1], gap="small", vertical_alignment="center",
         )
         heading.html('<h4 class="ats-section-heading">Candidate CVs</h4>')
         query = search.text_input(
-            "Search candidates", placeholder="Search CVs…",
-            label_visibility="collapsed", key=f"result_query_{job.id}",
-            on_change=_set_state, args=(f"result_page_{job.id}", 1),
+            "Search candidates",
+            placeholder="Search CVs or jobs…" if job is None else "Search CVs…",
+            label_visibility="collapsed", key=f"result_query_{scope}",
+            on_change=_set_state, args=(f"result_page_{scope}", 1),
         )
         selection = filters.selectbox(
             "Candidate filter", RESULT_FILTERS, label_visibility="collapsed",
-            key=f"result_filter_{job.id}",
+            key=f"result_filter_{scope}",
             format_func=lambda value: STATUSES[value][1] if value in STATUSES else value,
-            on_change=_set_state, args=(f"result_page_{job.id}", 1),
+            on_change=_set_state, args=(f"result_page_{scope}", 1),
         )
         filtered = filter_results(results, query, selection)
         if not filtered:
@@ -533,13 +535,13 @@ def _candidate_workspace(ats, job, results, items, snapshots):
             return
         filtered.sort(key=_candidate_sort_key)
         page_count = (len(filtered) + PAGE_SIZE - 1) // PAGE_SIZE
-        page_key = f"result_page_{job.id}"
+        page_key = f"result_page_{scope}"
         page = min(st.session_state.get(page_key, 1), page_count)
         start = (page - 1) * PAGE_SIZE
         visible = filtered[start:start + PAGE_SIZE]
         by_id = {row["CV ID"]: row for row in visible}
-        selection_key = f"result_document_{job.id}"
-        radio_key = f"ats_cv_radio_{job.id}"
+        selection_key = f"result_document_{scope}"
+        radio_key = f"ats_cv_radio_{scope}"
         selected_id = st.session_state.get(selection_key)
         if selected_id not in by_id:
             selected_id = visible[0]["CV ID"]
@@ -573,12 +575,12 @@ def _candidate_workspace(ats, job, results, items, snapshots):
             previous, number, following = controls.columns([1, 1, 1])
             previous.button(
                 "", icon=":material/chevron_left:", help="Previous page", disabled=page == 1,
-                key=f"previous_{job.id}", on_click=_set_state, args=(page_key, page - 1),
+                key=f"previous_{scope}", on_click=_set_state, args=(page_key, page - 1),
             )
             number.caption(f"{page} / {page_count}")
             following.button(
                 "", icon=":material/chevron_right:", help="Next page", disabled=page == page_count,
-                key=f"next_{job.id}", on_click=_set_state, args=(page_key, page + 1),
+                key=f"next_{scope}", on_click=_set_state, args=(page_key, page + 1),
             )
     with st.container(border=True, key="ats_result_detail"):
         document_id = active["CV ID"]
@@ -590,7 +592,8 @@ def _candidate_caption(row):
     score = row["Score"]
     source = " · HR reviewed" if row["HR review"] is not None else ""
     caption = f"{score} / 100{source}" if score is not None else "Not scored"
-    return " · ".join(filter(None, (caption, row["Classification"], STATUSES[row["Status"]][1])))
+    return " · ".join(filter(None, (row.get("Job"), caption, row["Classification"],
+                                    STATUSES[row["Status"]][1])))
 
 
 def _remember_candidate(selection_key, radio_key):
@@ -607,7 +610,12 @@ def _dataframe(rows, **kwargs):
 
 def _result_detail(ats, row, item, score):
     document_id = row["CV ID"]
-    st.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
+    if row.get("Job"):
+        st.html('<header class="ats-application-heading">'
+                f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>'
+                f'<p>Job: {escape(row["Job"])}</p></header>')
+    else:
+        st.html(f'<h3 class="ats-cv-title">{escape(row["Filename"])}</h3>')
     score_label = f"{row['Score']} / 100" if row["Score"] is not None else "Not scored"
     review = row["HR review"]
     source = "Reviewed by HR" if review is not None else "Calculated by ATS"
@@ -634,6 +642,8 @@ def _result_detail(ats, row, item, score):
         with match:
             if score is None:
                 with st.container(key="ats_empty_match", gap="small"):
+                    if not row.get("Criteria ready", True):
+                        st.caption("Scoring is paused until this job’s criteria are approved.")
                     if row["Status"] != "Scored":
                         st.caption(row["Stage"])
                     st.info("Match details will appear after scoring.")

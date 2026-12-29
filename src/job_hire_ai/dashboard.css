@@ -660,7 +660,7 @@ div[data-testid="stMetric"] {
 .ats-cv-stats dt { font-size: .7rem; }
 .ats-cv-stats dd { margin: 0; font-size: .84rem; }
 
-.st-key-ats_job_workspace .ats-cv-score {
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-cv-score {
     gap: .55rem;
     flex-wrap: wrap;
     margin-inline-end: .25rem;
@@ -1126,14 +1126,14 @@ button [data-testid="stMarkdownContainer"] p {
     font-family: inherit;
     font-weight: 500;
 }
-.st-key-ats_job_workspace .ats-pill {
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-pill {
     font-family: inherit;
     font-weight: 400;
 }
-.st-key-ats_job_workspace .ats-cv-stats { padding: 0; }
-.st-key-ats_job_workspace .ats-cv-summary { gap: .55rem; }
-.st-key-ats_job_workspace .ats-cv-summary section { padding: .6rem .8rem; }
-.st-key-ats_job_workspace .ats-summary-skills li { font-size: .8rem; }
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-cv-stats { padding: 0; }
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-cv-summary { gap: .55rem; }
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-cv-summary section { padding: .6rem .8rem; }
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .ats-summary-skills li { font-size: .8rem; }
 .st-key-ats_job_workspace .ats-pipeline-chart { gap: .6rem 1rem; }
 .st-key-ats_job_workspace .ats-pipeline-overview { flex: 0 1 12rem; }
 .st-key-ats_job_workspace .ats-pipeline-chart .ats-svg-host {
@@ -1178,7 +1178,7 @@ button [data-testid="stMarkdownContainer"] p {
     scroll-margin-block-start: 4rem;
     gap: .55rem;
 }
-.st-key-ats_job_workspace .st-key-ats_result_detail .ats-cv-title {
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .st-key-ats_result_detail .ats-cv-title {
     font-family: inherit;
     font-size: 1rem;
     font-weight: 400;
@@ -1204,7 +1204,7 @@ button [data-testid="stMarkdownContainer"] p {
     font-weight: 400;
     line-height: 1.4;
 }
-.st-key-ats_job_workspace .st-key-ats_result_detail .ats-cv-score dd strong {
+:is(.st-key-ats_job_workspace, .st-key-ats_review_workspace) .st-key-ats_result_detail .ats-cv-score dd strong {
     font-size: .95rem;
     font-weight: 400;
     line-height: 1.4;

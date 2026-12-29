@@ -407,7 +407,7 @@ def select_applicant_job(ats):
         st.session_state[key] = None
     with st.container(width=480):
         job_id = st.selectbox(
-            "Job", [None, *vacancies], key=key,
+            "Job", [None, *vacancies], key=key, placeholder="All jobs",
             format_func=lambda value: _applicant_job_label(vacancies[value])
             if value is not None else "All jobs",
         )

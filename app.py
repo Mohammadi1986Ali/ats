@@ -85,7 +85,8 @@ def applicant_workspace(ats):
         return
     scope = job.id if job else "all"
     # Keep filters and selections when the other tab is active.
-    for prefix in ("applicant_search", "applicant_status", "hr_review_search", "hr_review_cv"):
+    for prefix in ("applicant_search", "applicant_status", "result_query_review",
+                   "result_filter_review", "ats_cv_radio_review"):
         key = f"{prefix}_{scope}"
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
