@@ -827,7 +827,7 @@ div[data-testid="stMetric"] {
 
 /* One grid for the Jobs directory headings and entries. */
 .st-key-ats_job_directory {
-    --job-directory-columns: minmax(0, 1fr) 6.3rem 5.3rem 12rem;
+    --job-directory-columns: minmax(0, 1fr) 6.3rem 5.3rem 5rem;
     container: ats-job-directory / inline-size;
     padding: 0;
     gap: 0;
@@ -878,33 +878,15 @@ div[data-testid="stMetric"] {
 :is(.job-directory-title, .job-directory-count) { font-weight: 400; }
 :is(.st-key-ats_job_directory, .st-key-ats_applicants_list) .job-directory-meta { font-size: .74rem; }
 
-.st-key-ats_job_directory [data-testid="stColumn"]:last-child [data-testid="stHorizontalBlock"] {
-    display: grid;
-    grid-template-columns: minmax(0, 6.6rem) minmax(0, 5rem);
-    gap: .35rem;
-}
-
 .st-key-ats_job_directory button {
     min-height: 2rem;
     padding: .22rem .4rem;
 }
-:is(.st-key-ats_job_directory, .st-key-ats_applicants_list, .st-key-ats_applicants_pagination)
+:is(.st-key-ats_job_directory, .st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination)
 button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
 }
-/* Keep the labeled View button compact in the Jobs directory. */
-.stApp [class*="st-key-jobs_view_"] button {
-    max-width: 5rem;
-    min-height: 2rem;
-    padding: .22rem .4rem;
-}
-.stApp [class*="st-key-jobs_view_"]
-button [data-testid="stMarkdownContainer"] p {
-    font-size: .83rem;
-    font-weight: 400;
-}
-
 @container ats-job-directory (max-width: 36rem) {
     .st-key-job_directory_header { display: none; }
     .st-key-ats_job_directory [class*="st-key-job_directory_row_"] {
@@ -1189,7 +1171,70 @@ button [data-testid="stMarkdownContainer"] p {
     }
 }
 
-.st-key-ats_result_detail { scroll-margin-block-start: 4rem; }
+/* Use the Dashboard's regular-weight, compact type in the CV detail card.
+   Keep the score, labels, badges, tabs and page controls visually consistent. */
+.st-key-ats_result_detail {
+    scroll-margin-block-start: 4rem;
+    gap: .55rem;
+}
+.st-key-ats_job_workspace .st-key-ats_result_detail .ats-cv-title {
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.4;
+    padding: 0;
+    margin: 0;
+}
+.st-key-ats_result_detail .ats-cv-stats {
+    gap: .45rem 1rem;
+    font-variant-numeric: tabular-nums;
+}
+.st-key-ats_result_detail .ats-cv-stats > div,
+.st-key-ats_result_detail .ats-cv-score dd {
+    align-items: center;
+    gap: .35rem;
+}
+.st-key-ats_result_detail .ats-cv-stats dt,
+.st-key-ats_result_detail .ats-cv-score small {
+    font-family: inherit;
+    font-size: .79rem;
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 400;
+    line-height: 1.4;
+}
+.st-key-ats_job_workspace .st-key-ats_result_detail .ats-cv-score dd strong {
+    font-size: .95rem;
+    font-weight: 400;
+    line-height: 1.4;
+}
+.st-key-ats_result_detail .ats-cv-stats .ats-pill {
+    font-family: inherit;
+    font-size: .83rem;
+    font-weight: 400;
+    line-height: 1.28;
+    border-radius: .28125rem;
+    padding: .08rem .3rem;
+}
+.stApp .st-key-ats_result_detail [data-testid="stTabs"] [role="tab"] {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+    min-height: 2.15rem;
+    padding: .25rem .55rem;
+}
+.st-key-ats_result_detail [class*="st-key-cv_preview_toolbar_"] button {
+    min-height: 2.15rem;
+    padding: .25rem .55rem;
+}
+[class*="st-key-cv_preview_toolbar_"] :is(button [data-testid="stMarkdownContainer"] p,
+    [data-testid="stMarkdownContainer"] p strong) {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
 
 .ats-svg-host { width: 100%; }
 .ats-chart .ats-svg-host { display: grid; justify-items: center; }
@@ -1589,11 +1634,11 @@ button [data-testid="stMarkdownContainer"] p {
 }
 .st-key-ats_applicants_header,
 [class*="st-key-ats_applicant_row_"] { padding: .3rem .8rem; }
-:is(.st-key-ats_applicants_list, .st-key-ats_applicants_pagination) button {
+:is(.st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination) button {
     min-height: 2rem;
     padding: .22rem .5rem;
 }
-.st-key-ats_applicants_pagination [data-testid="stCaptionContainer"] p {
+:is(.st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination) [data-testid="stCaptionContainer"] p {
     font-size: .74rem;
     font-variant-numeric: tabular-nums;
 }
@@ -1625,8 +1670,15 @@ button [data-testid="stMarkdownContainer"] p {
     mask: var(--ats-row-action-icon) center / contain no-repeat;
 }
 [class*="st-key-ats_job_actions_"] [class*="st-key-open_job_"] button,
+[class*="st-key-ats_job_actions_directory_"] [class*="st-key-jobs_view_"] button,
 [class*="st-key-ats_application_actions_"] [class*="st-key-view_application_"] button {
     --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%222.5%22/%3E%3C/svg%3E");
+}
+[class*="st-key-ats_job_actions_directory_active_"] [class*="st-key-jobs_status_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 4h16l1 4H3l1-4Zm0 4v12h16V8m-8 3v6m-3-3 3 3 3-3%22/%3E%3C/svg%3E");
+}
+[class*="st-key-ats_job_actions_directory_archived_"] [class*="st-key-jobs_status_"] button {
+    --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 4h16l1 4H3l1-4Zm0 4v12h16V8m-8 9v-6m-3 3 3-3 3 3%22/%3E%3C/svg%3E");
 }
 [class*="st-key-ats_application_actions_"] [class*="st-key-download_application_"] button {
     --ats-row-action-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.65%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4%22/%3E%3C/svg%3E");

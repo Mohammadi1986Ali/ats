@@ -258,6 +258,35 @@ def test_jobs_list_search_archive_and_view(ats, vacancy, pdf):
     assert not app.exception
 
 
+def test_jobs_directory_pagination_and_filter_reset(ats):
+    for number in range(12):
+        ats.vacancies.create(VacancyInput(title=f"Job {number:02}", description="Java."))
+    app = page(ats, "jobs")
+    def views():
+        return [button for button in app.button if button.label == "View"]
+
+    assert len(views()) == 10
+    assert app.button(key="jobs_prev").disabled
+    assert any("Showing 1–10 of 12 jobs" == item.value for item in app.caption)
+    app.button(key="jobs_next").click().run()
+    assert len(views()) == 2
+    assert app.button(key="jobs_next").disabled
+    assert any("Showing 11–12 of 12 jobs" == item.value for item in app.caption)
+    views()[0].click().run()
+    app.button(key="jobs_back").click().run()
+    assert len(views()) == 2
+    app.session_state["job_title_search"] = {"value": "JOB 01"}
+    app.run()
+    assert len(views()) == 1
+    assert not any(button.key == "jobs_next" for button in app.button)
+    assert any("Showing 1–1 of 1 jobs" == item.value for item in app.caption)
+    app.session_state["job_title_search"] = {"value": ""}
+    app.run()
+    assert len(views()) == 10
+    assert app.button(key="jobs_prev").disabled
+    assert not app.exception
+
+
 def test_jd_file_upload_uses_source_text_and_validates_encoding(ats, pdf, docx):
     assert uploaded_description(ats, "Manual JD", None) == "Manual JD"
     for name, data, expected in (

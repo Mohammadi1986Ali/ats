@@ -104,6 +104,9 @@ def _configure_jd_weighting(ats, vacancy_id, *, reextract=True):
         )
 
 
+JOBS_DIRECTORY_PER_PAGE = 10
+
+
 def jobs(ats):
     # Keep the list filters while its widgets are hidden on a job's detail page.
     for key in ("job_directory_status", "job_title_search"):
@@ -155,13 +158,23 @@ def jobs(ats):
     )
     with search:
         query = job_title_search("job_title_search")
-    visible = [
+    filtered = [
         job for job in vacancies
         if (status != "Archived" or job.status == status) and query in job.title.casefold()
     ]
-    if not visible:
+    page_key = "job_directory_page"
+    filters_key = "job_directory_filters"
+    if st.session_state.get(filters_key) != (status, query):
+        st.session_state[filters_key] = (status, query)
+        st.session_state[page_key] = 1
+    if not filtered:
         st.info("No jobs match your search." if query else "No archived jobs.")
         return
+    page_count = (len(filtered) + JOBS_DIRECTORY_PER_PAGE - 1) // JOBS_DIRECTORY_PER_PAGE
+    page = max(1, min(st.session_state.get(page_key, 1), page_count))
+    st.session_state[page_key] = page
+    start = (page - 1) * JOBS_DIRECTORY_PER_PAGE
+    visible = filtered[start:start + JOBS_DIRECTORY_PER_PAGE]
     counts = ats.applications.applicant_counts()
     criteria_ready = ats.criteria.current_approved_job_ids(
         job for job in visible if job.status == "Active"
@@ -190,19 +203,36 @@ def jobs(ats):
                     f'aria-label="{count} {count_label}">'
                     f'{count:,}</span>'
                 )
-                toggle, view = actions.columns(2, gap="small")
-                if toggle.button(
-                    "Archive" if active else "Reactivate", key=f"jobs_status_{job.id}",
-                    icon=":material/archive:" if active else ":material/unarchive:",
-                    help=f"{'Archive' if active else 'Reactivate'} {job.title}", type="tertiary",
+                with actions, st.container(
+                    key=f"ats_job_actions_directory_{'active' if active else 'archived'}_{job.id}",
+                    horizontal=True, gap="xxsmall", vertical_alignment="center", wrap=False,
                 ):
-                    _set_job_status(ats, job)
-                view.button(
-                    "View", icon=":material/arrow_forward:", key=f"jobs_view_{job.id}",
-                    help=f"View {job.title}",
-                    on_click=open_job_page, args=("Jobs", job.id), width="stretch",
-                )
-    st.caption(f"Showing {len(visible):,} of {len(vacancies):,} jobs")
+                    if st.button(
+                        "Archive" if active else "Reactivate", key=f"jobs_status_{job.id}",
+                        help=f"{'Archive' if active else 'Reactivate'} {job.title}",
+                        type="tertiary",
+                    ):
+                        _set_job_status(ats, job)
+                    st.button(
+                        "View", key=f"jobs_view_{job.id}", help=f"View {job.title}",
+                        on_click=open_job_page, args=("Jobs", job.id), type="tertiary",
+                    )
+    with st.container(
+        key="ats_jobs_pagination", horizontal=True,
+        horizontal_alignment="distribute", vertical_alignment="center",
+    ):
+        st.caption(
+            f"Showing {start + 1}–{start + len(visible)} of {len(filtered)} jobs",
+            width="content",
+        )
+        if page_count > 1:
+            with st.container(horizontal=True, vertical_alignment="center", width="content",
+                              wrap=False):
+                st.button("Previous", key="jobs_prev", disabled=page == 1,
+                          on_click=_set_applicant_value, args=(page_key, page - 1))
+                st.caption(f"{page} of {page_count}", width="content", wrap=False)
+                st.button("Next", key="jobs_next", disabled=page == page_count,
+                          on_click=_set_applicant_value, args=(page_key, page + 1))
 
 
 def _create_job(ats):
@@ -306,6 +336,7 @@ def _job_form(ats, prefix, vacancy=None):
         else:
             open_job_page("Jobs")
             st.session_state.job_directory_status = "All"
+            st.session_state.job_directory_page = 1
             st.session_state.job_title_search = {"value": ""}
             st.session_state.notice = "Job created. Scoring is ready."
         st.rerun()
