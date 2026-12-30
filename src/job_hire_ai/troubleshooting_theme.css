@@ -1,0 +1,105 @@
+/* Troubleshooting shares the ATS cards, text hierarchy and blue table headers. */
+.st-key-ats_trouble_workspace [data-testid="stVerticalBlock"] {
+    gap: .55rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stHeading"] [data-testid="stMarkdownContainer"] {
+    margin-block-end: 0;
+}
+.st-key-ats_trouble_workspace [data-testid="stHeading"] :is(h2,h3) {
+    padding-block: 0 .1rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stTabs"] [role="tab"] p {
+    font-size: .875rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stCaptionContainer"] p {
+    font-size: .875rem;
+    line-height: 1.4;
+}
+.st-key-ats_trouble_workspace :is([data-testid="stWidgetLabel"], [data-testid="stMarkdownContainer"]) p {
+    line-height: 1.4;
+}
+.st-key-ats_trouble_workspace [class*="st-key-ats_trouble_card_"][data-testid="stVerticalBlock"],
+.st-key-ats_trouble_monitor_controls,
+.st-key-ats_trouble_log_filter {
+    background: var(--ats-card);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-card-radius);
+    padding: .8rem 1rem;
+}
+.st-key-ats_trouble_card_connection {
+    max-width: 46rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stSelectbox"] {
+    max-width: 36rem;
+}
+.ats-trouble-model {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    padding: .5rem .75rem;
+    background: var(--ats-tile);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    font-size: .875rem;
+}
+.st-key-ats_trouble_workspace .st-key-ats_pipeline_monitor_table {
+    gap: 0;
+}
+.st-key-ats_trouble_workspace .st-key-ats_pipeline_monitor_header {
+    background: var(--ats-table-top);
+    color: var(--ats-blue-ink);
+}
+.st-key-ats_trouble_workspace .st-key-ats_pipeline_monitor_header p {
+    font-size: .83rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stExpander"] {
+    background: var(--ats-card);
+    border-radius: var(--ats-card-radius);
+}
+.st-key-ats_trouble_workspace [data-testid="stExpander"] summary {
+    font-size: .875rem;
+}
+.st-key-ats_trouble_workspace [data-testid="stDataFrame"] {
+    border-radius: var(--ats-tile-radius);
+    overflow: hidden;
+}
+.st-key-ats_trouble_workspace [data-testid="stText"] :is(pre, span) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.st-key-ats_trouble_batch_summary [data-testid="stMetric"] {
+    background: var(--ats-tile);
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    padding: .35rem .5rem;
+}
+.st-key-ats_trouble_batch_summary [data-testid="stMetricValue"] {
+    font-size: 1.3rem;
+}
+.st-key-ats_trouble_batch_summary [data-testid="stMetricLabel"] p {
+    font-size: .75rem;
+}
+@media (max-width: 620px) {
+    .st-key-ats_trouble_monitor_controls [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap;
+    }
+    .st-key-ats_trouble_monitor_controls [data-testid="stColumn"] {
+        width: 100% !important;
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .st-key-ats_trouble_batch_summary [data-testid="stHorizontalBlock"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .st-key-ats_trouble_batch_summary [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0;
+    }
+}
+/* Keep the title and content fixed while switching between diagnostic tabs. */
+.stApp:has(.st-key-ats_trouble_workspace) .stMainBlockContainer {
+    max-width: none;
+    padding-inline: clamp(.9rem, 1.8vw, 2rem);
+}

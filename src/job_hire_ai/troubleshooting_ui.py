@@ -1,6 +1,7 @@
 import json
 from datetime import timedelta
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
@@ -28,31 +29,34 @@ def open_pipeline_monitor(job_id, document_id):
 
 @st.fragment(run_every=timedelta(seconds=4))
 def pipeline_monitor(ats):
-    st.subheader("Pipeline Monitor")
     vacancies = {job.id: job.title for job in ats.vacancies.list()}
-    job_id = st.selectbox(
-        "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
-        key="pipeline_monitor_job", on_change=_clear_monitor_cv,
-    )
-    _, items = ats.pipeline.overview(job_id)
-    target = st.session_state.get("pipeline_monitor_cv")
-    if target is not None:
-        items = [item for item in items if item["CV"] == target]
-        if items:
-            st.caption(f"Showing stages for {_literal(items[0]['Filename'])}")
-        if st.button("Show all CVs", key="pipeline_clear_cv"):
-            _clear_monitor_cv()
-            st.rerun()
+    with st.container(key="ats_trouble_monitor_controls"):
+        job_column, filter_column = st.columns([2, 1], vertical_alignment="bottom")
+        job_id = job_column.selectbox(
+            "Job", [None, *vacancies], format_func=lambda value: vacancies.get(value, "All jobs"),
+            key="pipeline_monitor_job", on_change=_clear_monitor_cv, placeholder="All jobs",
+        )
+        only_messages = filter_column.checkbox(
+            "Only rows with details", key="pipeline_monitor_only_messages",
+            on_change=_monitor_page, args=(1,),
+        )
+        st.caption("Live stage history · refreshes every 4 seconds")
+        _, items = ats.pipeline.overview(job_id)
+        target = st.session_state.get("pipeline_monitor_cv")
+        if target is not None:
+            items = [item for item in items if item["CV"] == target]
+            if items:
+                with st.container(horizontal=True, vertical_alignment="center"):
+                    st.caption(f"Showing stages for {_literal(items[0]['Filename'])}")
+                    if st.button("Show all CVs", key="pipeline_clear_cv"):
+                        _clear_monitor_cv()
+                        st.rerun()
+            if not items:
+                st.info("This CV is no longer available in the pipeline.")
+                return
         if not items:
-            st.info("This CV is no longer available in the pipeline.")
+            st.info("Pipeline activity will appear after you upload CVs.")
             return
-    if not items:
-        st.info("Pipeline activity will appear after you upload CVs.")
-        return
-    only_messages = st.checkbox(
-        "Only rows with details", key="pipeline_monitor_only_messages",
-        on_change=_monitor_page, args=(1,),
-    )
     rows = [
         ((item["CV"], index), {"Job": item["Job"], "CV": item["Filename"], **stage})
         for item in items
@@ -99,6 +103,8 @@ def pipeline_monitor(ats):
                 ):
                     st.session_state.pipeline_monitor_dialog = row
                     st.rerun()
+    end = min(start + MONITOR_PAGE_SIZE, len(rows))
+    st.caption(f"Showing {start + 1}–{end} of {len(rows)} stages")
     if total_pages > 1:
         with st.container(horizontal=True, vertical_alignment="center"):
             st.button("Previous", key="pipeline_previous_page", disabled=page == 1,
@@ -129,56 +135,67 @@ def _show_pipeline_details(row):
 
 
 def model_connection(ats):
-    st.subheader("Model connection")
-    st.caption(f"Active model: {ats.ollama_settings.model}")
-    st.write("Check whether the app can reach Ollama and use the selected model.")
-    if st.button("Check Ollama connection", key="check_ollama_connection"):
-        status = ats.provider.check()
-        (st.success if status.available else st.warning)(status.message)
-    if st.button("Test Model"):
-        try:
-            latency = ats.provider.test_model()
-        except ProviderError as exc:
-            st.error(str(exc))
-        else:
-            st.success(f"Ollama returned valid structured output in {latency:,} ms.")
+    with st.container(key="ats_trouble_card_connection"):
+        st.subheader("Ollama connection")
+        st.caption("Check whether the app can reach Ollama and use the selected model.")
+        st.html(
+            '<div class="ats-trouble-model"><span>Active model</span>'
+            '<span class="ats-job-status ats-gray">'
+            f'{escape(ats.ollama_settings.model)}</span></div>'
+        )
+        with st.container(horizontal=True, vertical_alignment="center"):
+            check = st.button("Check Ollama connection", key="check_ollama_connection",
+                              type="primary", icon=":material/sync:")
+            test = st.button("Test Model", icon=":material/science:")
+        if check:
+            status = ats.provider.check()
+            (st.success if status.available else st.warning)(status.message)
+        if test:
+            try:
+                latency = ats.provider.test_model()
+            except ProviderError as exc:
+                st.error(str(exc))
+            else:
+                st.success(f"Ollama returned valid structured output in {latency:,} ms.")
+        st.caption("Connection checks availability. Test Model measures a structured AI response.")
 
 
 def troubleshooting_logs(ats):
-    st.subheader("Logs")
     jobs_by_id = {job.id: job for job in ats.vacancies.list()}
     if not jobs_by_id:
         st.info("Job logs will appear after you add a job.")
         return
-    key = "troubleshooting_log_job"
-    selected = st.session_state.get(key, st.session_state.get("workspace_job_id"))
-    if selected not in jobs_by_id:
-        selected = next(iter(jobs_by_id))
-    if st.session_state.get(key) != selected:
-        st.session_state[key] = selected
-    job_id = st.selectbox(
-        "Job", list(jobs_by_id), index=None, key=key,
-        format_func=lambda value: f"{jobs_by_id[value].title} · Job {value}",
-    )
+    with st.container(key="ats_trouble_log_filter"):
+        key = "troubleshooting_log_job"
+        selected = st.session_state.get(key, st.session_state.get("workspace_job_id"))
+        if selected not in jobs_by_id:
+            selected = next(iter(jobs_by_id))
+        if st.session_state.get(key) != selected:
+            st.session_state[key] = selected
+        job_id = st.selectbox(
+            "Job", list(jobs_by_id), index=None, key=key,
+            format_func=lambda value: f"{jobs_by_id[value].title} · Job {value}",
+        )
     if job_id is None:
         return
-    st.caption("Recent job description extraction runs")
-    runs = ats.job_analysis.runs(job_id)
-    if runs:
-        st.dataframe([
-            {"Run": run.id, "Started (UTC)": run.started_at, "Status": run.status,
-             "Error": run.error_summary, "Model": run.model_name, "Prompt": run.prompt_version}
-            for run in runs
-        ], hide_index=True, width="stretch")
-    else:
-        st.info("No extraction runs recorded for this job yet.")
+    with st.container(key="ats_trouble_card_extraction"):
+        st.subheader("Job description extraction")
+        st.caption("Recent job description extraction runs")
+        runs = ats.job_analysis.runs(job_id)
+        if runs:
+            st.dataframe([
+                {"Run": run.id, "Started (UTC)": run.started_at, "Status": run.status,
+                 "Error": run.error_summary, "Model": run.model_name, "Prompt": run.prompt_version}
+                for run in runs
+            ], hide_index=True, width="stretch")
+        else:
+            st.info("No extraction runs recorded for this job yet.")
     panel = st.expander(
         "Scoring history", key="scoring_history_open", on_change="rerun",
     )
     if panel.open:
         with panel:
             _scoring_history(ats, jobs_by_id[job_id])
-
 
     cv_panel = st.expander(
         "CV extraction diagnostics", key="cv_extraction_diagnostics_open", on_change="rerun",
@@ -343,6 +360,12 @@ def troubleshooting_workspace(ats):
         st.session_state.pipeline_monitor_job, st.session_state.pipeline_monitor_cv = target
         st.session_state.pipeline_monitor_only_messages = False
         _monitor_page(1)
+    st.html(Path(__file__).with_name("troubleshooting_theme.css"))
+    with st.container(key="ats_trouble_workspace"):
+        _troubleshooting_tabs(ats, target)
+
+
+def _troubleshooting_tabs(ats, target):
     st.title("Troubleshooting")
     connection, monitor, logs, analysis = st.tabs(
         ["Model connection", "Pipeline Monitor", "Logs", "CV Analysis"],

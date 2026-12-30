@@ -14,52 +14,61 @@ def _notice(message):
 
 
 def cv_analysis_page(ats, *, embedded=False):
-    (st.subheader if embedded else st.title)("CV Analysis")
-    st.caption(
-        "Local qualification extraction and HR review. No matching, scores or hiring decisions."
-    )
-    vacancies = ats.vacancies.list()
-    if not vacancies:
-        st.info("Create a vacancy in Jobs and upload CVs in Applicants to start.")
-        return
-    vacancy = st.selectbox(
-        "Vacancy",
-        vacancies,
-        format_func=lambda v: f"{v.id} · {v.title} ({v.status})",
-        key="cv_vacancy",
-    )
-    rows = ats.cv_analysis.list_documents(vacancy.id)
-    status = ats.provider.check()
-    st.write(f"Local model: {status.model}")
-    if status.available:
-        st.success("Ollama connected · configured model available")
-    else:
-        st.warning(status.message)
-    if not rows:
-        st.info("No uploaded CVs for this vacancy. Upload PDF/DOCX files in Applicants.")
-    else:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-        choices = {row["Document"]: row for row in rows}
-        selected = st.multiselect(
-            "Select CVs",
-            list(choices),
-            format_func=lambda key: (
-                f"{key} · {choices[key]['Candidate']} · {choices[key]['Filename']}"
-            ),
-            key=f"cv_selection_{vacancy.id}",
+    if not embedded:
+        st.title("CV Analysis")
+    with st.container(key="ats_trouble_card_cv_analysis"):
+        st.subheader("Extract qualifications")
+        st.caption(
+            "Local qualification extraction and HR review. No matching, scores or hiring decisions."
         )
-        if st.button("Analyze Selected", disabled=not selected, type="primary"):
-            _queue(ats, vacancy.id, selected)
-        pending = [r["Document"] for r in rows if r["Profile"] is None and r["Status"] == "PENDING"]
-        if st.button("Analyze All Pending", disabled=not pending):
-            _queue(ats, vacancy.id, pending[:100])
-        st.caption("Analysis creates a persistent batch and processes CVs sequentially.")
-        if len(pending) > 100:
-            st.info(
-                "The first 100 pending CVs are queued; process them before queuing the remainder."
+        vacancies = ats.vacancies.list()
+        if not vacancies:
+            st.info("Create a vacancy in Jobs and upload CVs in Applicants to start.")
+            return
+        vacancy = st.selectbox(
+            "Vacancy",
+            vacancies,
+            format_func=lambda v: f"{v.id} · {v.title} ({v.status})",
+            key="cv_vacancy",
+        )
+        rows = ats.cv_analysis.list_documents(vacancy.id)
+        status = ats.provider.check()
+        st.caption(f"Local model: {status.model}")
+        if status.available:
+            st.success("Ollama connected · configured model available")
+        else:
+            st.warning(status.message)
+        if not rows:
+            st.info("No uploaded CVs for this vacancy. Upload PDF/DOCX files in Applicants.")
+        else:
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            choices = {row["Document"]: row for row in rows}
+            selected = st.multiselect(
+                "Select CVs",
+                list(choices),
+                format_func=lambda key: (
+                    f"{key} · {choices[key]['Candidate']} · {choices[key]['Filename']}"
+                ),
+                key=f"cv_selection_{vacancy.id}",
             )
-    _batches(ats, vacancy.id)
-    _profiles(ats, vacancy.id)
+            pending = [
+                r["Document"] for r in rows if r["Profile"] is None and r["Status"] == "PENDING"
+            ]
+            with st.container(horizontal=True, vertical_alignment="center"):
+                if st.button("Analyze Selected", disabled=not selected, type="primary"):
+                    _queue(ats, vacancy.id, selected)
+                if st.button("Analyze All Pending", disabled=not pending):
+                    _queue(ats, vacancy.id, pending[:100])
+            st.caption("Analysis creates a persistent batch and processes CVs sequentially.")
+            if len(pending) > 100:
+                st.info(
+                    "The first 100 pending CVs are queued; process them before queuing "
+                    "the remainder."
+                )
+    with st.container(key="ats_trouble_card_cv_batches"):
+        _batches(ats, vacancy.id)
+    with st.container(key="ats_trouble_card_cv_profiles"):
+        _profiles(ats, vacancy.id)
 
 
 def _queue(ats, vacancy_id, document_ids, force=False):
@@ -102,7 +111,10 @@ def _batches(ats, vacancy_id):
         key=f"batch_history_{vacancy_id}_{requested}",
     )
     summary = ats.cv_analysis.summary(batch.id)
-    st.write(summary)
+    with st.container(key="ats_trouble_batch_summary"):
+        columns = st.columns(len(summary))
+        for column, (label, value) in zip(columns, summary.items(), strict=True):
+            column.metric(label, value)
     jobs = ats.cv_analysis.jobs(batch.id)
     st.dataframe(
         pd.DataFrame(
@@ -220,7 +232,7 @@ def _profiles(ats, vacancy_id):
                         f"Record {index} · "
                         f"{'HR corrected (inspect source)' if corrected else 'AI extraction'}"
                     )
-                    st.json(record)
+                    st.json(record, expanded=False)
     with st.expander("Source evidence viewer"):
         source = ats.profiles.source(profile.id)
         references = {segment.reference: segment for segment in source.segments}
