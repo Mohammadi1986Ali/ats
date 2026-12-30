@@ -885,7 +885,7 @@ div[data-testid="stMetric"] {
     min-height: 2rem;
     padding: .22rem .4rem;
 }
-:is(.st-key-ats_job_directory, .st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination)
+:is(.st-key-ats_job_directory, .st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination, .st-key-ats_monitor_pagination)
 button [data-testid="stMarkdownContainer"] p {
     font-size: .83rem;
     font-weight: 400;
@@ -1705,7 +1705,7 @@ button [data-testid="stMarkdownContainer"] p {
 }
 .st-key-ats_applicants_header,
 [class*="st-key-ats_applicant_row_"] { padding: .3rem .8rem; }
-:is(.st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination) button {
+:is(.st-key-ats_applicants_list, .st-key-ats_applicants_pagination, .st-key-ats_jobs_pagination, .st-key-ats_monitor_pagination) button {
     min-height: 2rem;
     padding: .22rem .5rem;
 }
@@ -1714,7 +1714,7 @@ button [data-testid="stMarkdownContainer"] p {
     font-variant-numeric: tabular-nums;
 }
 /* The Jobs directory footer follows the Dashboard footer's caption typography. */
-.st-key-ats_jobs_pagination [data-testid="stCaptionContainer"] p {
+:is(.st-key-ats_jobs_pagination, .st-key-ats_monitor_pagination) [data-testid="stCaptionContainer"] p {
     font-family: inherit;
     font-size: .875rem;
     line-height: 1.6;

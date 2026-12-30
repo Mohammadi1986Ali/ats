@@ -104,14 +104,19 @@ def pipeline_monitor(ats):
                     st.session_state.pipeline_monitor_dialog = row
                     st.rerun()
     end = min(start + MONITOR_PAGE_SIZE, len(rows))
-    st.caption(f"Showing {start + 1}–{end} of {len(rows)} stages")
-    if total_pages > 1:
-        with st.container(horizontal=True, vertical_alignment="center"):
-            st.button("Previous", key="pipeline_previous_page", disabled=page == 1,
-                      on_click=_monitor_page, args=(page - 1,))
-            st.caption(f"{page} of {total_pages}")
-            st.button("Next", key="pipeline_next_page", disabled=page == total_pages,
-                      on_click=_monitor_page, args=(page + 1,))
+    with st.container(
+        key="ats_monitor_pagination", horizontal=True,
+        horizontal_alignment="distribute", vertical_alignment="center",
+    ):
+        st.caption(f"Showing {start + 1}–{end} of {len(rows)} stages", width="content")
+        if total_pages > 1:
+            with st.container(horizontal=True, vertical_alignment="center", width="content",
+                              wrap=False):
+                st.button("Previous", key="pipeline_previous_page", disabled=page == 1,
+                          on_click=_monitor_page, args=(page - 1,))
+                st.caption(f"{page} of {total_pages}", width="content", wrap=False)
+                st.button("Next", key="pipeline_next_page", disabled=page == total_pages,
+                          on_click=_monitor_page, args=(page + 1,))
 
 
 def _monitor_page(page):
