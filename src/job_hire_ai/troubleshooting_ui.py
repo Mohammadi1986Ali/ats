@@ -99,7 +99,7 @@ def pipeline_monitor(ats):
                 )
                 if row["Details"] and action.button(
                     "View details", key=f"pipeline_view_details_{cv_id}_{index}",
-                    help=f"{row['Stage']} for {row['CV']}",
+                    type="tertiary", help=f"View details: {row['Stage']} for {row['CV']}",
                 ):
                     st.session_state.pipeline_monitor_dialog = row
                     st.rerun()
