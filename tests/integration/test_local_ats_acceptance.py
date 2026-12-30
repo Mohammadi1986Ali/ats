@@ -236,6 +236,9 @@ runtime = Runtime(Settings(data_dir=Path({data_dir!r})))
             elif view == "pipeline_monitor":
                 ui.selectbox(key="pipeline_monitor_job").set_value(job.id).run()
                 assert not ui.exception
+                assert ui.checkbox(key="pipeline_monitor_only_messages").value
+                ui.checkbox(key="pipeline_monitor_only_messages").uncheck().run()
+                assert not ui.exception
                 assert any("Reading CV" == row.value for row in ui.markdown)
             else:
                 ui.radio(key=f"ats_cv_radio_review_{job.id}").set_value(document_id).run()
