@@ -1203,8 +1203,12 @@ def test_failed_job_opens_central_logs_for_the_right_job(ats, vacancy, monkeypat
     assert app.title[0].value == "Troubleshooting"
     job_select = app.selectbox(key="troubleshooting_log_job")
     assert job_select.value == vacancy.id
-    assert app.dataframe[0].value.iloc[0]["Status"] == "FAILED"
-    assert app.dataframe[0].value.iloc[0]["Error"] == "Local model is unavailable."
+    assert any('ats-alert">Failed' in w.value for w in app.get("html"))
+    assert any("Local model is unavailable." in w.value for w in app.get("html"))
+    details = next(b for b in app.button if b.key.startswith("log_view_details_"))
+    details.click().run()
+    assert not app.exception
+    assert any("Local model is unavailable." in w.value for w in app.get("html"))
     job_select.set_value(other.id).run()
     assert not app.dataframe
     assert any("No extraction runs" in item.value for item in app.info)

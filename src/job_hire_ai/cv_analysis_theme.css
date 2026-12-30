@@ -1,0 +1,65 @@
+/* CV diagnostics uses the same compact white table style as Jobs. */
+.ats-cvdiagnostic-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--ats-border, #d6d3cc);
+    border-radius: var(--ats-card-radius, .8rem);
+    background: var(--ats-card, white);
+}
+.ats-cvdiagnostic-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: .86rem;
+    color: var(--ats-ink, #191c20);
+    line-height: 1.35;
+}
+.ats-cvdiagnostic-table :is(th,td) {
+    padding: .48rem .7rem;
+    text-align: left;
+    vertical-align: middle;
+    border: 0;
+    border-bottom: 1px solid var(--ats-divider, #e1ded7);
+    overflow-wrap: anywhere;
+    font-weight: 400;
+}
+.ats-cvdiagnostic-table th {
+    background: var(--ats-table-top, #eef5fc);
+    color: var(--ats-blue-ink, #0c447c);
+    font-size: .76rem;
+    text-transform: uppercase;
+    white-space: normal;
+}
+.ats-cvdiagnostic-table tr:last-child td { border-bottom: 0; }
+.ats-cvdiagnostic-table td:first-child { width: 44%; }
+.ats-cvdiagnostic-connection {
+    display: flex;
+    gap: .55rem;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: .86rem;
+    color: var(--ats-muted, #50565b);
+}
+.ats-cvdiagnostic-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem 1.4rem;
+    border: 1px solid var(--ats-border);
+    border-radius: var(--ats-tile-radius);
+    padding: .55rem .7rem;
+}
+.ats-cvdiagnostic-summary > div {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+    font-size: .8rem;
+    color: var(--ats-muted);
+}
+.ats-cvdiagnostic-summary > div > span:last-child {
+    color: var(--ats-ink);
+    font-size: 1rem;
+}
+@media (max-width:620px) {
+    .ats-cvdiagnostic-table :is(th,td) { padding: .35rem; font-size: .73rem; }
+    .ats-cvdiagnostic-table td:first-child { width: 36%; }
+    .ats-cvdiagnostic-table .ats-job-status { white-space: normal; }
+    .ats-cvdiagnostic-summary { gap: .5rem .75rem; }
+}

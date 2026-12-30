@@ -183,16 +183,11 @@ def troubleshooting_logs(ats):
         )
     if job_id is None:
         return
-    with st.container(key="ats_trouble_card_extraction"):
+    with st.container(key="ats_log_extraction"):
         st.subheader("Job description extraction")
-        st.caption("Recent job description extraction runs")
         runs = ats.job_analysis.runs(job_id)
         if runs:
-            st.dataframe([
-                {"Run": run.id, "Started (UTC)": run.started_at, "Status": run.status,
-                 "Error": run.error_summary, "Model": run.model_name, "Prompt": run.prompt_version}
-                for run in runs
-            ], hide_index=True, width="stretch")
+            _extraction_runs(runs)
         else:
             st.info("No extraction runs recorded for this job yet.")
     panel = st.expander(
@@ -208,6 +203,43 @@ def troubleshooting_logs(ats):
     if cv_panel.open:
         with cv_panel:
             _cv_extraction_diagnostics(ats, job_id)
+
+
+LOG_COLUMNS = [1.5, 1, 3.2, .65]
+LOG_STATES = {"RUNNING": ("Running", "blue"), "SUCCEEDED": ("Complete", "green"),
+              "FAILED": ("Failed", "alert")}
+
+
+def _extraction_runs(runs):
+    with st.container(border=True, key="ats_log_run_table"):
+        with st.container(key="ats_log_run_header"):
+            for col, label in zip(st.columns(LOG_COLUMNS),
+                                  ("Started (UTC)", "Status", "Message", "Details"), strict=True):
+                col.markdown(label)
+        for run in runs:
+            with st.container(key=f"ats_log_run_row_{run.id}"):
+                date, status, message, action = st.columns(LOG_COLUMNS, vertical_alignment="center")
+                label, color = LOG_STATES.get(run.status, (run.status, "gray"))
+                date.html(f'<div class="ats-log-cell">{run.started_at:%d %b %Y, %H:%M}</div>')
+                status.html(f'<span class="ats-job-status ats-{color}">{escape(label)}</span>')
+                detail = run.error_summary or {
+                    "SUCCEEDED": "Extraction completed", "RUNNING": "Extraction in progress",
+                    "FAILED": "Extraction failed. No error message recorded.",
+                }.get(run.status, "No message recorded.")
+                message.html(f'<div class="ats-log-cell ats-log-message">{escape(detail)}</div>')
+                if action.button("View details", key=f"log_view_details_{run.id}", type="tertiary",
+                                 help="View extraction run details"):
+                    _show_log_run(run, label, detail)
+    st.caption(f"Showing {len(runs)} recent extraction runs")
+
+
+@st.dialog("Extraction details")
+def _show_log_run(run, state, detail):
+    st.caption(f"{run.started_at:%d %b %Y, %H:%M} UTC · {state}")
+    st.html(f'<div class="ats-log-cell" style="white-space:pre-wrap">{escape(detail)}</div>')
+    st.caption(f"Model: {_literal(run.model_name)} · Prompt: {_literal(run.prompt_version)}")
+    duration = f"{run.duration_ms} ms" if run.duration_ms is not None else "Not recorded"
+    st.caption(f"Run {run.id} · Duration: {duration}")
 
 
 def _cv_extraction_diagnostics(ats, job_id):
@@ -229,8 +261,11 @@ def _cv_extraction_diagnostics(ats, job_id):
     profile = profiles[0]
     payload = ats.profiles.effective(profile)
     warnings = cv_summary_warnings(payload, profile.warnings or ())
-    notes = "".join(f"<li>{escape(note)}</li>" for note in cv_diagnostic_notes(warnings))
-    st.html(f"<ul>{notes}</ul>")
+    color = "amber" if warnings else "green"
+    status = "Extraction notes" if warnings else "No warnings"
+    notes = "".join(f"<p>{escape(note)}</p>" for note in cv_diagnostic_notes(warnings))
+    st.html(f'<div class="ats-log-notes"><span class="ats-job-status ats-{color}">'
+            f'{status}</span>{notes}</div>')
     if st.toggle("Show raw diagnostics", key=f"diagnostic_cv_raw_{document_id}"):
         if warnings:
             st.text("\n".join(warnings))
@@ -295,7 +330,8 @@ def _scoring_history(ats, job):
     )
     configuration = history[version]
     state = _version_status(configuration, current_hash)
-    st.badge(state, color="green" if state == "In use" else "gray")
+    color = "green" if state == "In use" else "gray"
+    st.html(f'<span class="ats-job-status ats-{color}">{escape(state)}</span>')
     name = configuration.approved_by
     reviewer = {
         "SYSTEM_DEFAULT_NOT_HR": "System defaults (not reviewed)",
@@ -321,11 +357,14 @@ def _scoring_history(ats, job):
     else:
         st.caption("No earlier approved version to compare.")
     if configuration.criteria:
-        st.dataframe([
-            {"Requirement": row.name, "Priority": row.requirement_type.title(),
-             "Weight (%)": row.weight}
+        rows = "".join(
+            f'<tr><td>{escape(row.name)}</td><td>{escape(row.requirement_type.title())}</td>'
+            f'<td>{row.weight if row.weight is not None else "—"}</td></tr>'
             for row in configuration.criteria
-        ], hide_index=True, width="stretch")
+        )
+        st.html('<div class="ats-log-history-table"><table><thead><tr><th>Requirement</th>'
+                '<th>Priority</th><th>Weight (%)</th></tr></thead>'
+                f'<tbody>{rows}</tbody></table></div>')
     else:
         st.caption("No criteria in this version.")
 
