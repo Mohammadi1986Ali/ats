@@ -33,9 +33,11 @@ immutable; create a new draft for changes. See [job analysis](job_analysis.md) a
 [criteria configuration](criteria_configuration.md) for evidence, weighting and history.
 These operations do not perform CV AI extraction or candidate screening.
 
-**CV Analysis (Step 3):** choose a vacancy and select its uploaded CVs. Analyze Selected
-or Analyze All Pending starts a persistent sequential batch. Inspect extracted profiles,
-source evidence, warnings and prior versions. Use HR corrections/validation to store
-auditable changes separately from the AI output. Re-analyze creates a new version;
-Retry Failed and Run / Resume Batch recover incomplete work without discarding successful
-profiles. See [CV analysis](cv_analysis.md). No matching, ranking or scoring is performed.
+**CV processing:** uploaded CVs enter the background pipeline. Follow progress in **CV Pipeline**.
+Use **Applicants** to inspect match details, the CV summary and the original CV. The circular-arrow
+Reprocess CV action requests a fresh analysis without uploading the file again.
+
+**Troubleshooting:** Model connection checks the local model; Pipeline Monitor shows stage messages
+by default (uncheck the filter to see every stage); Logs shows job-description extraction runs,
+scoring history and CV extraction warnings by version. The old manual CV Analysis page is no longer
+part of navigation, avoiding a second processing workflow. Stored history and profile data remain.

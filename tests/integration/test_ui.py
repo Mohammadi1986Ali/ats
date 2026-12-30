@@ -446,12 +446,16 @@ def test_initialized_entrypoint_navigation(ats, vacancy, pdf, monkeypatch):
     assert not app.exception
     assert app.title[0].value == "Troubleshooting"
     assert [tab.label for tab in app.tabs] == [
-        "Model connection", "Pipeline Monitor", "Logs", "CV Analysis",
+        "Model connection", "Pipeline Monitor", "Logs",
     ]
+    assert not any(b.label in {"Analyze Selected", "Analyze All Pending", "Retry Failed"}
+                   for b in app.button)
     app.button(key="check_ollama_connection").click().run()
     assert any("Ollama disconnected" in warning.value for warning in app.warning)
     app.session_state.troubleshooting_tab = "Pipeline Monitor"
     app.run()
+    assert app.checkbox(key="pipeline_monitor_only_messages").value
+    app.checkbox(key="pipeline_monitor_only_messages").uncheck().run()
     assert any("Reading CV" == row.value for row in app.markdown)
     st.cache_resource.clear()
 
@@ -1086,12 +1090,17 @@ def test_cv_diagnostics_are_only_shown_in_troubleshooting_logs(
     document_id = items[0]["CV"]
     warning = "PARTIAL DETERMINISTIC EXTRACTION: synthetic diagnostic"
     profile = SimpleNamespace(
-        warnings=[warning], reviews=[],
+        warnings=[warning], reviews=[], extraction_version=2,
+        original_extraction={"technical_skills": [{"name": "Java"}]},
+    )
+    previous = SimpleNamespace(
+        warnings=["PARTIAL DETERMINISTIC EXTRACTION: earlier diagnostic"],
+        reviews=[], extraction_version=1,
         original_extraction={"technical_skills": [{"name": "Java"}]},
     )
     monkeypatch.setattr(
         CandidateProfileService, "list",
-        lambda self, vacancy_id=None, document_id=None: [profile],
+        lambda self, vacancy_id=None, document_id=None: [profile, previous],
     )
     st.cache_resource.clear()
     monkeypatch.setenv("ATS_DATA_DIR", str(ats.storage.directory.parent))
@@ -1117,7 +1126,12 @@ def test_cv_diagnostics_are_only_shown_in_troubleshooting_logs(
     app.toggle(key=f"diagnostic_cv_raw_{document_id}").set_value(True).run()
     assert not app.exception
     assert any(warning in w.value for w in app.text)
-    assert app.json
+    assert not app.json
+    version = app.selectbox(key=f"diagnostic_version_{document_id}")
+    assert version.value == 2
+    version.set_value(1).run()
+    assert any("earlier diagnostic" in w.value for w in app.text)
+    assert not app.json
 
 
 def test_scoring_history_moves_to_logs_and_shows_changes_read_only(ats, vacancy, monkeypatch):
@@ -1316,6 +1330,8 @@ troubleshooting_workspace(ats)
     assert any("Failed · Attempts: 2" in w.value for w in app.caption)
     assert not any("Select a row" in w.value for w in app.caption)
 
+    assert app.checkbox(key="pipeline_monitor_only_messages").value
+    app.checkbox(key="pipeline_monitor_only_messages").uncheck().run()
     items.extend(
         {"CV": number, "Job": "Backend role", "Filename": f"extra{number}.pdf"}
         for number in range(10, 14)

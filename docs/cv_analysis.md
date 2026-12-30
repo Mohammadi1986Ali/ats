@@ -5,7 +5,15 @@ Strong/Medium/Weak labels or hiring decisions. Job criteria and weights are not 
 to CV analysis. A candidate retains their Step 1 identity and is never merged with
 another candidate based on name, filename, skill or model output.
 
-## Start and use
+## Current app workflow
+
+Upload the CV in Jobs or Applicants. The background pipeline automatically extracts and verifies
+qualifications; follow progress in CV Pipeline. Use the Reprocess CV action in Applicants to
+request a fresh extraction. Troubleshooting > Logs > CV extraction diagnostics provides read-only
+extraction warnings by version. The legacy manual CV Analysis page is no longer exposed in the
+main app. Its batch and audit services remain available internally; stored records are unchanged.
+
+## Historical manual workflow (not exposed in current navigation)
 
 Ollama must be running locally with the configured model. From PowerShell:
 

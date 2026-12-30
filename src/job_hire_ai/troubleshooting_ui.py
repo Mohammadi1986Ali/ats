@@ -8,7 +8,6 @@ import streamlit as st
 from job_hire_ai.ai.provider import ProviderError
 from job_hire_ai.ai_ui import _literal
 from job_hire_ai.cv_summary import cv_diagnostic_notes, cv_summary_warnings
-from job_hire_ai.cv_ui import cv_analysis_page
 from job_hire_ai.dashboard_view import stage_details
 from job_hire_ai.services.criteria_service import criterion_input, description_hash
 
@@ -30,6 +29,7 @@ def open_pipeline_monitor(job_id, document_id):
 @st.fragment(run_every=timedelta(seconds=4))
 def pipeline_monitor(ats):
     vacancies = {job.id: job.title for job in ats.vacancies.list()}
+    st.session_state.setdefault("pipeline_monitor_only_messages", True)
     with st.container(key="ats_trouble_monitor_controls"):
         job_column, filter_column = st.columns([2, 1], vertical_alignment="bottom")
         job_id = job_column.selectbox(
@@ -40,7 +40,6 @@ def pipeline_monitor(ats):
             "Only rows with details", key="pipeline_monitor_only_messages",
             on_change=_monitor_page, args=(1,),
         )
-        st.caption("Live stage history · refreshes every 4 seconds")
         _, items = ats.pipeline.overview(job_id)
         target = st.session_state.get("pipeline_monitor_cv")
         if target is not None:
@@ -64,7 +63,7 @@ def pipeline_monitor(ats):
         if not only_messages or stage["Details"]
     ]
     if not rows:
-        st.info("No stages have extra details for this job yet.")
+        st.info("No stage messages. Uncheck the filter to see every stage.")
         return
     total_pages = (len(rows) + MONITOR_PAGE_SIZE - 1) // MONITOR_PAGE_SIZE
     page = min(st.session_state.get("pipeline_monitor_page", 1), total_pages)
@@ -142,7 +141,6 @@ def _show_pipeline_details(row):
 def model_connection(ats):
     with st.container(key="ats_trouble_card_connection"):
         st.subheader("Ollama connection")
-        st.caption("Check whether the app can reach Ollama and use the selected model.")
         st.html(
             '<div class="ats-trouble-model"><span>Active model</span>'
             '<span class="ats-job-status ats-gray">'
@@ -162,7 +160,6 @@ def model_connection(ats):
                 st.error(str(exc))
             else:
                 st.success(f"Ollama returned valid structured output in {latency:,} ms.")
-        st.caption("Connection checks availability. Test Model measures a structured AI response.")
 
 
 def troubleshooting_logs(ats):
@@ -259,6 +256,15 @@ def _cv_extraction_diagnostics(ats, job_id):
         st.info("No extraction record is available for this CV yet.")
         return
     profile = profiles[0]
+    if len(profiles) > 1:
+        history = {p.extraction_version: p for p in profiles}
+        version = st.selectbox(
+            "Extraction version", list(history), key=f"diagnostic_version_{document_id}",
+            format_func=lambda value: f"Version {value}" + (
+                " (latest)" if value == profiles[0].extraction_version else ""
+            ),
+        )
+        profile = history[version]
     payload = ats.profiles.effective(profile)
     warnings = cv_summary_warnings(payload, profile.warnings or ())
     color = "amber" if warnings else "green"
@@ -266,11 +272,8 @@ def _cv_extraction_diagnostics(ats, job_id):
     notes = "".join(f"<p>{escape(note)}</p>" for note in cv_diagnostic_notes(warnings))
     st.html(f'<div class="ats-log-notes"><span class="ats-job-status ats-{color}">'
             f'{status}</span>{notes}</div>')
-    if st.toggle("Show raw diagnostics", key=f"diagnostic_cv_raw_{document_id}"):
-        if warnings:
-            st.text("\n".join(warnings))
-        st.caption("Extracted profile data")
-        st.json(payload, expanded=False)
+    if warnings and st.toggle("Show diagnostic messages", key=f"diagnostic_cv_raw_{document_id}"):
+        st.text("\n".join(warnings))
 
 
 def _version_status(configuration, current_hash):
@@ -411,8 +414,10 @@ def troubleshooting_workspace(ats):
 
 def _troubleshooting_tabs(ats, target):
     st.title("Troubleshooting")
-    connection, monitor, logs, analysis = st.tabs(
-        ["Model connection", "Pipeline Monitor", "Logs", "CV Analysis"],
+    if st.session_state.get("troubleshooting_tab") == "CV Analysis":
+        st.session_state.troubleshooting_tab = "Logs"
+    connection, monitor, logs = st.tabs(
+        ["Model connection", "Pipeline Monitor", "Logs"],
         key="troubleshooting_tab", on_change="rerun",
     )
     if connection.open:
@@ -426,9 +431,6 @@ def _troubleshooting_tabs(ats, target):
     if logs.open:
         with logs:
             troubleshooting_logs(ats)
-    if analysis.open:
-        with analysis:
-            cv_analysis_page(ats, embedded=True)
     if target:
         st.html(
             """<script>requestAnimationFrame(() => requestAnimationFrame(() => {

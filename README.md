@@ -111,10 +111,11 @@ versioning and limitations. Fictional job examples live exclusively under `tests
 
 ## First vacancy and CVs
 
-For Step 3 analysis after upload, see [CV analysis](docs/cv_analysis.md). The **CV Analysis**
-page supports selected/all-pending CVs, progress, retry/resume, evidence, profiles and corrections.
-See [Step 3 file changes](docs/step3_changes.md), [profile schema](docs/candidate_profile_schema.md)
-and [verification results](docs/verification.md) for implementation and test details.
+CVs enter the background pipeline automatically after upload. Follow progress in **CV Pipeline**,
+inspect a CV in **Applicants**, or use its Reprocess CV action to request fresh analysis.
+**Troubleshooting** contains model connection checks, pipeline stage messages, and logs with
+scoring history and CV extraction diagnostics. See [CV analysis](docs/cv_analysis.md)
+for the extraction implementation and historical batch service details.
 
 1. In **Job Management**, expand **Create vacancy**. Enter a title and paste the
    job description or upload a PDF, DOCX or UTF-8 text file. Choose default or manual weights.
