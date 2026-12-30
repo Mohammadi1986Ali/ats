@@ -87,9 +87,9 @@ div[data-testid="stMetric"] {
    only the expanded sidebar chevron, not the control that reopens it. */
 @media (min-width: 769px) {
     [data-testid="stSidebar"]:has(.st-key-ats_navigation) {
-        width: clamp(11.5rem, 15vw, 13rem) !important;
-        min-width: clamp(11.5rem, 15vw, 13rem) !important;
-        max-width: clamp(11.5rem, 15vw, 13rem) !important;
+        width: clamp(12.5rem, 15vw, 13rem) !important;
+        min-width: clamp(12.5rem, 15vw, 13rem) !important;
+        max-width: clamp(12.5rem, 15vw, 13rem) !important;
     }
 
     [data-testid="stSidebar"]:has(.st-key-ats_navigation) [data-testid="stSidebarCollapseButton"] {
@@ -193,10 +193,12 @@ div[data-testid="stMetric"] {
     border-radius: var(--ats-tile-radius) !important;
 }
 
-/* Prevent the longest label from wrapping in the compact navigation. */
-.st-key-nav_troubleshooting button { padding-inline: .35rem; }
-.st-key-nav_troubleshooting button [data-testid="stMarkdownContainer"] p {
-    font-size: .79rem;
+/* All sidebar menu items share one typography and alignment rule. */
+.st-key-ats_navigation button [data-testid="stMarkdownContainer"] p {
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.4;
     white-space: nowrap;
 }
 
